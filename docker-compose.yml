@@ -23,10 +23,10 @@ x-archivex-environment: &archivex-environment
   TASK_DEDUPE_TTL_SECONDS: "3600"
   WEB_HOST: 0.0.0.0
   WEB_PORT: "8000"
-  WEB_AUTH_TOKEN: ${ARCHIVEX_WEB_AUTH_TOKEN:-change-me-before-production}
-  WEB_AUTH_DISPLAY_NAME: ${ARCHIVEX_WEB_AUTH_DISPLAY_NAME:-ArchiveX 管理员}
-  WEB_AUTH_USERNAME: ${ARCHIVEX_WEB_AUTH_USERNAME:-admin}
-  WEB_AUTH_AVATAR_URL: ${ARCHIVEX_WEB_AUTH_AVATAR_URL:-}
+  WEB_AUTH_TOKEN: change-me-before-production
+  WEB_AUTH_DISPLAY_NAME: ArchiveX 管理员
+  WEB_AUTH_USERNAME: admin
+  WEB_AUTH_AVATAR_URL: ""
   WEB_COOKIE_SECURE: "false"
   LOG_LEVEL: INFO
 
@@ -40,7 +40,7 @@ x-archivex-service: &archivex-service
 
 services:
   redis:
-    image: redis:8-alpine
+    image: redis:8-alpine@sha256:978f0e01593e65eed801f2402944efcd936d43b5027e4908a7897baf88ed6241
     command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
     volumes:
       - redis_data:/data
@@ -143,6 +143,16 @@ services:
       timeout: 3s
       retries: 5
       start_period: 10s
+
+  tools:
+    build: .
+    image: archivex:local
+    profiles: ["tools"]
+    entrypoint: ["archivex-data"]
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+    restart: "no"
 
 volumes:
   redis_data:
