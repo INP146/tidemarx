@@ -2230,3 +2230,199 @@ p {
     transition: none;
   }
 }
+
+/* 任务中心：一次采集一张卡片，进行中的带进度条。 */
+.x-tasks {
+  border-top: 1px solid var(--line);
+}
+
+.x-task {
+  display: grid;
+  gap: 8px;
+  padding: 12px var(--content-gutter);
+  border-bottom: 1px solid var(--line);
+}
+
+.x-task:last-child {
+  border-bottom: 0;
+}
+
+.x-task-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.x-task-avatar {
+  position: relative;
+  flex: none;
+}
+
+.x-task-icon {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+  background: var(--bg);
+}
+
+.x-task-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.x-task.is-running .x-task-icon {
+  color: var(--accent);
+}
+
+.x-task-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+  min-width: 0;
+}
+
+.x-task-copy strong {
+  font-weight: 700;
+}
+
+.x-task-time {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.x-task-body {
+  display: grid;
+  gap: 8px;
+  padding-left: 52px;
+  font-size: 14px;
+}
+
+.x-task-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.x-badge.is-warn {
+  background: color-mix(in srgb, #ffd400 25%, transparent);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.x-badge.is-warn:hover {
+  background: color-mix(in srgb, #ffd400 40%, transparent);
+}
+
+.x-task-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.x-task-result {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+.x-task-result dd {
+  margin: 0;
+}
+
+.x-task-result > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+
+.x-task-result dt {
+  min-width: 72px;
+  color: var(--muted);
+}
+
+.x-task-result svg {
+  width: 13px;
+  height: 13px;
+  vertical-align: -2px;
+}
+
+.x-progress {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.x-progress.is-pending {
+  color: var(--muted);
+}
+
+.x-progress-label {
+  color: var(--muted);
+}
+
+.x-progress-track {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--line);
+}
+
+.x-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.4s ease;
+}
+
+.x-progress-count {
+  min-width: 96px;
+  text-align: right;
+}
+
+.x-spin {
+  animation: x-spin 1.2s linear infinite;
+}
+
+@keyframes x-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .x-spin {
+    animation: none;
+  }
+
+  .x-progress-fill {
+    transition: none;
+  }
+}
+
+@media (max-width: 500px) {
+  .x-task-body {
+    padding-left: 0;
+  }
+
+  .x-progress {
+    grid-template-columns: 64px minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+
+  .x-progress-count {
+    min-width: 0;
+  }
+}

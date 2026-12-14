@@ -25,3 +25,13 @@ export function formatWindow(notBefore: string | null, notAfter: string): string
   if (notBefore === notAfter) return formatTime(notAfter);
   return `${formatDate(notBefore)} – ${formatDate(notAfter)}`;
 }
+
+/** 一段时长：45 秒、12 分钟、1 小时 5 分钟。 */
+export function formatDuration(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return `${s} 秒`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m} 分钟`;
+  const h = Math.floor(m / 60);
+  return m % 60 ? `${h} 小时 ${m % 60} 分钟` : `${h} 小时`;
+}

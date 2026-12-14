@@ -195,6 +195,32 @@ export interface AutoCollect {
   lastRun: { at: string; ok: boolean; message: string | null } | null;
 }
 
+/**
+ * 任务中心里的一次采集（GET /api/collector/runs，从新到旧）。试跑和定时采集都算，数据来自 collect_runs，
+ * 进行中的进度来自内存（服务重启后没跑完的记为中断）。
+ */
+export interface CollectRun {
+  runId: number;
+  accountId: string;
+  username: string;
+  purpose: "trial" | "scheduled";
+  startedAt: string;
+  state:
+    | { status: "running"; progress: CollectProgress | null }
+    | {
+        status: "ok" | "failed";
+        finishedAt: string;
+        /** 失败原因；成功时为空。 */
+        message: string | null;
+        /** 和上一次快照的比对结果；没拉到列表就失败的为空。 */
+        result: TrialResult | null;
+        /** 写入快照了没有：定时采集成功即写入；试跑要等确认。 */
+        written: boolean;
+        /** 试跑的结果还在等确认（确认后写入，关掉或重新试跑就作废）。 */
+        awaitingConfirm: boolean;
+      };
+}
+
 /** GET /api/collector 的响应。 */
 export interface CollectorOverview {
   /** worker 没运行时，只能导入归档，不能自动采集、不能补全资料。 */

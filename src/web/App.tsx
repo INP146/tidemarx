@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { FiActivity, FiBell, FiCheck, FiHome, FiMoreHorizontal, FiSettings, FiUpload, FiUserCheck, FiUsers } from "react-icons/fi";
+import { FiActivity, FiBell, FiCheck, FiHome, FiList, FiMoreHorizontal, FiSettings, FiUpload, FiUserCheck, FiUsers } from "react-icons/fi";
 import { Link, Redirect, Route, Switch, useLocation } from "wouter";
 import { readSnapshot } from "../archive";
 import { openZipArchive } from "../archive/zip";
@@ -12,6 +12,7 @@ import { ChangesPage } from "./pages/Changes";
 import { OverviewPage } from "./pages/Overview";
 import { RelationsPage } from "./pages/Relations";
 import { SettingsPage } from "./pages/Settings";
+import { TasksPage } from "./pages/Tasks";
 import { UserPage } from "./pages/User";
 import { WelcomePage } from "./pages/Welcome";
 
@@ -50,12 +51,12 @@ function Shell({ onImported }: { onImported: () => void }) {
   const [location, navigate] = useLocation();
   const list = accounts.status === "ok" ? accounts.data : [];
   const currentId = /^\/accounts\/([^/]+)/.exec(location)?.[1];
-  // 设置页不属于某个账号：导航和账号切换沿用最近看过的账号（没看过就用第一个）。
+  // 设置页和任务页不属于某个账号：导航和账号切换沿用最近看过的账号（没看过就用第一个）。
   const lastId = useRef<string | undefined>(undefined);
   if (currentId) lastId.current = currentId;
   const current = currentId
     ? list.find((a) => a.id === currentId)
-    : location === "/settings"
+    : location === "/settings" || location === "/tasks"
       ? (list.find((a) => a.id === lastId.current) ?? list[0])
       : undefined;
 
@@ -96,6 +97,9 @@ function Shell({ onImported }: { onImported: () => void }) {
               <Route path="/settings">
                 <SettingsRoute />
               </Route>
+              <Route path="/tasks">
+                <TasksPage />
+              </Route>
               <Route path="/accounts/:id/users/:userId">{(p) => <UserPage accountId={p.id} userId={p.userId} />}</Route>
               <Route path="/accounts/:id/:section?">{(p) => <AccountRoutes accountId={p.id} section={p.section} />}</Route>
               <Route>
@@ -127,7 +131,7 @@ interface NavProps {
   onImport: () => void;
 }
 
-/** 导航：当前账号下的几个视图，加上和账号无关的设置。 */
+/** 导航：当前账号下的几个视图，加上和账号无关的任务和设置。 */
 function useSections(current?: AccountSummary) {
   const [location] = useLocation();
   const base = current && `/accounts/${current.id}`;
@@ -140,6 +144,7 @@ function useSections(current?: AccountSummary) {
           { href: `${base}/following`, label: "Following", icon: <FiUserCheck />, count: current.following },
         ]
       : [];
+  sections.push({ href: "/tasks", label: "任务", icon: <FiList /> });
   sections.push({ href: "/settings", label: "设置", icon: <FiSettings /> });
   return sections.map((s) => ({ ...s, active: location === s.href }));
 }

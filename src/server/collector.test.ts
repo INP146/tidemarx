@@ -248,3 +248,62 @@ describe("scheduled collection", () => {
     expect((await collector.setAuto(ME, { enabled: true, intervalHours: 24 })).phase).toEqual({ kind: "on", nextRunAt: "2026-02-02T00:00:00.000Z" });
   });
 });
+
+describe("task center", () => {
+  beforeEach(() => {
+    worker.logins = [selfLogin(ME, "me")];
+  });
+
+  it("shows a running collection with the worker's latest progress, then its outcome", async () => {
+    let finish!: () => void;
+    const gate = new Promise<void>((r) => (finish = r));
+    worker.collectFor.set(ME, async (onProgress) => {
+      onProgress({ phase: "followers", followers: 2, following: 0, reported: { followers: 3, following: 1 }, updatedAt: "2026-02-01T00:00:05.000Z" });
+      await gate;
+      return fetched("2026-02-01T00:00:00.000Z", ["4", "3", "2"], ["5"]);
+    });
+    await enable();
+    await Promise.resolve();
+    const [running] = collector.runs(10);
+    expect(running).toEqual({
+      runId: expect.any(Number),
+      accountId: ME,
+      username: "me",
+      purpose: "trial",
+      startedAt: "2026-02-01T00:00:00.000Z",
+      state: { status: "running", progress: { phase: "followers", followers: 2, following: 0, reported: { followers: 3, following: 1 }, updatedAt: "2026-02-01T00:00:05.000Z" } },
+    });
+
+    finish();
+    await collector.settled();
+    const [done] = collector.runs(10);
+    expect(done!.state).toMatchObject({ status: "ok", message: null, written: false, awaitingConfirm: true, result: { follower: { followed: 1, unfollowed: 1 } } });
+
+    collector.confirmTrial(ME);
+    expect(collector.runs(10)[0]!.state).toMatchObject({ status: "ok", written: true, awaitingConfirm: false });
+  });
+
+  it("lists failures with their reason, newest first, up to the limit", async () => {
+    worker.collectFor.set(ME, fetched("2026-02-01T00:00:00.000Z", ["3", "2", "1"], ["5"]));
+    await enable();
+    await collector.settled();
+    collector.confirmTrial(ME);
+    clock = new Date("2026-02-01T06:00:00.000Z");
+    worker.down = true;
+    collector.tick();
+    await collector.settled();
+
+    const runs = collector.runs(10);
+    expect(runs.map((r) => r.purpose)).toEqual(["scheduled", "trial"]);
+    expect(runs[0]!.state).toMatchObject({ status: "failed", message: expect.stringContaining("连不上"), result: null, written: false });
+    expect(collector.runs(1)).toHaveLength(1);
+  });
+
+  it("marks a run cut short by a restart as failed, without stale progress", async () => {
+    worker.collectFor.set(ME, () => new Promise<never>(() => {}));
+    await enable();
+    const restarted = createCollector(db, worker, { now: () => clock });
+    restarted.recoverInterrupted();
+    expect(restarted.runs(10)[0]!.state).toMatchObject({ status: "failed", message: "服务重启，这次采集中断了" });
+  });
+});

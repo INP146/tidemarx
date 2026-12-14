@@ -1,4 +1,4 @@
-import type { XCookies } from "../../shared/collector";
+import type { CollectProgress, XCookies } from "../../shared/collector";
 import { type AddLoginRequest, type CollectResult, type WorkerClient, type WorkerLogin, WorkerRejected, WorkerUnreachable } from "../worker";
 
 /** 测试用的 worker：账号存在内存里，拉列表的结果由测试指定。 */
@@ -8,8 +8,8 @@ export class FakeWorker implements WorkerClient {
   down = false;
   /** X 上存在的用户：addLogin 按 handle 或 ID 在这里查（不区分大小写，和 X 一样）。 */
   users = [{ userId: "900", username: "spare", displayName: "Spare" }];
-  /** collect 的结果：按账号给出，或者给一个函数（可以抛错）。 */
-  collectFor = new Map<string, CollectResult | (() => CollectResult | Promise<CollectResult>)>();
+  /** collect 的结果：按账号给出，或者给一个函数（可以抛错，也可以用 onProgress 报进度）。 */
+  collectFor = new Map<string, CollectResult | ((onProgress: (p: CollectProgress) => void) => CollectResult | Promise<CollectResult>)>();
   collectCalls: string[] = [];
 
   private check() {
@@ -50,12 +50,12 @@ export class FakeWorker implements WorkerClient {
     this.logins = this.logins.filter((l) => l.userId !== userId);
   }
 
-  async collect(accountId: string) {
+  async collect(accountId: string, onProgress: (p: CollectProgress) => void = () => {}) {
     this.check();
     this.collectCalls.push(accountId);
     const r = this.collectFor.get(accountId);
     if (!r) throw new WorkerRejected(400, "没有可以采集这个账号的登录");
-    return typeof r === "function" ? r() : r;
+    return typeof r === "function" ? r(onProgress) : r;
   }
 }
 

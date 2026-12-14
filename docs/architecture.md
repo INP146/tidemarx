@@ -81,7 +81,8 @@
 - **颜色**：用 X 的两套配色（暗色是纯黑底），跟随系统切换亮暗。图表的新增和趋势用分析页的蓝色，取关用 X 的红 `#f4212e`。颜色在 `styles.css` 的 `:root` 定义，图表直接引用 CSS 变量。图标用 `react-icons` 的 Feather 图标（和 ArchiveX 一样），左上角是普通图标。
 - **文字**：正文和图表刻度使用系统字体的 500 字重，概览的指标标签、小图标题和提示卡数值用 600。
 - **设置**（`/settings`，`src/web/pages/Settings.tsx`）：自动采集的开关、间隔和试跑结果，采集账号的添加、更新 cookie、删除（设计见“以后的数据源”）。设置页不属于某个账号，导航和账号切换沿用最近看过的账号。开关、对话框、菜单用 Base UI。试跑进行中时每 3 秒刷新一次，刷新时保留旧数据（`useApi` 的 `nonce`）。
-- 路由用 wouter（`/accounts/:id`、`/changes`、`/followers`、`/following`、`/users/:userId`、`/settings`），生产环境靠 `main.ts` 的 SPA 回落支持直接打开这些地址。首页有账号时跳到第一个账号的概览。
+- **任务**（`/tasks`，`src/web/pages/Tasks.tsx`）：任务中心，列出自动采集的每一次运行（试跑和定时采集，最近 100 次）。进行中的显示阶段和两条进度条（已拉人数 / 资料里的人数，资料人数会滞后，条最多画满）；超过 2 分钟没有新进展时提示“多半在等限流”。结束的显示用时、结果（和上次快照比的增减、人数是否吻合）、失败原因，以及有没有写入快照（试跑等确认时链接到设置页）。有任务在跑时每 3 秒刷新，否则每 15 秒刷新（定时采集开始了也能看到）。和设置页一样不属于某个账号。
+- 路由用 wouter（`/accounts/:id`、`/changes`、`/followers`、`/following`、`/users/:userId`、`/tasks`、`/settings`），生产环境靠 `main.ts` 的 SPA 回落支持直接打开这些地址。首页有账号时跳到第一个账号的概览。
 - 取数据用一个很小的 `useApi`（`src/web/api.ts`）：只有几个只读接口，导入后整体刷新一次就够，暂时不引入 TanStack Query 这类缓存库。以后要做乐观更新、后台刷新时再换。
 - 现在只有 ID：每个人显示为 ID，点 ID 看他的历史，↗ 链接到 `x.com/i/user/<id>`。补全资料后换成名字和头像（见“以后的数据源”）。
 
@@ -164,6 +165,7 @@ Python worker（常驻，只监听 127.0.0.1，只由 Node 访问）
 - **定时采集**：`main.ts` 每分钟调用一次 `tick`，到点的账号各采一次，同一个账号同时只有一次。下次采集时间在开始时就定下（现在 + 间隔），失败也不提前重试。拉到的人数和资料对不上时不写入，记一次失败。
 - **人数核对的阈值**（`countMatches`）：差 3 人以内，或不超过 0.5%。资料里的人数有缓存、会滞后，所以留一点余量。这是初值，等真实试跑后再调。
 - 服务重启时，没跑完的采集记为“中断”。
+- **任务中心的数据**（`GET /api/collector/runs?limit=`，最多 200）：从 `collect_runs` 读，从新到旧；进行中的那几次合上内存里的最新进度（`httpWorker.collect` 每次查到进度就回调，`collector.ts` 按 runId 记下，结束时删掉）。进度只给人看，不入库，服务重启后没跑完的照常记为中断。
 - 改设置的请求都经过 Hono 的 CSRF 中间件：浏览器从本站页面发出的请求带 `Sec-Fetch-Site: same-origin`，经过 Tunnel 也一样。
 
 ### 采集账号与分工
@@ -173,7 +175,7 @@ Python worker（常驻，只监听 127.0.0.1，只由 Node 访问）
 - **查资料池**（`accounts-lookup.db`）：只放真小号，只用来查用户资料（`users_by_ids`、`user_by_id`）。
 - **self 池**（每个被追踪的账号一个，`accounts-self-<id>.db`）：里面只有这个账号自己，只用来拉它自己的 follower 和 following。池里的账号 ID 就是要采集的账号 ID（cookie 是否真属于它无法核实，见下面“添加”）。
   - 用自己的号拉自己的列表，可能比别人看到的更全，锁推账号的列表也只有本人或关注者能看到。代价是这个号要经过非官方接口，有被限制的风险。所以 **self 采集是每个账号单独的开关，默认关闭**，不开就只靠归档导入，这个号不会通过 twscrape 发出任何请求。
-- **接口约定**在 `src/shared/collector.ts`（`GET /api/collector`，`/api/collector/logins…`，`/api/collector/accounts/:id/auto` 和 `…/trial`）。前端设置页和 Node 的路由（`src/server/collector.ts`）已经做好；Python worker 也已做好，还没用真实 cookie 跑过。
+- **接口约定**在 `src/shared/collector.ts`（`GET /api/collector`，`/api/collector/logins…`，`/api/collector/accounts/:id/auto` 和 `…/trial`，任务中心的 `/api/collector/runs`）。前端设置页和 Node 的路由（`src/server/collector.ts`）已经做好；Python worker 也已做好，还没用真实 cookie 跑过。
 - **全部在网页上管理**（“采集账号”设置页），不需要登录机器敲命令：
   - 添加：粘贴 `auth_token` 和 `ct0`，或者浏览器扩展导出的整段 cookie（Cookie 请求头、Cookie-Editor 的 JSON、cookies.txt 都认）。前端用 `parseXCookies` 解析，只上传这两项；后端用同一份 `xCookiesSchema` 校验。worker 存进对应的池。不做账号密码登录：X 的登录流程经常要额外验证，cookie 更稳。
   - 选用途：查资料，或者采集某个被追踪的账号。

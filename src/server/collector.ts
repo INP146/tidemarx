@@ -4,6 +4,8 @@ import {
   type AutoCollect,
   type AutoCollectBody,
   COLLECT_INTERVALS,
+  type CollectProgress,
+  type CollectRun,
   type CollectorLogin,
   type CollectorOverview,
   type TrialKind,
@@ -49,6 +51,7 @@ interface SettingRow {
 }
 interface RunRow {
   run_id: number;
+  account_id: string;
   purpose: "trial" | "scheduled";
   started_at: string;
   finished_at: string | null;
@@ -124,6 +127,8 @@ export interface CollectorOptions {
 export function createCollector(db: DB, worker: WorkerClient, options: CollectorOptions = {}) {
   const now = () => (options.now ?? (() => new Date()))().toISOString();
   const pending = new Set<Promise<void>>();
+  /** 进行中的采集的最新进度（runId → 进度）。只在内存里：进度是给人看的，不入库。 */
+  const progress = new Map<number, CollectProgress>();
 
   const getSetting = (accountId: string): SettingRow =>
     (db.prepare("SELECT interval_hours, phase, next_run_at FROM auto_collect WHERE account_id = ?").get(accountId) as SettingRow | undefined) ?? {
@@ -169,7 +174,7 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
     );
     const job = (async () => {
       try {
-        const fetched = await worker.collect(accountId);
+        const fetched = await worker.collect(accountId, (p) => progress.set(runId, p));
         if (fetched.account.id !== accountId) throw new Error(`采集服务拉到的是 ${fetched.account.id} 的列表，不是 ${accountId}`);
         const snapshot = toSnapshot(fetched);
         const result = trialResult(previewSnapshot(db, snapshot, "graphql"), fetched);
@@ -192,7 +197,10 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
       }
     })();
     pending.add(job);
-    void job.finally(() => pending.delete(job));
+    void job.finally(() => {
+      pending.delete(job);
+      progress.delete(runId);
+    });
   }
 
   function trialState(accountId: string): TrialState {
@@ -345,6 +353,34 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
       db.prepare("UPDATE collect_runs SET snapshot = NULL, snapshot_id = ? WHERE run_id = ?").run(snapshotId, run.run_id);
       putSetting(accountId, { interval_hours: s.interval_hours, phase: "on", next_run_at: addHours(snapshot.takenAt, s.interval_hours) });
       return autoCollect(accountId);
+    },
+
+    /** 任务中心：最近的采集，从新到旧。 */
+    runs(limit: number): CollectRun[] {
+      const rows = db
+        .prepare(
+          `SELECT r.*, a.username FROM collect_runs r JOIN accounts a ON a.account_id = r.account_id
+           ORDER BY r.run_id DESC LIMIT ?`,
+        )
+        .all(limit) as (RunRow & { username: string })[];
+      return rows.map((r) => ({
+        runId: r.run_id,
+        accountId: r.account_id,
+        username: r.username,
+        purpose: r.purpose,
+        startedAt: r.started_at,
+        state:
+          r.finished_at === null
+            ? { status: "running", progress: progress.get(r.run_id) ?? null }
+            : {
+                status: r.outcome === "ok" ? "ok" : "failed",
+                finishedAt: r.finished_at,
+                message: r.message,
+                result: r.result ? (JSON.parse(r.result) as TrialResult) : null,
+                written: r.snapshot_id !== null,
+                awaitingConfirm: r.snapshot !== null,
+              },
+      }));
     },
 
     /** 定时器每次调用：到点的账号各采集一次（同一个账号同时只有一次）。 */

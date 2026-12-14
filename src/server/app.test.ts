@@ -154,6 +154,12 @@ describe("collector routes", () => {
     expect(worker.logins).toHaveLength(0);
   });
 
+  it("lists collection runs for the task center", async () => {
+    expect(await (await api.request("/collector/runs")).json()).toEqual([]);
+    expect((await api.request("/collector/runs?limit=0")).status).toBe(400);
+    expect((await api.request("/collector/runs?limit=abc")).status).toBe(400);
+  });
+
   it("validates bodies and IDs", async () => {
     expect((await send("POST", "/collector/logins", { kind: "lookup", username: "spare", cookies: { authToken: "x", ct0: "y" } })).status).toBe(400);
     expect((await send("PUT", "/collector/accounts/abc/auto", { enabled: true, intervalHours: 6 })).status).toBe(400);

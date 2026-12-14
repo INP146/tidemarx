@@ -110,6 +110,11 @@ function collectorRoutes(collector: Collector) {
   };
 
   r.get("/", (c) => handle(c, () => collector.overview()));
+  r.get("/runs", (c) => {
+    const limit = Number(c.req.query("limit") ?? 50);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 200) return fail(c, 400, "bad-request", "limit 应是 1–200 的整数");
+    return c.json(collector.runs(limit));
+  });
 
   r.post("/logins", async (c) => {
     const body = await parseBody(c, addLoginBodySchema);
