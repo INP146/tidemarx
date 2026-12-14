@@ -1,0 +1,33 @@
+# x-follower 的采集 worker：twscrape + 一个只监听 127.0.0.1 的 HTTP 服务，只由 Node 后端访问。
+# 设计见 ../docs/architecture.md“以后的数据源”，协议以 ../src/server/worker.ts 为准。
+#
+# 版本固定（uv.lock 带哈希，一起提交）：
+# - twscrape：跟着上游 release 主动升级，不低于 0.21.0（0.18.0 修了空页停止翻页、0.21.0 加了跨页去重）。
+#   升级后跑 `npm run check`，并在设置页试跑一次，看拉到的人数和资料是否吻合。
+# - fastapi、uvicorn、pydantic：升级后跑 `npm run check`，并用 `npm run dev` 打开一次设置页（应显示 twscrape 版本）。
+# - 只用发布满两周的版本：exclude-newer 让传递依赖也按同一个日期解析，升级时把它往后挪。
+[project]
+name = "x-follower-worker"
+version = "0.0.0"
+requires-python = "==3.13.*"
+dependencies = [
+    "fastapi==0.165.0",
+    "pydantic==2.14.4",
+    "twscrape==0.21.1",
+    "uvicorn==0.55.0",
+]
+
+[dependency-groups]
+dev = ["pytest==9.2.0"]
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv]
+exclude-newer = "2026-12-01T00:00:00Z"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Starlette 建议换成 httpx2，但 FastAPI 的 TestClient 还是基于 httpx；等 FastAPI 自己换了再去掉。
+filterwarnings = ["ignore:Using `httpx` with `starlette.testclient` is deprecated"]

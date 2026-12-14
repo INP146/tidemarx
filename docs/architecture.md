@@ -120,14 +120,15 @@
 
 - 真实的归档和含他人 ID 的数据只放在 `.local/`，测试用合成数据。
 
-## 以后的数据源：twscrape 采集器（Node 这边已做，worker 还没做）
+## 以后的数据源：twscrape 采集器（Node 这边已做，worker 在做：现在只有 `/health`）
 
 - **导入接口与数据源无关**：后端只接收“账号 + 快照时间 + 按顺序排好的 follower 和 following ID 列表”。比对和存储只有一份实现，加数据源不改后端。
 - **直接用 twscrape，不重写**。依据：用户的另一个项目用 twscrape 每 6 小时扫几百个账号，跑了几个月没出问题；自己拼请求的 Swift 下载器用了一段时间后，账号发帖被 shadowban。不照着它用 TS 重写，原因有三：
   - 被验证过的是 twscrape 这份具体实现，重写只能做到“看起来一样”。
-  - 它用 httpx 发请求，TLS 指纹、HTTP/2 帧顺序、头部顺序由 httpx 和 Python 的 ssl 决定，Node（undici）的指纹不同，代码层面再 1:1 也对不上。
+  - 它发请求的 TLS 指纹、HTTP/2 帧顺序、头部顺序由它选的 HTTP 库决定（0.21 起默认用 curl_cffi 模拟 Chrome，`TWS_HTTP_BACKEND=httpx` 可换回 httpx），Node（undici）的指纹不同，代码层面再 1:1 也对不上。我们照上游默认，不设这个变量：上游换默认的原因是 Cloudflare 按 TLS 指纹拦了 httpx 的部分请求，正好包括 worker 要用的 `user_by_id`（twscrape issue #337、PR #363），维护者还讨论过以后彻底去掉 httpx。
   - query ID、`x-client-transaction-id` 算法 X 经常改，重写等于永远维护一个分叉。
-  - twscrape 固定到确切版本（`uv.lock` 带哈希），跟着上游 release 主动升级。v0.18.0 修了“遇到空页就停止翻页”导致列表只拿到一小部分的问题（issue #247），v0.21.0 加了跨页去重，所以不低于 v0.21.0。
+  - twscrape 固定到确切版本（现在是 0.21.1，`collector/uv.lock` 带哈希），跟着上游 release 主动升级。v0.18.0 修了“遇到空页就停止翻页”导致列表只拿到一小部分的问题（issue #247），v0.21.0 加了跨页去重，所以不低于 v0.21.0。
+  - **关掉它的遥测**：twscrape 带 PostHog 遥测，作为库使用时只在内存里计数，上报只发生在它的 CLI 里。这个进程拿着用户的 cookie，所以 worker 包在导入 twscrape 之前就设 `TWS_TELEMETRY=0`、`DO_NOT_TRACK=1`（`collector/src/x_follower_worker/__init__.py`，`tests/test_privacy.py` 守着）。升级 twscrape 时重新看一眼 `telemetry.py`。
 
 ### 进程划分
 
@@ -145,7 +146,7 @@ Python worker（常驻，只监听 127.0.0.1，只由 Node 访问）
 - **worker 不碰业务库**：比对、写事件、写完核对都在 `store.ts` 的一个事务里，表结构只在 `schema.sql` 定义、由 `db.ts` 管版本。Python 直接写表，就要再实现一遍比对和核对，表结构变了它也发现不了。
 - **对 X 的请求只从一个进程发出**：定时采集和按需查资料共用同一个 worker，请求节奏只有一个管理者。各账号池各自控制节奏，worker 里另有一个全局上限（所有池都从同一个出口 IP 发请求）。
 - **worker 不存业务状态**：要追踪哪些账号、哪些 ID 缺资料，都由 Node 在任务里给出。worker 只存 twscrape 的账号库。
-- worker 放在本仓库 `collector/` 下，自带 `pyproject.toml` 和 `uv.lock`。请求体以 `src/shared/api.ts` 的 zod schema 为准，Python 端用 pydantic 写对应的模型，并用同一份 JSON 样例做契约测试，两边都必须能通过校验。
+- worker 放在本仓库 `collector/` 下，自带 `pyproject.toml` 和 `uv.lock`（Python 3.13，用 uv 管理）。HTTP 层用 FastAPI + uvicorn，只监听 127.0.0.1，端口由 `X_FOLLOWER_WORKER_PORT` 指定（默认 8788）。协议以 `src/server/worker.ts` 的 zod schema 为准，Python 端用 pydantic 写对应的模型（字段 camelCase），并用同一份 JSON 样例做契约测试，两边都必须能通过校验。
 - 进程由 launchd 或 systemd 托管，和 Node 进程一样。worker 没起来时网页照常可用，只是不能采集、不能查资料。
 
 ### Node 这边的实现
@@ -170,7 +171,7 @@ Python worker（常驻，只监听 127.0.0.1，只由 Node 访问）
 - **查资料池**（`accounts-lookup.db`）：只放真小号，只用来查用户资料（`users_by_ids`、`user_by_id`）。
 - **self 池**（每个被追踪的账号一个，`accounts-self-<id>.db`）：里面只有这个账号自己，只用来拉它自己的 follower 和 following。池里的账号 ID 就是要采集的账号 ID（cookie 是否真属于它无法核实，见下面“添加”）。
   - 用自己的号拉自己的列表，可能比别人看到的更全，锁推账号的列表也只有本人或关注者能看到。代价是这个号要经过非官方接口，有被限制的风险。所以 **self 采集是每个账号单独的开关，默认关闭**，不开就只靠归档导入，这个号不会通过 twscrape 发出任何请求。
-- **接口约定**在 `src/shared/collector.ts`（`GET /api/collector`，`/api/collector/logins…`，`/api/collector/accounts/:id/auto` 和 `…/trial`）。前端设置页和 Node 的路由（`src/server/collector.ts`）已经做好；Python worker 还没做，现在设置页显示“采集服务没有运行”。
+- **接口约定**在 `src/shared/collector.ts`（`GET /api/collector`，`/api/collector/logins…`，`/api/collector/accounts/:id/auto` 和 `…/trial`）。前端设置页和 Node 的路由（`src/server/collector.ts`）已经做好；Python worker 现在只有 `/health`，其余接口还没做。
 - **全部在网页上管理**（“采集账号”设置页），不需要登录机器敲命令：
   - 添加：粘贴 `auth_token` 和 `ct0`，或者浏览器扩展导出的整段 cookie（Cookie 请求头、Cookie-Editor 的 JSON、cookies.txt 都认）。前端用 `parseXCookies` 解析，只上传这两项；后端用同一份 `xCookiesSchema` 校验。worker 存进对应的池。不做账号密码登录：X 的登录流程经常要额外验证，cookie 更稳。
   - 选用途：查资料，或者采集某个被追踪的账号。
@@ -219,6 +220,13 @@ Python worker（常驻，只监听 127.0.0.1，只由 Node 访问）
 - `tsx` 4.23.15：开发和生产都用它直接运行 TS（`npm start`），所以放在 dependencies 里。
 - `concurrently` 10.0.7：只用于 `npm run dev` 同时启动两个进程。
 - `typescript` 7.0.2（原生版 tsc），只负责类型检查，构建不经过它。
+
+worker（`collector/pyproject.toml`）同样固定确切版本，`collector/uv.lock` 带哈希一起提交。`[tool.uv] exclude-newer` 把解析日期定在一个满两周的时间点，传递依赖也按它解析，升级时把它往后挪。
+
+- `twscrape` 0.21.1：升级后跑 `npm run check`，重新看一眼它的 `telemetry.py` 和 `http.py`（遥测、HTTP 后端），再在设置页试跑一次，看拉到的人数和资料是否吻合。
+- `fastapi` 0.165.0、`uvicorn` 0.55.0、`pydantic` 2.14.4：升级后跑 `npm run check`，并用 `npm run dev` 打开一次设置页。
+- `pytest` 9.2.0：升级后跑 `npm run test:worker`。
+- Python 3.13（`collector/.python-version`）：系统 Python 太新（3.15），依赖未必有预编译包，所以固定一个稳定版本，由 uv 提供。
 - `hono` 停在 4.x：5.0 发布还不到两周。
 - Node：`engines` 要求 >= 22.12（better-sqlite3 13 要求 22 以上）。
 - `@zip.js/zip.js` 2.25.0：读取归档 zip，浏览器和 Node（测试）都能用。升级后跑 `npm test`，并在浏览器里选一个真实 zip 走一遍。

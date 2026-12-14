@@ -33,6 +33,9 @@
   - `api.ts`：接口的请求体 schema、响应类型。
   - `userId.ts`：X 用户 ID 的校验（字符串，超过 2^53）。
   - `collector.ts`：采集相关接口的请求体 schema、响应类型，以及粘贴 cookie 的解析（`parseXCookies`）。
+- `collector/`：Python worker（twscrape + FastAPI），只监听 127.0.0.1，只由 Node 访问（设计见 `docs/architecture.md`“以后的数据源”）。用 uv 管理，`pyproject.toml` 写明了版本固定的理由。
+  - `src/x_follower_worker/app.py`：HTTP 接口，照 `src/server/worker.ts` 的协议实现；`__main__.py`：入口；`__init__.py`：导入 twscrape 之前关掉它的遥测。
+  - `tests/`：pytest。
 - 测试文件 `*.test.ts` 放在被测文件旁边。
 - `schema.sql`：当前的表结构，只有这一份。第一版发布前直接改，开发用的数据库删掉重建。
 - `data/`：默认的数据库位置（已被 git 忽略）。
@@ -42,25 +45,27 @@
 ## 构建与测试
 
 ```sh
-# 安装依赖（用 npm 11，原因见“已知坑”）
+# 安装依赖（用 npm 11，原因见“已知坑”）；worker 要有 uv（macOS：brew install uv），依赖在第一次 uv run 时按 uv.lock 装好
 npx npm@11.6.2 ci
 
-# 本地开发：前端（Vite，5173）+ 后端（tsx watch，8787）一条命令启动，数据库不存在时后端按 `schema.sql` 新建
+# 本地开发：前端（Vite，5173）+ 后端（tsx watch，8787）+ worker（8788）一条命令启动，数据库不存在时后端按 `schema.sql` 新建
 npm run dev
 
 # 构建前端，再以生产模式运行（同一个进程提供页面和 API）
 npm run build
 npm start
 
-# 完整测试（类型检查 + 全部测试）
+# 完整测试（类型检查 + 全部测试，含 worker 的 pytest）
 npm run check
 
 # 只跑一部分（快速迭代时）
 npx vitest run src/archive                # 只跑共用逻辑
 npx vitest run src/server                 # 只跑后端
 npx vitest run src/archive/userId.test.ts # 只跑单个文件
+npm run test:worker                       # 只跑 worker
 ```
 
+- 端口被占（本机常开着一个 `npm run dev`）时不要按端口杀进程，换端口单独起：`PORT=8797 X_FOLLOWER_WORKER=http://127.0.0.1:8798 npx tsx src/server/main.ts` 和 `X_FOLLOWER_WORKER_PORT=8798 npm run worker`，结束时只杀自己起的进程。
 - 不开浏览器也能验证 API：后台运行 `npm run dev`，用 `curl localhost:5173/api/...` 调用，验证完结束进程。试验时用 `X_FOLLOWER_DB=.local/try/dev.sqlite` 指定一个临时数据库，不要动 `data/` 里的真实数据。
 - 真实归档样例在 `.local/twitter-archive-example/`（已脱敏，只留了几条），不提交。测试用合成数据。用 `npx tsx .local/scripts/read-dir.ts <解压后的目录>` 可以直接解析一个解压后的归档目录，看结果对不对。
 - 前端读 zip 的部分没有自动测试覆盖到浏览器环境（zip.js 在 Node 里的测试关了 Web Worker）。改了 `src/web/` 或 `zip.ts` 后，在浏览器里用 `npm run dev` 选一个真实 zip 走一遍。
@@ -72,6 +77,7 @@ npx vitest run src/archive/userId.test.ts # 只跑单个文件
 - 测试按改动范围分级，提交前（或一组改动收尾时）跑一次完整测试：
   - 只改 `src/archive/` 或 `src/shared/`：`npx vitest run src/archive src/shared`，改了 `src/shared/` 还要跑 `npm run typecheck`（两边都引用它）
   - 改 `src/server/` 或 `schema.sql`：`npx vitest run src/server`
+  - 改 `collector/`：`npm run test:worker`，改了协议还要跑 `npx vitest run src/server`
   - 只改 `src/web/`：`npm run typecheck`，必要时起开发服务器看一眼
   - 收尾或提交前：`npm run check`
 - 可以直接做、不用先问：安装依赖，跑开发服务器，在 `.local/` 下建临时数据库做试验。

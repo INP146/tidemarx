@@ -3,12 +3,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "concurrently -k -n server,web -c blue,green \"tsx watch src/server/main.ts\" \"vite\"",
+    "dev": "concurrently -k -n server,web,worker -c blue,green,magenta \"tsx watch src/server/main.ts\" \"vite\" \"npm run worker\"",
+    "worker": "uv run --project collector --frozen python -m x_follower_worker",
     "build": "vite build",
     "start": "NODE_ENV=production tsx src/server/main.ts",
     "typecheck": "tsc -b",
     "test": "vitest run",
-    "check": "npm run typecheck && npm test"
+    "test:worker": "uv run --project collector --frozen pytest -q collector",
+    "check": "npm run typecheck && npm test && npm run test:worker"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
