@@ -67,6 +67,7 @@ const toLogin = (l: WorkerLogin): CollectorLogin => ({
   username: l.username,
   displayName: l.displayName,
   role: l.pool === "self" ? { kind: "self", accountId: l.userId } : { kind: "lookup" },
+  proxy: l.proxy,
   status: l.status,
   limitedUntil: l.limitedUntil,
   lastUsedAt: l.lastUsedAt,
@@ -259,8 +260,8 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
       try {
         const login = await worker.addLogin(
           body.kind === "self"
-            ? { pool: "self", cookies: body.cookies, userId: body.accountId }
-            : { pool: "lookup", cookies: body.cookies, username: body.username },
+            ? { pool: "self", cookies: body.cookies, userId: body.accountId, proxy: body.proxy ?? null }
+            : { pool: "lookup", cookies: body.cookies, username: body.username, proxy: body.proxy ?? null },
         );
         return toLogin(login);
       } catch (e) {
@@ -271,6 +272,15 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
     async replaceCookies(userId: string, cookies: XCookies): Promise<CollectorLogin> {
       try {
         return toLogin(await worker.replaceCookies(userId, cookies));
+      } catch (e) {
+        return fromWorker(e);
+      }
+    },
+
+    /** 换代理或清掉。worker 会先经新代理请求一次，通了才保存。 */
+    async setProxy(userId: string, proxy: string | null): Promise<CollectorLogin> {
+      try {
+        return toLogin(await worker.setProxy(userId, proxy));
       } catch (e) {
         return fromWorker(e);
       }

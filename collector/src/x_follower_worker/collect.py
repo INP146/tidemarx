@@ -20,6 +20,7 @@ from twscrape.queue_client import AbortReqError, GqlFeaturesOutdatedError
 from .errors import WorkerError
 from .logins import Logins
 from .protocol import CollectedAccount, CollectProgress, CollectResult, ReportedCounts
+from .twlog import TWLOG
 
 # 一个限流窗口是 15 分钟，多给一点。超过它说明不是普通的限流，停下来报错，不无限等。
 WAIT_TIMEOUT_S = 20 * 60
@@ -72,6 +73,7 @@ class Collector:
         if account_id in self._logins.busy:
             raise WorkerError(409, f"@{login['username']} 正在采集，等它结束。")
         self._logins.busy.add(account_id)
+        TWLOG.clear(account_id)  # 只看这一次采集里 twscrape 报的警告
         return self._run(account_id, login["username"], progress)
 
     async def _run(self, account_id: str, username: str, progress: Progress) -> CollectResult:
@@ -99,6 +101,8 @@ class Collector:
             if acc is None or not acc.active:
                 reason = f"（X 说：{acc.error_msg}）" if acc and acc.error_msg else ""
                 raise WorkerError(409, f"@{username} 的 cookie 失效了，请在设置页更新{reason}。") from None
+            if error := TWLOG.network_error(account_id):
+                raise WorkerError(502, f"@{username} 连不上 X（检查它的代理或本机网络）：{error}") from None
             raise WorkerError(429, f"@{username} 被 X 限流，等了 {self._wait_timeout / 60:.0f} 分钟还没恢复，这次先不采了。") from None
         except GqlFeaturesOutdatedError as e:
             raise WorkerError(502, f"X 的接口变了，需要升级 twscrape：{e}") from None

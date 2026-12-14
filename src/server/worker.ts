@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type CollectProgress, handleSchema, type XCookies, xCookiesSchema } from "../shared/collector";
+import { type CollectProgress, handleSchema, proxySchema, type XCookies, xCookiesSchema } from "../shared/collector";
 import { userIdSchema } from "../shared/userId";
 
 // Node 访问 Python worker（twscrape）的唯一入口。worker 只监听 127.0.0.1，只由 Node 访问。
@@ -9,8 +9,9 @@ import { userIdSchema } from "../shared/userId";
 //
 //   GET    /health                    → { twscrapeVersion }
 //   GET    /logins                    → WorkerLogin[]
-//   POST   /logins                    { pool: "lookup", cookies, username } | { pool: "self", cookies, userId } → WorkerLogin
+//   POST   /logins                    { pool: "lookup", cookies, username, proxy } | { pool: "self", cookies, userId, proxy } → WorkerLogin
 //   PUT    /logins/:userId/cookies    { cookies } → WorkerLogin
+//   PUT    /logins/:userId/proxy      { proxy } → WorkerLogin（先用新代理请求一次，通了才保存）
 //   DELETE /logins/:userId            → {}
 //   POST   /collect                   { accountId } → 202 { jobId }（在后台拉；不能采时当场返回错误）
 //   GET    /collect/:jobId            → { status: "running", startedAt, progress } | { status: "done", result } | { status: "failed", message }
@@ -28,6 +29,8 @@ export const workerLoginSchema = z.object({
   username: z.string().min(1),
   displayName: z.string(),
   pool: z.enum(["lookup", "self"]),
+  /** 代理，密码已换成 ***；完整的只存在 worker 里。 */
+  proxy: z.string().nullable(),
   // 不认识的状态当作失效，不让整个列表解析失败。
   status: z.enum(["active", "rate_limited", "invalid"]).catch("invalid"),
   limitedUntil: isoSchema.nullable(),
@@ -64,8 +67,8 @@ const cookiesRequestSchema = z.strictObject(xCookiesSchema.shape);
  * self 池给被追踪账号的 ID（worker 用 user_by_id 查出现在的 handle）。worker 不核实 cookie 真的属于这个号。
  */
 export const addLoginRequestSchema = z.discriminatedUnion("pool", [
-  z.strictObject({ pool: z.literal("lookup"), cookies: cookiesRequestSchema, username: handleSchema }),
-  z.strictObject({ pool: z.literal("self"), cookies: cookiesRequestSchema, userId: userIdSchema }),
+  z.strictObject({ pool: z.literal("lookup"), cookies: cookiesRequestSchema, username: handleSchema, proxy: proxySchema.nullable() }),
+  z.strictObject({ pool: z.literal("self"), cookies: cookiesRequestSchema, userId: userIdSchema, proxy: proxySchema.nullable() }),
 ]);
 export type AddLoginRequest = z.infer<typeof addLoginRequestSchema>;
 
@@ -87,6 +90,7 @@ export const collectJobSchema = z.discriminatedUnion("status", [
 ]);
 
 export const replaceCookiesRequestSchema = z.strictObject({ cookies: cookiesRequestSchema });
+export const setProxyRequestSchema = z.strictObject({ proxy: proxySchema.nullable() });
 export const collectRequestSchema = z.strictObject({ accountId: userIdSchema });
 
 export interface WorkerClient {
@@ -94,6 +98,7 @@ export interface WorkerClient {
   listLogins(): Promise<WorkerLogin[]>;
   addLogin(req: AddLoginRequest): Promise<WorkerLogin>;
   replaceCookies(userId: string, cookies: XCookies): Promise<WorkerLogin>;
+  setProxy(userId: string, proxy: string | null): Promise<WorkerLogin>;
   deleteLogin(userId: string): Promise<void>;
   /** 拉一次列表，期间每次查到新进度就调用 onProgress。worker 那边失败时抛 WorkerRejected。 */
   collect(accountId: string, onProgress?: (p: CollectProgress) => void): Promise<CollectResult>;
@@ -166,6 +171,7 @@ export function httpWorker(baseUrl: string, options: HttpWorkerOptions = {}): Wo
     addLogin: (req) => call("POST", "/logins", workerLoginSchema, addLoginRequestSchema.parse({ ...req, cookies: onlyCookies(req.cookies) })),
     replaceCookies: (userId, cookies) =>
       call("PUT", `/logins/${enc(userId)}/cookies`, workerLoginSchema, replaceCookiesRequestSchema.parse({ cookies: onlyCookies(cookies) })),
+    setProxy: (userId, proxy) => call("PUT", `/logins/${enc(userId)}/proxy`, workerLoginSchema, setProxyRequestSchema.parse({ proxy })),
     deleteLogin: async (userId) => {
       await call("DELETE", `/logins/${enc(userId)}`, z.unknown());
     },

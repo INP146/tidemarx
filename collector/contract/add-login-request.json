@@ -1,5 +1,5 @@
 {
-  "$comment": "POST /logins 的请求体（Node → worker）。查资料池给 handle，self 池给被追踪账号的 ID。不允许多余字段。",
+  "$comment": "POST /logins 的请求体（Node → worker）。查资料池给 handle，self 池给被追踪账号的 ID；proxy 没有就写 null。不允许多余字段。",
   "valid": [
     {
       "pool": "lookup",
@@ -7,7 +7,8 @@
         "authToken": "0123456789abcdef0123456789abcdef01234567",
         "ct0": "0123456789abcdef0123456789abcdef"
       },
-      "username": "spare_01"
+      "username": "spare_01",
+      "proxy": null
     },
     {
       "pool": "self",
@@ -15,7 +16,26 @@
         "authToken": "0123456789ABCDEF0123456789ABCDEF01234567",
         "ct0": "0123456789abcdef0123456789abcdefab"
       },
-      "userId": "1234567890123456789"
+      "userId": "1234567890123456789",
+      "proxy": "socks5://me:p%40ss@127.0.0.1:1080"
+    },
+    {
+      "pool": "lookup",
+      "cookies": {
+        "authToken": "0123456789abcdef0123456789abcdef01234567",
+        "ct0": "0123456789abcdef0123456789abcdef"
+      },
+      "username": "spare_02",
+      "proxy": "http://proxy.example.com:8080"
+    },
+    {
+      "pool": "lookup",
+      "cookies": {
+        "authToken": "0123456789abcdef0123456789abcdef01234567",
+        "ct0": "0123456789abcdef0123456789abcdef"
+      },
+      "username": "spare_03",
+      "proxy": "https://[::1]:3128"
     }
   ],
   "invalid": [
@@ -26,7 +46,8 @@
         "cookies": {
           "authToken": "0123456789abcdef0123456789abcdef01234567",
           "ct0": "0123456789abcdef0123456789abcdef"
-        }
+        },
+        "proxy": null
       }
     },
     {
@@ -37,7 +58,8 @@
           "authToken": "0123456789abcdef0123456789abcdef01234567",
           "ct0": "0123456789abcdef0123456789abcdef"
         },
-        "userId": "900"
+        "userId": "900",
+        "proxy": null
       }
     },
     {
@@ -48,7 +70,8 @@
           "authToken": "0123456789abcdef0123456789abcdef01234567",
           "ct0": "0123456789abcdef0123456789abcdef"
         },
-        "username": "@spare"
+        "username": "@spare",
+        "proxy": null
       }
     },
     {
@@ -59,7 +82,8 @@
           "authToken": "0123456789abcdef0123456789abcdef01234567",
           "ct0": "0123456789abcdef0123456789abcdef"
         },
-        "username": "aaaaaaaaaaaaaaaa"
+        "username": "aaaaaaaaaaaaaaaa",
+        "proxy": null
       }
     },
     {
@@ -69,7 +93,8 @@
         "cookies": {
           "authToken": "0123456789abcdef0123456789abcdef01234567",
           "ct0": "0123456789abcdef0123456789abcdef"
-        }
+        },
+        "proxy": null
       }
     },
     {
@@ -80,7 +105,8 @@
           "authToken": "0123456789abcdef0123456789abcdef01234567",
           "ct0": "0123456789abcdef0123456789abcdef"
         },
-        "userId": "900"
+        "userId": "900",
+        "proxy": null
       }
     },
     {
@@ -91,7 +117,8 @@
           "authToken": "abc",
           "ct0": "0123456789abcdef0123456789abcdef"
         },
-        "username": "spare"
+        "username": "spare",
+        "proxy": null
       }
     },
     {
@@ -102,7 +129,8 @@
           "authToken": "0123456789abcdef0123456789abcdef01234567",
           "ct0": "abcd"
         },
-        "username": "spare"
+        "username": "spare",
+        "proxy": null
       }
     },
     {
@@ -114,7 +142,8 @@
           "ct0": "0123456789abcdef0123456789abcdef",
           "twid": "u%3D900"
         },
-        "username": "spare"
+        "username": "spare",
+        "proxy": null
       }
     },
     {
@@ -126,7 +155,91 @@
           "ct0": "0123456789abcdef0123456789abcdef"
         },
         "username": "spare",
-        "password": "x"
+        "password": "x",
+        "proxy": null
+      }
+    },
+    {
+      "why": "缺 proxy（没有代理也要写 null）",
+      "value": {
+        "pool": "lookup",
+        "cookies": {
+          "authToken": "0123456789abcdef0123456789abcdef01234567",
+          "ct0": "0123456789abcdef0123456789abcdef"
+        },
+        "username": "spare"
+      }
+    },
+    {
+      "why": "代理没写端口",
+      "value": {
+        "pool": "lookup",
+        "cookies": {
+          "authToken": "0123456789abcdef0123456789abcdef01234567",
+          "ct0": "0123456789abcdef0123456789abcdef"
+        },
+        "username": "spare",
+        "proxy": "socks5://127.0.0.1"
+      }
+    },
+    {
+      "why": "代理没写协议",
+      "value": {
+        "pool": "lookup",
+        "cookies": {
+          "authToken": "0123456789abcdef0123456789abcdef01234567",
+          "ct0": "0123456789abcdef0123456789abcdef"
+        },
+        "username": "spare",
+        "proxy": "127.0.0.1:1080"
+      }
+    },
+    {
+      "why": "不支持的代理协议",
+      "value": {
+        "pool": "lookup",
+        "cookies": {
+          "authToken": "0123456789abcdef0123456789abcdef01234567",
+          "ct0": "0123456789abcdef0123456789abcdef"
+        },
+        "username": "spare",
+        "proxy": "ftp://127.0.0.1:21"
+      }
+    },
+    {
+      "why": "代理里有空格",
+      "value": {
+        "pool": "lookup",
+        "cookies": {
+          "authToken": "0123456789abcdef0123456789abcdef01234567",
+          "ct0": "0123456789abcdef0123456789abcdef"
+        },
+        "username": "spare",
+        "proxy": "socks5://127.0.0.1:1080 "
+      }
+    },
+    {
+      "why": "代理密码里的 @ 没编码",
+      "value": {
+        "pool": "lookup",
+        "cookies": {
+          "authToken": "0123456789abcdef0123456789abcdef01234567",
+          "ct0": "0123456789abcdef0123456789abcdef"
+        },
+        "username": "spare",
+        "proxy": "http://me:p@ss@127.0.0.1:8080"
+      }
+    },
+    {
+      "why": "代理末尾带路径",
+      "value": {
+        "pool": "lookup",
+        "cookies": {
+          "authToken": "0123456789abcdef0123456789abcdef01234567",
+          "ct0": "0123456789abcdef0123456789abcdef"
+        },
+        "username": "spare",
+        "proxy": "http://127.0.0.1:8080/"
       }
     }
   ]

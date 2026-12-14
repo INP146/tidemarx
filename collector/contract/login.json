@@ -1,5 +1,5 @@
 {
-  "$comment": "一个采集账号（worker → Node）。GET /logins 返回它的数组，POST /logins 和 PUT /logins/:userId/cookies 返回一个。时间带时区。",
+  "$comment": "一个采集账号（worker → Node）。GET /logins 返回它的数组，POST /logins、PUT /logins/:userId/cookies 和 /proxy 返回一个。时间带时区；proxy 里的密码换成了 ***。",
   "valid": [
     {
       "userId": "1234567890123456789",
@@ -9,7 +9,8 @@
       "status": "active",
       "limitedUntil": null,
       "lastUsedAt": null,
-      "addedAt": "2026-12-01T08:30:00Z"
+      "addedAt": "2026-12-01T08:30:00Z",
+      "proxy": null
     },
     {
       "userId": "900",
@@ -19,16 +20,119 @@
       "status": "rate_limited",
       "limitedUntil": "2026-12-15T10:15:00Z",
       "lastUsedAt": "2026-12-15T09:00:00.123000Z",
-      "addedAt": "2026-12-01T08:30:00Z"
+      "addedAt": "2026-12-01T08:30:00Z",
+      "proxy": "socks5://me:***@127.0.0.1:1080"
     }
   ],
   "invalid": [
-    { "why": "ID 是数字（会丢精度）", "value": { "userId": 900, "username": "me", "displayName": "", "pool": "self", "status": "active", "limitedUntil": null, "lastUsedAt": null, "addedAt": "2026-12-01T08:30:00Z" } },
-    { "why": "ID 带换行", "value": { "userId": "900\n", "username": "me", "displayName": "", "pool": "self", "status": "active", "limitedUntil": null, "lastUsedAt": null, "addedAt": "2026-12-01T08:30:00Z" } },
-    { "why": "不认识的池", "value": { "userId": "900", "username": "me", "displayName": "", "pool": "main", "status": "active", "limitedUntil": null, "lastUsedAt": null, "addedAt": "2026-12-01T08:30:00Z" } },
-    { "why": "时间没有时区", "value": { "userId": "900", "username": "me", "displayName": "", "pool": "self", "status": "active", "limitedUntil": null, "lastUsedAt": null, "addedAt": "2026-12-01T08:30:00" } },
-    { "why": "时间是时间戳", "value": { "userId": "900", "username": "me", "displayName": "", "pool": "self", "status": "active", "limitedUntil": null, "lastUsedAt": null, "addedAt": 1764577800 } },
-    { "why": "可为空的字段也必须给出", "value": { "userId": "900", "username": "me", "displayName": "", "pool": "self", "status": "active", "addedAt": "2026-12-01T08:30:00Z" } },
-    { "why": "username 为空", "value": { "userId": "900", "username": "", "displayName": "", "pool": "self", "status": "active", "limitedUntil": null, "lastUsedAt": null, "addedAt": "2026-12-01T08:30:00Z" } }
+    {
+      "why": "ID 是数字（会丢精度）",
+      "value": {
+        "userId": 900,
+        "username": "me",
+        "displayName": "",
+        "pool": "self",
+        "status": "active",
+        "limitedUntil": null,
+        "lastUsedAt": null,
+        "addedAt": "2026-12-01T08:30:00Z",
+        "proxy": null
+      }
+    },
+    {
+      "why": "ID 带换行",
+      "value": {
+        "userId": "900\n",
+        "username": "me",
+        "displayName": "",
+        "pool": "self",
+        "status": "active",
+        "limitedUntil": null,
+        "lastUsedAt": null,
+        "addedAt": "2026-12-01T08:30:00Z",
+        "proxy": null
+      }
+    },
+    {
+      "why": "不认识的池",
+      "value": {
+        "userId": "900",
+        "username": "me",
+        "displayName": "",
+        "pool": "main",
+        "status": "active",
+        "limitedUntil": null,
+        "lastUsedAt": null,
+        "addedAt": "2026-12-01T08:30:00Z",
+        "proxy": null
+      }
+    },
+    {
+      "why": "时间没有时区",
+      "value": {
+        "userId": "900",
+        "username": "me",
+        "displayName": "",
+        "pool": "self",
+        "status": "active",
+        "limitedUntil": null,
+        "lastUsedAt": null,
+        "addedAt": "2026-12-01T08:30:00",
+        "proxy": null
+      }
+    },
+    {
+      "why": "时间是时间戳",
+      "value": {
+        "userId": "900",
+        "username": "me",
+        "displayName": "",
+        "pool": "self",
+        "status": "active",
+        "limitedUntil": null,
+        "lastUsedAt": null,
+        "addedAt": 1764577800,
+        "proxy": null
+      }
+    },
+    {
+      "why": "可为空的字段也必须给出",
+      "value": {
+        "userId": "900",
+        "username": "me",
+        "displayName": "",
+        "pool": "self",
+        "status": "active",
+        "addedAt": "2026-12-01T08:30:00Z",
+        "proxy": null
+      }
+    },
+    {
+      "why": "username 为空",
+      "value": {
+        "userId": "900",
+        "username": "",
+        "displayName": "",
+        "pool": "self",
+        "status": "active",
+        "limitedUntil": null,
+        "lastUsedAt": null,
+        "addedAt": "2026-12-01T08:30:00Z",
+        "proxy": null
+      }
+    },
+    {
+      "why": "缺 proxy（可为空的字段也必须给出）",
+      "value": {
+        "userId": "1234567890123456789",
+        "username": "spare_01",
+        "displayName": "Spare",
+        "pool": "lookup",
+        "status": "active",
+        "limitedUntil": null,
+        "lastUsedAt": null,
+        "addedAt": "2026-12-01T08:30:00Z"
+      }
+    }
   ]
 }

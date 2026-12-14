@@ -19,8 +19,11 @@ import {
   CookieParseError,
   handleSchema,
   normalizeHandle,
+  normalizeProxy,
   parseXCookies,
+  proxySchema,
   type ReplaceCookiesBody,
+  type SetProxyBody,
   type TrialKind,
   type TrialResult,
   type XCookies,
@@ -361,7 +364,7 @@ function LoginStatus({ login }: { login: CollectorLogin }) {
 
 function LoginRow(props: { login: CollectorLogin; accounts: AccountSummary[]; autoCollect: AutoCollect[]; workerUp: boolean; reload: () => void }) {
   const { login, accounts, workerUp, reload } = props;
-  const [dialog, setDialog] = useState<"cookies" | "delete" | null>(null);
+  const [dialog, setDialog] = useState<"cookies" | "proxy" | "delete" | null>(null);
   const name = login.displayName || login.username;
   // 删掉被追踪账号自己的采集账号，它的自动采集也会停。
   const stops =
@@ -374,6 +377,9 @@ function LoginRow(props: { login: CollectorLogin; accounts: AccountSummary[]; au
         <span className="x-login-copy">
           <strong>{name}</strong>
           <span>@{login.username}</span>
+          <span className="x-login-proxy" title={login.proxy ?? undefined}>
+            {login.proxy ? `代理 ${login.proxy}` : "不走代理"}
+          </span>
         </span>
       </span>
       <span>
@@ -391,6 +397,9 @@ function LoginRow(props: { login: CollectorLogin; accounts: AccountSummary[]; au
               <Menu.Item className="x-overview-select-item" onClick={() => setDialog("cookies")}>
                 更新 cookie
               </Menu.Item>
+              <Menu.Item className="x-overview-select-item" onClick={() => setDialog("proxy")}>
+                设置代理
+              </Menu.Item>
               <Menu.Item className="x-overview-select-item x-text-danger" onClick={() => setDialog("delete")}>
                 删除
               </Menu.Item>
@@ -403,6 +412,15 @@ function LoginRow(props: { login: CollectorLogin; accounts: AccountSummary[]; au
         login={login}
         open={dialog === "cookies"}
         onOpenChange={(o) => setDialog(o ? "cookies" : null)}
+        onDone={() => {
+          setDialog(null);
+          reload();
+        }}
+      />
+      <ProxyDialog
+        login={login}
+        open={dialog === "proxy"}
+        onOpenChange={(o) => setDialog(o ? "proxy" : null)}
         onDone={() => {
           setDialog(null);
           reload();
@@ -500,6 +518,7 @@ function AddLoginDialog(props: { open: boolean; onOpenChange: (open: boolean) =>
   const { text, setText, parsed, cookies } = useCookieInput();
   const [choice, setChoice] = useState<RoleChoice>("lookup");
   const [handleText, setHandleText] = useState("");
+  const proxyInput = useProxyInput();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -508,21 +527,24 @@ function AddLoginDialog(props: { open: boolean; onOpenChange: (open: boolean) =>
     if (!props.open) return;
     setText("");
     setHandleText("");
+    proxyInput.setText("");
     setChoice("lookup");
     setError(null);
-  }, [props.open, setText]);
+  }, [props.open, setText, proxyInput.setText]);
 
   const target = choice === "lookup" ? undefined : props.candidates.find((a) => a.id === choice.slice("self:".length));
   // 查资料的小号由用户说明 cookie 属于谁（twscrape 查不了，见 src/shared/collector.ts 的 addLoginBodySchema）。
   const handle = normalizeHandle(handleText);
   const handleCheck = handleSchema.safeParse(handle);
-  const body: AddLoginBody | null = !cookies
-    ? null
-    : choice === "lookup"
-      ? handleCheck.success
-        ? { kind: "lookup", username: handle, cookies }
-        : null
-      : { kind: "self", accountId: choice.slice("self:".length), cookies };
+  const proxy = proxyInput.value;
+  const body: AddLoginBody | null =
+    !cookies || proxy === undefined
+      ? null
+      : choice === "lookup"
+        ? handleCheck.success
+          ? { kind: "lookup", username: handle, cookies, proxy }
+          : null
+        : { kind: "self", accountId: choice.slice("self:".length), cookies, proxy };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -581,6 +603,7 @@ function AddLoginDialog(props: { open: boolean; onOpenChange: (open: boolean) =>
           </div>
         )}
         <CookieField text={text} onChange={setText} parsed={parsed} />
+        <ProxyField input={proxyInput} optional />
         {error && <p className="x-form-error">{error}</p>}
         <div className="x-dialog-actions">
           <button type="submit" className="x-solid-button" disabled={!body || busy}>
@@ -603,6 +626,103 @@ function Choice({ value, title, description }: { value: string; title: string; d
         <span className="muted">{description}</span>
       </span>
     </label>
+  );
+}
+
+/**
+ * 代理输入：空着就是不走代理（null）；格式不对时 value 为 undefined（不能提交）。
+ * 完整的代理只发给 worker 存着，之后页面上只看得到遮住密码的版本，所以改代理时要整个重填。
+ */
+function useProxyInput() {
+  const [text, setText] = useState("");
+  const normalized = normalizeProxy(text);
+  const check = proxySchema.safeParse(normalized);
+  const value: string | null | undefined = normalized === "" ? null : check.success ? normalized : undefined;
+  return { text, setText, value, error: normalized !== "" && !check.success ? check.error.issues[0]?.message : undefined };
+}
+
+function ProxyField({ input, optional }: { input: ReturnType<typeof useProxyInput>; optional?: boolean }) {
+  return (
+    <div className="x-field">
+      <label htmlFor="x-proxy-input">{optional ? "代理（可选）" : "代理"}</label>
+      <input
+        id="x-proxy-input"
+        className="x-input x-mono"
+        spellCheck={false}
+        autoComplete="off"
+        autoCapitalize="off"
+        placeholder="socks5://127.0.0.1:1080 或 http://用户名:密码@主机:端口"
+        value={input.text}
+        onChange={(e) => input.setText(e.target.value)}
+      />
+      {input.error ? (
+        <span className="x-field-hint x-text-danger">{input.error}</span>
+      ) : (
+        <span className="x-field-hint muted">
+          这个号的所有请求都走这个代理，保存前试连的那一次也是；空着就从本机网络发出。支持 http、https、socks5，密码里的特殊字符按 URL 编码。
+        </span>
+      )}
+    </div>
+  );
+}
+
+function ProxyDialog(props: { login: CollectorLogin; open: boolean; onOpenChange: (open: boolean) => void; onDone: () => void }) {
+  const input = useProxyInput();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!props.open) return;
+    input.setText("");
+    setError(null);
+  }, [props.open, input.setText]);
+
+  const save = async (proxy: string | null) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await sendJson("PUT", `/collector/logins/${props.login.userId}/proxy`, { proxy } satisfies SetProxyBody);
+      props.onDone();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <DialogFrame open={props.open} onOpenChange={props.onOpenChange} title={`@${props.login.username} 的代理`}>
+      <form
+        className="x-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (typeof input.value === "string") void save(input.value);
+        }}
+      >
+        <p className="muted">
+          {props.login.proxy ? (
+            <>
+              现在用的是 <code>{props.login.proxy}</code>。密码不会显示出来，要换就整个重填。
+            </>
+          ) : (
+            "现在不走代理，请求从本机网络发出。"
+          )}
+          保存前会经新代理请求一次 X，通了才保存。
+        </p>
+        <ProxyField input={input} />
+        {error && <p className="x-form-error">{error}</p>}
+        <div className="x-dialog-actions">
+          {props.login.proxy && (
+            <button type="button" className="x-outline-button" disabled={busy} onClick={() => void save(null)}>
+              不用代理
+            </button>
+          )}
+          <button type="submit" className="x-solid-button" disabled={typeof input.value !== "string" || busy}>
+            {busy ? "正在试连…" : "保存"}
+          </button>
+        </div>
+      </form>
+    </DialogFrame>
   );
 }
 

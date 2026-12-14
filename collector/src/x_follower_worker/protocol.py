@@ -17,6 +17,11 @@ UserId = Annotated[str, StringConstraints(pattern=r"^[1-9][0-9]{0,19}$")]
 # handle 不带 @（同 src/shared/collector.ts 的 handleSchema）。
 Handle = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_]{1,15}$")]
 NonEmpty = Annotated[str, StringConstraints(min_length=1)]
+# 代理（同 src/shared/collector.ts 的 PROXY_PATTERN）：http、https 或 socks5，可带用户名和密码，必须写端口。
+ProxyUrl = Annotated[
+    str,
+    StringConstraints(pattern=r"^(http|https|socks5|socks5h)://(?:[^\s:@/]+(?::[^\s@/]*)?@)?(?:[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*|\[[0-9A-Fa-f:.]+\]):[0-9]{1,5}$"),
+]
 
 
 class Model(BaseModel):
@@ -43,6 +48,8 @@ class Login(Model):
     username: NonEmpty
     display_name: str
     pool: Literal["lookup", "self"]
+    # 密码已换成 ***（logins.redact_proxy），完整的只存在 twscrape 的池里。
+    proxy: str | None
     status: Literal["active", "rate_limited", "invalid"]
     limited_until: AwareDatetime | None
     last_used_at: AwareDatetime | None
@@ -125,6 +132,7 @@ class AddLookupLogin(Model):
     pool: Literal["lookup"]
     cookies: Cookies
     username: Handle
+    proxy: ProxyUrl | None
 
 
 class AddSelfLogin(Model):
@@ -133,6 +141,7 @@ class AddSelfLogin(Model):
     pool: Literal["self"]
     cookies: Cookies
     user_id: UserId
+    proxy: ProxyUrl | None
 
 
 # POST /logins：按 pool 区分。FastAPI 可以直接拿它当请求体，测试里用 TypeAdapter 校验。
@@ -141,6 +150,12 @@ AddLoginRequest = Annotated[AddLookupLogin | AddSelfLogin, Field(discriminator="
 
 class ReplaceCookiesRequest(Model):
     cookies: Cookies
+
+
+class SetProxyRequest(Model):
+    """换代理或清掉（None）。"""
+
+    proxy: ProxyUrl | None
 
 
 class CollectRequest(Model):

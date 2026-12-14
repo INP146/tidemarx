@@ -22,20 +22,20 @@ class FakeUserLookup:
     def __init__(self):
         self.users = [XUser("900", "spare", "Spare"), XUser("100", "me", "Me")]
         self.reject: WorkerError | None = None
-        self.calls: list[tuple[str, str, Cookies]] = []
+        self.calls: list[tuple[str, str, Cookies, str | None]] = []
 
     def _check(self):
         if self.reject:
             e, self.reject = self.reject, None
             raise e
 
-    async def by_handle(self, cookies, handle):
-        self.calls.append(("handle", handle, cookies))
+    async def by_handle(self, cookies, handle, proxy):
+        self.calls.append(("handle", handle, cookies, proxy))
         self._check()
         return next((u for u in self.users if u.username.lower() == handle.lower()), None)
 
-    async def by_id(self, cookies, user_id):
-        self.calls.append(("id", user_id, cookies))
+    async def by_id(self, cookies, user_id, proxy):
+        self.calls.append(("id", user_id, cookies, proxy))
         self._check()
         return next((u for u in self.users if u.id == user_id), None)
 

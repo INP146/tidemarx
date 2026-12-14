@@ -176,6 +176,12 @@ describe("collector routes", () => {
     expect((await send("POST", "/collector/logins", { kind: "lookup", username: "spare", cookies })).status).toBe(503);
   });
 
+  it("validates proxies", async () => {
+    expect((await send("POST", "/collector/logins", { kind: "lookup", username: "spare", cookies, proxy: "127.0.0.1:1080" })).status).toBe(400);
+    expect((await send("PUT", "/collector/logins/900/proxy", { proxy: "ftp://h:21" })).status).toBe(400);
+    expect((await send("PUT", "/collector/logins/900/proxy", {})).status).toBe(400);
+  });
+
   it("adds a login and reports it back", async () => {
     const res = await send("POST", "/collector/logins", { kind: "lookup", username: "spare", cookies });
     expect(res.status).toBe(200);

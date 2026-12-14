@@ -23,6 +23,7 @@ const login = {
   username: "spare",
   displayName: "Spare",
   pool: "lookup",
+  proxy: null,
   status: "active",
   limitedUntil: null,
   lastUsedAt: "2026-01-01T00:00:00Z",

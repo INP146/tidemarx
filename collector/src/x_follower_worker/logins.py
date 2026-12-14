@@ -6,7 +6,9 @@
   我们填用户 ID：对方改了 handle 也不用动池子。
 - handle、名字、添加时间存在 worker.db 的 logins 表（twscrape 的库里没有地方放）。
   这是 worker 自己的账号登记，不是业务数据；业务数据只在 Node 的库里。
-- cookie 只写不读：存在 twscrape 的池里，任何响应都不带它。
+- cookie 和代理的密码只写不读：存在 twscrape 的池里（账号的 cookies、proxy 字段），响应里的代理遮住密码。
+- 代理是每个账号自己的（twscrape 的 Account.proxy），发请求、生成 x-client-transaction-id 都走它。
+  环境变量 TWS_PROXY 会盖过它，所以 worker 启动时清掉（__init__.py）。
 """
 
 import asyncio
@@ -18,7 +20,8 @@ from twscrape import AccountsPool
 
 from .errors import WorkerError
 from .protocol import AddLoginRequest, AddLookupLogin, Cookies, Login
-from .users import UserLookup, XUser, twscrape_cookies
+from .redact import redact_proxy
+from .users import UserLookup, XUser, set_account_proxy, twscrape_cookies
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS logins (
@@ -64,11 +67,11 @@ class Logins:
 
     async def add(self, req: AddLoginRequest) -> Login:
         if isinstance(req, AddLookupLogin):
-            user = await self._users.by_handle(req.cookies, req.username)
+            user = await self._users.by_handle(req.cookies, req.username, req.proxy)
             if user is None:
                 raise WorkerError(404, f"X 上找不到 @{req.username}。")
         else:
-            user = await self._users.by_id(req.cookies, req.user_id)
+            user = await self._users.by_id(req.cookies, req.user_id, req.proxy)
             if user is None:
                 raise WorkerError(404, f"X 上找不到 ID 为 {req.user_id} 的账号，可能已经注销或被封。")
         async with self._write:
@@ -82,7 +85,9 @@ class Logins:
                     "INSERT INTO logins (user_id, pool, username, display_name, added_at) VALUES (?, ?, ?, ?, ?)",
                     (user.id, req.pool, user.username, user.display_name, datetime.now(UTC).isoformat()),
                 )
-                await self.accounts_pool(req.pool, user.id).add_account_cookies(user.id, twscrape_cookies(req.cookies))
+                pool = self.accounts_pool(req.pool, user.id)
+                await pool.add_account_cookies(user.id, twscrape_cookies(req.cookies))
+                await set_account_proxy(pool, user.id, req.proxy)
                 self._db.execute("COMMIT")
             except BaseException:
                 self._db.execute("ROLLBACK")
@@ -93,7 +98,7 @@ class Logins:
         """cookie 失效后换一份。先用新 cookie 查一次自己，确认能用，顺便刷新 handle 和名字。
         和添加时一样，确认不了 cookie 真的属于这个号（twscrape 没有“当前登录的是谁”的查询）。"""
         row = self._row(user_id)
-        user: XUser | None = await self._users.by_id(cookies, user_id)
+        user: XUser | None = await self._users.by_id(cookies, user_id, await self._proxy_of(row))
         if user is None:
             raise WorkerError(404, f"X 上找不到 @{row['username']}（ID {user_id}），可能已经注销或被封。")
         async with self._write:
@@ -102,6 +107,26 @@ class Logins:
             await self.accounts_pool(row["pool"], user_id).add_account_cookies(user_id, twscrape_cookies(cookies))
             self._db.execute("UPDATE logins SET username = ?, display_name = ? WHERE user_id = ?", (user.username, user.display_name, user_id))
         return await self.get(user_id)
+
+    async def set_proxy(self, user_id: str, proxy: str | None) -> Login:
+        """换代理或清掉。先用现在的 cookie 经新代理查一次自己，通了才保存：填错的代理不会悄悄让采集失败。"""
+        row = self._row(user_id)
+        acc = await self.accounts_pool(row["pool"], user_id).get_account(user_id)
+        if acc is None:
+            raise WorkerError(409, "这个采集账号在池里不见了，删掉重新添加。")
+        # 池里的 cookie 是 twscrape 存的（它会换新的 ct0），不再按粘贴时的格式校验。
+        cookies = Cookies.model_construct(auth_token=acc.cookies.get("auth_token", ""), ct0=acc.cookies.get("ct0", ""))
+        user = await self._users.by_id(cookies, user_id, proxy)
+        if user is None:
+            raise WorkerError(404, f"X 上找不到 @{row['username']}（ID {user_id}），可能已经注销或被封。")
+        async with self._write:
+            row = self._row(user_id)
+            await set_account_proxy(self.accounts_pool(row["pool"], user_id), user_id, proxy)
+        return await self.get(user_id)
+
+    async def _proxy_of(self, row: sqlite3.Row) -> str | None:
+        acc = await self.accounts_pool(row["pool"], row["user_id"]).get_account(row["user_id"])
+        return acc.proxy if acc else None
 
     async def delete(self, user_id: str) -> None:
         async with self._write:
@@ -146,6 +171,7 @@ class Logins:
             username=row["username"],
             display_name=row["display_name"],
             pool=row["pool"],
+            proxy=redact_proxy(acc.proxy) if acc else None,
             status=status,
             limited_until=limited_until if status == "rate_limited" else None,
             last_used_at=acc.last_used if acc else None,

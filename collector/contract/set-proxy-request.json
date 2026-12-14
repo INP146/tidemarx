@@ -1,0 +1,30 @@
+{
+  "$comment": "PUT /logins/:userId/proxy 的请求体（Node → worker）。null 表示不用代理。不允许多余字段。",
+  "valid": [
+    {
+      "proxy": "socks5h://127.0.0.1:1080"
+    },
+    {
+      "proxy": null
+    }
+  ],
+  "invalid": [
+    {
+      "why": "缺 proxy",
+      "value": {}
+    },
+    {
+      "why": "代理格式不对",
+      "value": {
+        "proxy": "socks5://localhost"
+      }
+    },
+    {
+      "why": "多了字段",
+      "value": {
+        "proxy": null,
+        "userId": "900"
+      }
+    }
+  ]
+}

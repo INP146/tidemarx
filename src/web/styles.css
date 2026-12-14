@@ -1950,6 +1950,15 @@ p {
   color: var(--muted);
 }
 
+.x-login-copy .x-login-proxy {
+  font-size: 12px;
+}
+
+.x-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+}
+
 .x-outline-button:disabled,
 .x-solid-button:disabled,
 .x-icon-button:disabled {

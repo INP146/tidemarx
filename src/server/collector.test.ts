@@ -100,6 +100,14 @@ describe("logins", () => {
     expect(db.prepare("SELECT COUNT(*) FROM collect_runs WHERE snapshot IS NOT NULL").pluck().get()).toBe(0);
   });
 
+  it("passes a proxy on when adding a login and when changing it", async () => {
+    worker.users.push({ userId: ME, username: "me", displayName: "Me" });
+    const added = await collector.addLogin({ kind: "self", accountId: ME, cookies, proxy: "socks5://me:pw@127.0.0.1:1080" });
+    expect(added.proxy).toBe("socks5://me:***@127.0.0.1:1080");
+    expect((await collector.setProxy(ME, null)).proxy).toBeNull();
+    await expectRejected(collector.setProxy("999", null), "worker-rejected");
+  });
+
   it("reports an unreachable worker as 503", async () => {
     worker.down = true;
     await expect(collector.addLogin({ kind: "lookup", username: "spare", cookies })).rejects.toMatchObject({ status: 503 });

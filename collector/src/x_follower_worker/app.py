@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from .errors import WorkerError
 from .jobs import Jobs
 from .logins import Logins
-from .protocol import AddLoginRequest, CollectJob, CollectJobStarted, CollectRequest, ErrorBody, Health, Login, ReplaceCookiesRequest
+from .protocol import AddLoginRequest, CollectJob, CollectJobStarted, CollectRequest, ErrorBody, Health, Login, ReplaceCookiesRequest, SetProxyRequest
 
 UserIdPath = Annotated[str, Path(pattern=r"^[1-9][0-9]{0,19}$")]
 JobIdPath = Annotated[str, Path(pattern=r"^[0-9a-f]{32}$")]
@@ -48,6 +48,10 @@ def create_app(logins: Logins, jobs: Jobs) -> FastAPI:
     @app.put("/logins/{user_id}/cookies")
     async def replace_cookies(user_id: UserIdPath, req: ReplaceCookiesRequest) -> Login:
         return await logins.replace_cookies(user_id, req.cookies)
+
+    @app.put("/logins/{user_id}/proxy")
+    async def set_proxy(user_id: UserIdPath, req: SetProxyRequest) -> Login:
+        return await logins.set_proxy(user_id, req.proxy)
 
     @app.delete("/logins/{user_id}")
     async def delete_login(user_id: UserIdPath) -> dict:

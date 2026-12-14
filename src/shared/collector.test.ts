@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addLoginBodySchema, autoCollectBodySchema, CookieParseError, normalizeHandle, parseXCookies } from "./collector";
+import { addLoginBodySchema, autoCollectBodySchema, CookieParseError, normalizeHandle, normalizeProxy, parseXCookies, proxySchema } from "./collector";
 
 const AUTH = "0123456789abcdef0123456789abcdef01234567";
 const CT0 = "fedcba9876543210fedcba9876543210";
@@ -64,6 +64,20 @@ describe("request bodies", () => {
     expect(normalizeHandle("  @Spare_01 ")).toBe("Spare_01");
     expect(normalizeHandle("https://x.com/spare?s=20")).toBe("spare");
     expect(normalizeHandle("twitter.com/spare/")).toBe("spare");
+  });
+
+  it("accepts http, https and socks5 proxies with a port", () => {
+    for (const ok of ["socks5://127.0.0.1:1080", "socks5h://me:p%40ss@proxy.example.com:1080", "http://user@10.0.0.1:8080", "https://[::1]:3128"]) {
+      expect(proxySchema.safeParse(ok).success, ok).toBe(true);
+    }
+    for (const bad of ["127.0.0.1:1080", "socks5://127.0.0.1", "socks4://127.0.0.1:1080", "http://me:p@ss@h:1", "http://h:1/path"]) {
+      expect(proxySchema.safeParse(bad).success, bad).toBe(false);
+    }
+    expect(addLoginBodySchema.safeParse({ kind: "lookup", username: "spare", cookies: expected }).success).toBe(true); // 代理可以不填
+  });
+
+  it("normalizes what people paste as a proxy", () => {
+    expect(normalizeProxy("  SOCKS5://127.0.0.1:1080/ ")).toBe("socks5://127.0.0.1:1080");
   });
 
   it("accepts only the offered intervals", () => {

@@ -10,12 +10,12 @@ from x_follower_worker.protocol import Login
 from .conftest import AUTH, COOKIES, CT0
 
 
-def add_lookup(client, username="spare"):
-    return client.post("/logins", json={"pool": "lookup", "cookies": COOKIES, "username": username})
+def add_lookup(client, username="spare", proxy=None):
+    return client.post("/logins", json={"pool": "lookup", "cookies": COOKIES, "username": username, "proxy": proxy})
 
 
-def add_self(client, user_id="100"):
-    return client.post("/logins", json={"pool": "self", "cookies": COOKIES, "userId": user_id})
+def add_self(client, user_id="100", proxy=None):
+    return client.post("/logins", json={"pool": "self", "cookies": COOKIES, "userId": user_id, "proxy": proxy})
 
 
 def account(logins, pool, user_id):
@@ -28,7 +28,7 @@ def test_adds_a_lookup_login_by_handle(client, logins, lookup):
     body = res.json()
     Login.model_validate_json(json.dumps(body))  # 响应符合协议
     assert body | {"addedAt": None} == {
-        "userId": "900", "username": "spare", "displayName": "Spare", "pool": "lookup",
+        "userId": "900", "username": "spare", "displayName": "Spare", "pool": "lookup", "proxy": None,
         "status": "active", "limitedUntil": None, "lastUsedAt": None, "addedAt": None,
     }
     assert [c[:2] for c in lookup.calls] == [("handle", "Spare")]
@@ -65,7 +65,7 @@ def test_refuses_a_cookie_x_rejects_and_keeps_nothing(client, logins, lookup):
 
 def test_refuses_the_same_account_twice_even_for_another_pool(client):
     assert add_lookup(client).status_code == 200
-    res = client.post("/logins", json={"pool": "self", "cookies": COOKIES, "userId": "900"})
+    res = client.post("/logins", json={"pool": "self", "cookies": COOKIES, "userId": "900", "proxy": None})
     assert res.status_code == 409 and "已经添加过了" in res.json()["message"]
 
 
@@ -117,7 +117,53 @@ def test_deletes_a_login_with_its_cookies(client, logins):
 
 
 def test_turns_bad_requests_into_a_message_without_echoing_cookies(client):
-    res = client.post("/logins", json={"pool": "lookup", "cookies": {"authToken": "secret", "ct0": CT0}, "username": "spare"})
+    res = client.post("/logins", json={"pool": "lookup", "cookies": {"authToken": "secret", "ct0": CT0}, "username": "spare", "proxy": None})
     assert res.status_code == 400
     assert "格式不对" in res.json()["message"] and "secret" not in res.text
     assert client.delete("/logins/abc").status_code == 400
+
+
+PROXY = "socks5://me:s3cret@127.0.0.1:1080"
+
+
+def test_stores_a_proxy_and_never_shows_its_password(client, logins, lookup):
+    res = add_lookup(client, proxy=PROXY)
+    assert res.status_code == 200
+    assert res.json()["proxy"] == "socks5://me:***@127.0.0.1:1080"
+    assert "s3cret" not in client.get("/logins").text
+    # 验证用的那一次查询也走代理。
+    assert lookup.calls[-1][3] == PROXY
+    # twscrape 的账号里存完整的代理，发请求时用它。
+    assert account(logins, "lookup", "900").proxy == PROXY
+
+
+def test_changes_a_proxy_after_trying_it(client, logins, lookup):
+    add_self(client)
+    new = "http://proxy.example.com:8080"
+    res = client.put("/logins/100/proxy", json={"proxy": new})
+    assert res.status_code == 200 and res.json()["proxy"] == new
+    assert lookup.calls[-1][:2] == ("id", "100") and lookup.calls[-1][3] == new
+    assert lookup.calls[-1][2].auth_token == AUTH  # 用池里现有的 cookie 去试
+    assert account(logins, "self", "100").proxy == new
+    # 清掉代理。
+    assert client.put("/logins/100/proxy", json={"proxy": None}).json()["proxy"] is None
+    assert account(logins, "self", "100").proxy is None
+
+
+def test_keeps_the_old_proxy_when_the_new_one_fails(client, logins, lookup):
+    add_self(client, proxy=PROXY)
+    lookup.reject = WorkerError(502, "连不上 X")
+    res = client.put("/logins/100/proxy", json={"proxy": "http://127.0.0.1:9"})
+    assert res.status_code == 502
+    assert account(logins, "self", "100").proxy == PROXY
+
+
+def test_checks_new_cookies_through_the_accounts_proxy(client, lookup):
+    add_self(client, proxy=PROXY)
+    client.put("/logins/100/cookies", json={"cookies": {"authToken": "f" * 40, "ct0": "e" * 32}})
+    assert lookup.calls[-1][3] == PROXY
+
+
+def test_rejects_malformed_proxies(client):
+    assert add_lookup(client, proxy="127.0.0.1:1080").status_code == 400
+    assert client.put("/logins/900/proxy", json={"proxy": "socks5://h"}).status_code == 400

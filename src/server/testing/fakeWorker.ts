@@ -1,6 +1,9 @@
 import type { CollectProgress, XCookies } from "../../shared/collector";
 import { type AddLoginRequest, type CollectResult, type WorkerClient, type WorkerLogin, WorkerRejected, WorkerUnreachable } from "../worker";
 
+/** 和 worker 一样遮住代理的密码。 */
+const redact = (proxy: string | null) => proxy?.replace(/(:\/\/[^\s:@/]+):[^\s@/]*@/, "$1:***@") ?? null;
+
 /** 测试用的 worker：账号存在内存里，拉列表的结果由测试指定。 */
 export class FakeWorker implements WorkerClient {
   logins: WorkerLogin[] = [];
@@ -32,7 +35,7 @@ export class FakeWorker implements WorkerClient {
       req.pool === "self" ? this.users.find((u) => u.userId === req.userId) : this.users.find((u) => u.username.toLowerCase() === req.username.toLowerCase());
     if (!who) throw new WorkerRejected(404, req.pool === "self" ? `X 上找不到 ID 为 ${req.userId} 的账号` : `X 上找不到 @${req.username}`);
     if (this.logins.some((l) => l.userId === who.userId)) throw new WorkerRejected(409, `@${who.username} 已经添加过了`);
-    const login: WorkerLogin = { ...who, pool: req.pool, status: "active", limitedUntil: null, lastUsedAt: null, addedAt: "2026-01-01T00:00:00.000Z" };
+    const login: WorkerLogin = { ...who, pool: req.pool, proxy: redact(req.proxy), status: "active", limitedUntil: null, lastUsedAt: null, addedAt: "2026-01-01T00:00:00.000Z" };
     this.logins.push(login);
     return login;
   }
@@ -42,6 +45,14 @@ export class FakeWorker implements WorkerClient {
     const login = this.logins.find((l) => l.userId === userId);
     if (!login) throw new WorkerRejected(404, "没有这个采集账号");
     login.status = "active";
+    return login;
+  }
+
+  async setProxy(userId: string, proxy: string | null) {
+    this.check();
+    const login = this.logins.find((l) => l.userId === userId);
+    if (!login) throw new WorkerRejected(404, "没有这个采集账号");
+    login.proxy = redact(proxy);
     return login;
   }
 
@@ -65,6 +76,7 @@ export const selfLogin = (userId: string, username: string): WorkerLogin => ({
   username,
   displayName: username,
   pool: "self",
+  proxy: null,
   status: "active",
   limitedUntil: null,
   lastUsedAt: null,

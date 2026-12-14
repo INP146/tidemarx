@@ -8,13 +8,16 @@ from twscrape.accounts_pool import NoAccountError
 from twscrape.queue_client import ApiError
 from twscrape.utils import utc
 
+from twscrape.logger import logger
+
+from x_follower_worker.jobs import Jobs
 from x_follower_worker.protocol import CollectJobRunning, CollectResult
 
 from .conftest import COOKIES
 
 
-def add_self(client, user_id="100"):
-    assert client.post("/logins", json={"pool": "self", "cookies": COOKIES, "userId": user_id}).status_code == 200
+def add_self(client, user_id="100", proxy=None):
+    assert client.post("/logins", json={"pool": "self", "cookies": COOKIES, "userId": user_id, "proxy": proxy}).status_code == 200
 
 
 def start(client, account_id="100"):
@@ -104,7 +107,7 @@ def test_refuses_at_once_when_the_account_has_no_own_login(client):
     res = client.post("/collect", json={"accountId": "100"})
     assert res.status_code == 409
     # 查资料池里的号不能拿来采集自己。
-    client.post("/logins", json={"pool": "lookup", "cookies": COOKIES, "username": "spare"})
+    client.post("/logins", json={"pool": "lookup", "cookies": COOKIES, "username": "spare", "proxy": None})
     res = client.post("/collect", json={"accountId": "900"})
     assert res.status_code == 409 and "自己的 cookie" in res.json()["message"]
 
@@ -215,3 +218,39 @@ def test_forgets_finished_jobs_after_a_while(client, jobs):
     assert res.status_code == 404 and "重启" in res.json()["message"]
     assert client.get("/collect/" + "0" * 32).status_code == 404
     assert client.get("/collect/not-a-job").status_code == 400
+
+
+def test_names_an_unreachable_proxy_when_it_gives_up(client, list_api):
+    add_self(client)
+
+    async def on_call(pool, what):
+        if what == "followers":
+            logger.warning("ConnectError: Failed to connect to proxy; username=100; queue=Followers; backend=curl; proxy=True; cooling account for 60s")
+            await pool.lock_until("100", "Followers", utc.ts() + 60)
+            raise NoAccountError("No account available for queue Followers")
+
+    list_api.on_call = on_call
+    body = collect(client)
+    assert body["status"] == "failed" and "连不上 X" in body["message"] and "Failed to connect to proxy" in body["message"]
+
+
+def test_stops_a_collection_that_makes_no_progress(logins, collector, list_api):
+    """twscrape 连不上时会一直冷却、重试，看门狗把它停掉，并报出它最后的警告。"""
+    from fastapi.testclient import TestClient
+
+    from x_follower_worker.app import create_app
+
+    jobs = Jobs(collector, stall_s=0.1, check_s=0.02)
+
+    async def on_call(pool, what):
+        if what == "followers":
+            logger.warning("ConnectError: Failed to connect to proxy; username=100; queue=Followers; backend=curl; proxy=True; cooling account for 60s")
+            await asyncio.sleep(3600)
+
+    list_api.on_call = on_call
+    with TestClient(create_app(logins, jobs)) as client:
+        add_self(client)
+        body = collect(client)
+    assert body["status"] == "failed"
+    assert "没有任何进展" in body["message"] and "Failed to connect to proxy" in body["message"]
+    assert logins.busy == set()

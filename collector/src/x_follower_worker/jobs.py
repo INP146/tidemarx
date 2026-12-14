@@ -5,9 +5,12 @@
   拉到一半的列表本来就续不上，所以不持久化。
 - 结束的任务保留 RETENTION_S，给 Node 留足时间来取结果，之后清掉（整份列表不一直占着内存）。
 - 不做排队和重试：同一个账号同时只有一次（Collector.start 检查），失败了等 Node 下一次定时采集。
+- 看门狗：超过 STALL_S 没有任何进展就停掉。twscrape 连不上（代理或网络不通）时会“冷却 60 秒”再试，
+  永远等不到它自己放弃；正常的限流最多等 20 分钟（collect.WAIT_TIMEOUT_S），所以 45 分钟没进展一定是出了问题。
 """
 
 import asyncio
+import contextlib
 import logging
 import uuid
 from dataclasses import dataclass, field
@@ -16,8 +19,12 @@ from datetime import UTC, datetime, timedelta
 from .collect import Collector, Progress
 from .errors import WorkerError
 from .protocol import CollectJobDone, CollectJobFailed, CollectJobRunning, CollectResult
+from .redact import redact_text
+from .twlog import TWLOG
 
 RETENTION_S = 3600
+STALL_S = 45 * 60
+CHECK_S = 30
 
 log = logging.getLogger(__name__)
 
@@ -34,9 +41,11 @@ class Job:
 
 
 class Jobs:
-    def __init__(self, collector: Collector, retention_s: float = RETENTION_S):
+    def __init__(self, collector: Collector, retention_s: float = RETENTION_S, stall_s: float = STALL_S, check_s: float = CHECK_S):
         self._collector = collector
         self._retention = timedelta(seconds=retention_s)
+        self._stall = timedelta(seconds=stall_s)
+        self._check_s = check_s
         self._jobs: dict[str, Job] = {}
 
     def start(self, account_id: str) -> str:
@@ -62,7 +71,7 @@ class Jobs:
 
     async def _run(self, job: Job, run) -> None:
         try:
-            job.result = await run
+            job.result = await self._watch(job, asyncio.ensure_future(run))
         except WorkerError as e:
             job.error = e.message
         except Exception as e:  # 意料之外的错误也要让 Node 知道，不能让任务一直显示进行中
@@ -70,6 +79,21 @@ class Jobs:
             job.error = f"采集服务内部出错：{type(e).__name__}: {e}"
         finally:
             job.finished_at = datetime.now(UTC)
+
+    async def _watch(self, job: Job, task: asyncio.Future) -> CollectResult:
+        """等采集结束；太久没进展就取消它（取消时 Collector 照常解除“正在采集”的标记）。"""
+        while True:
+            done, _ = await asyncio.wait({task}, timeout=self._check_s)
+            if done:
+                return task.result()
+            idle = datetime.now(UTC) - job.progress.updated_at
+            if idle > self._stall:
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
+                last = TWLOG.last(job.account_id)
+                hint = f"twscrape 最后报的是：{redact_text(last)}" if last else "可能是代理或网络不通"
+                raise WorkerError(504, f"{idle.total_seconds() / 60:.0f} 分钟没有任何进展，停止采集（{hint}）。")
 
     def _prune(self) -> None:
         cutoff = datetime.now(UTC) - self._retention

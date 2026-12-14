@@ -182,6 +182,7 @@ Python worker（常驻，只监听 127.0.0.1，只由 Node 访问）
   - **cookie 属于谁由用户说明**：twscrape 没有“当前登录的是谁”的查询，我们又不自己拼请求（`viewer` 之类），也不额外上传 `twid` cookie。查资料的小号在页面上手填 handle，worker 用 `user_by_login` 查出 ID 和名字；self 采集不用填，worker 用 `user_by_id(被追踪账号 ID)` 查出现在的 handle（归档里的 handle 可能已经改过）。代价：填错了发现不了。self 采集填错的话，请求会由别的号发出，但拉的仍是目标账号的列表，数据本身没错。页面上提示用户确认。
   - 状态：可用、被限流（到几点）、cookie 失效、最近一次使用。失效了可以重新粘贴，也可以删除。
   - **cookie 只写不读**：只存在 worker 的账号库里，Node 不保存，任何接口都不把它返回给前端。worker 的错误信息不回显请求内容；twscrape 的日志只写账号的主键（用户 ID），不写 cookie。
+  - **代理（可选）**：每个采集账号可以填一个 http、https 或 socks5 代理（可带用户名密码，必须写端口；格式在 `src/shared/collector.ts` 的 `PROXY_PATTERN`，worker 里有同一个正则，契约样例保证一致）。添加时填，或者在菜单“设置代理”里换、清掉。这个号的所有请求都走它，包括添加、更新 cookie、换代理前试连的那一次查询；不填就从本机网络发出（走 WARP）。代理的密码和 cookie 一样只写不读，接口返回的代理把密码换成 `***`，错误信息里夹带的地址也遮住。
 
 ### worker 里的采集账号（`collector/src/x_follower_worker/logins.py`）
 
@@ -190,6 +191,8 @@ Python worker（常驻，只监听 127.0.0.1，只由 Node 访问）
 - **添加和更新 cookie 都先试一次**：建一个只有这份 cookie 的临时池，查一次用户（查资料号按 handle，self 按 ID，更新 cookie 时按已登记的 ID），查到了才写进正式的池，更新时顺便刷新 handle 和名字。这样请求一定是用这份 cookie 发的，失败也不会弄脏正式的池。临时池以 `raise_when_no_account=True`、`wait_timeout=0` 创建：cookie 失效时 twscrape 会把账号标成 inactive，默认返回 `None`（和“查无此人”分不清），这样改成抛错，再看账号是否 inactive，区分“cookie 登录不上”（400，带上 X 的错误）和“被限流”（429）。
 - **cookie 交给 twscrape 时编码成 base64(JSON)**：它的 `parse_cookies` 先试着按 base64 解码，普通的 `a=b; c=d` 可能被解成乱码。
 - **状态**从 twscrape 的账号算：inactive 是失效；有还没到期的锁是被限流，`limitedUntil` 取最晚的那个。twscrape 取账号时也会先锁 15 分钟、用完解开，两种锁从数据上分不开（没有限流头时它也按 15 分钟锁），所以采集进行中的账号不显示限流。
+- **代理**存在 twscrape 账号的 `proxy` 字段（它的 `add_account_cookies` 不收代理，读出来改了再存回去），发请求和生成 `x-client-transaction-id` 时都用它，socks5 由 twscrape 改成 socks5h（域名在代理那边解析）。环境变量 `TWS_PROXY` 在 twscrape 里优先于账号自己的代理，worker 启动时清掉它，代理只有设置页这一个事实来源。换代理时先用池里现有的 cookie 经新代理查一次自己，通了才保存。
+- **连不上和被限流分开报**：twscrape 连不上时不抛错，同一个账号重试两次后“冷却 60 秒”再试，从外面看和被限流一样。worker 挂了一个 loguru 接收器（`twlog.py`），按账号记下 twscrape 最后一条警告（它的警告里写着 `username=<主键>`），据此把“连不上 X（经由代理…）：<错误>”和“被限流”分开。这只影响错误信息的措辞，取不到就退回“被限流”；升级 twscrape 时看一眼它的日志格式。
 - **写入顺序**：添加时先在 `worker.db` 里开事务登记，再写池子，最后提交；删除时先删池子里的账号（self 池整个文件删掉），再删登记。中途失败不会留下一个没登记、却还能被拿去发请求的 cookie。
   - 网页本身在 Cloudflare Access 后面。所有写操作的接口加 Hono 的 CSRF 中间件。
 
@@ -197,7 +200,8 @@ Python worker（常驻，只监听 127.0.0.1，只由 Node 访问）
 
 - **为什么是后台任务**：拉大账号加上等限流可能要几个小时。同步接口行不通：Node 的 fetch（undici）等响应头默认只等 5 分钟，一个挂几个小时的请求也经不起任何一边重启。所以 `POST /collect` 当场做完检查（没有 self 登录、这个号正在采集都直接返回 409），然后在 worker 进程里起一个 asyncio 任务，返回任务 ID；`GET /collect/:id` 返回进行中（阶段、已拉人数、资料里的人数、最近一次有进展的时间）、完成（整份列表）或失败（原因）。
 - **不引入队列系统**：任务状态的事实来源是 Node 的 `collect_runs`，调度是 Node 的 `tick`；拉到一半的列表续不上（翻页游标会过期、列表也在变），重启后只能记为失败；失败有意不自动重试。所以 worker 的任务只在内存里，结束的保留 1 小时等 Node 来取，之后清掉。要分到多台机器、或者出现必须跨重启保留的任务时再考虑队列。
-- **只用这个账号自己的 self 池**发请求，先查资料（拿到资料里的人数），再拉 follower、following。池子以 `raise_when_no_account=True`、`wait_timeout=20 分钟` 创建：限流时 twscrape 等窗口结束再接着翻，等超过 20 分钟就报“被限流”；cookie 失效（账号被标成 inactive）报“cookie 失效了”，带上 X 的错误。
+- **看门狗**：超过 45 分钟没有任何进展就取消采集，并报出 twscrape 最后一条警告。代理或网络一直不通时，twscrape 每次只冷却 60 秒，永远等不到 20 分钟的限流上限，没有看门狗任务就不会结束。
+- **只用这个账号自己的 self 池**发请求，先查资料（拿到资料里的人数），再拉 follower、following。池子以 `raise_when_no_account=True`、`wait_timeout=20 分钟` 创建：限流时 twscrape 等窗口结束再接着翻，等超过 20 分钟就报“被限流”；cookie 失效（账号被标成 inactive）报“cookie 失效了”，带上 X 的错误；连不上报“连不上 X”（见上“连不上和被限流分开报”）。
 - **顺序和去重**：twscrape 按 X 返回的条目顺序给出用户，跨页的重复它已去掉；worker 再按第一次出现去一次重。完整性由 Node 用资料里的人数核对。
 - **快照时间取拉完的时刻**：翻页期间发生的变化可能已经被拉到，事件的时间上界（`not_after`）必须不早于它们。采集顺带刷新登记里的 handle 和名字。
 
@@ -227,7 +231,7 @@ Python worker（常驻，只监听 127.0.0.1，只由 Node 访问）
 
 ### 其他
 
-- **请求从这台常开的机器发出，走 WARP**：用户的 twscrape 项目一直这样跑，几个月没出问题。WARP 和 Cloudflare Worker 的出口同属 AS13335，但 Worker 发出的请求会被自动加上 `CF-Worker` 头，出口 IP 和机房还会随请求漂移，所以不用 Worker 发 X 的请求（这也是不选 Workers 的原因之一）。
+- **请求从这台常开的机器发出，走 WARP**：用户的 twscrape 项目一直这样跑，几个月没出问题。WARP 和 Cloudflare Worker 的出口同属 AS13335，但 Worker 发出的请求会被自动加上 `CF-Worker` 头，出口 IP 和机房还会随请求漂移，所以不用 Worker 发 X 的请求（这也是不选 Workers 的原因之一）。给某个采集账号填了代理时，它的请求改从代理出去（见“采集账号与分工”）。
 - 官方 Account Activity webhook 要求有一个公网能访问的地址：通过 Cloudflare Tunnel 可以接收，但机器关着时会漏收，所以只能当作补充数据源，不能当成唯一的数据来源。
 
 ## 依赖版本

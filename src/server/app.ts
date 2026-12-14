@@ -2,7 +2,7 @@ import { type Context, Hono } from "hono";
 import { csrf } from "hono/csrf";
 import { z } from "zod";
 import { type ApiError, importBodySchema, type RelationPage, relationKindSchema } from "../shared/api";
-import { addLoginBodySchema, autoCollectBodySchema, replaceCookiesBodySchema } from "../shared/collector";
+import { addLoginBodySchema, autoCollectBodySchema, replaceCookiesBodySchema, setProxyBodySchema } from "../shared/collector";
 import { userIdSchema } from "../shared/userId";
 import { type Collector, CollectorError } from "./collector";
 import type { DB } from "./db";
@@ -125,6 +125,12 @@ function collectorRoutes(collector: Collector) {
     if (!id) return fail(c, 400, "bad-request", "用户 ID 格式不对");
     const body = await parseBody(c, replaceCookiesBodySchema);
     return body.ok ? handle(c, () => collector.replaceCookies(id, body.data.cookies)) : body.res;
+  });
+  r.put("/logins/:userId/proxy", async (c) => {
+    const id = idParam(c, "userId");
+    if (!id) return fail(c, 400, "bad-request", "用户 ID 格式不对");
+    const body = await parseBody(c, setProxyBodySchema);
+    return body.ok ? handle(c, () => collector.setProxy(id, body.data.proxy)) : body.res;
   });
   r.delete("/logins/:userId", async (c) => {
     const id = idParam(c, "userId");

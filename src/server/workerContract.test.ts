@@ -9,6 +9,7 @@ import {
   collectRequestSchema,
   collectResultSchema,
   replaceCookiesRequestSchema,
+  setProxyRequestSchema,
   workerErrorSchema,
   workerHealthSchema,
   workerLoginSchema,
@@ -29,6 +30,7 @@ const SCHEMAS: Record<string, z.ZodType> = {
   "add-login-request.json": addLoginRequestSchema,
   "replace-cookies-request.json": replaceCookiesRequestSchema,
   "collect-request.json": collectRequestSchema,
+  "set-proxy-request.json": setProxyRequestSchema,
 };
 
 interface Contract {

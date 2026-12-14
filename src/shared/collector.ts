@@ -79,6 +79,21 @@ function fromText(text: string): Map<string, string> {
 
 const stripQuotes = (v: string) => (v.length >= 2 && v.startsWith('"') && v.endsWith('"') ? v.slice(1, -1) : v);
 
+// ---- 代理 ----
+
+/**
+ * 采集账号的代理（可选）：http、https 或 socks5，可带用户名和密码，必须写端口。
+ * 密码里的 @ : / 要按 URL 编码（%40 等）。socks5 由 twscrape 改成 socks5h，域名在代理那边解析。
+ * worker 里也有同一个正则（collector/src/x_follower_worker/protocol.py），契约样例保证两边一致。
+ */
+export const PROXY_PATTERN = /^(http|https|socks5|socks5h):\/\/(?:[^\s:@/]+(?::[^\s@/]*)?@)?(?:[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*|\[[0-9A-Fa-f:.]+\]):[0-9]{1,5}$/;
+export const proxySchema = z.string().regex(PROXY_PATTERN, "代理要写成 socks5://主机:端口 或 http://用户名:密码@主机:端口");
+
+/** 去掉用户输入两边的空白和末尾的 /，协议名转小写；不做校验。 */
+export function normalizeProxy(input: string): string {
+  return input.trim().replace(/\/+$/, "").replace(/^[A-Za-z0-9]+(?=:\/\/)/, (m) => m.toLowerCase());
+}
+
 // ---- 请求体 ----
 
 /** 采集账号的用途：查资料（小号池），或者采集某个被追踪账号自己的列表（登录的必须就是它）。 */
@@ -107,14 +122,18 @@ export function normalizeHandle(input: string): string {
  * worker 无法核实 cookie 真的属于这个号，填错是用户的责任。
  */
 export const addLoginBodySchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("lookup"), username: handleSchema, cookies: xCookiesSchema }),
-  z.object({ kind: z.literal("self"), accountId: userIdSchema, cookies: xCookiesSchema }),
+  z.object({ kind: z.literal("lookup"), username: handleSchema, cookies: xCookiesSchema, proxy: proxySchema.nullable().optional() }),
+  z.object({ kind: z.literal("self"), accountId: userIdSchema, cookies: xCookiesSchema, proxy: proxySchema.nullable().optional() }),
 ]);
 export type AddLoginBody = z.infer<typeof addLoginBodySchema>;
 
 /** PUT /api/collector/logins/:userId/cookies：cookie 失效后换一份（必须还是同一个号）。 */
 export const replaceCookiesBodySchema = z.object({ cookies: xCookiesSchema });
 export type ReplaceCookiesBody = z.infer<typeof replaceCookiesBodySchema>;
+
+/** PUT /api/collector/logins/:userId/proxy：换代理或清掉（null）。保存前先用新代理请求一次，通了才保存。 */
+export const setProxyBodySchema = z.object({ proxy: proxySchema.nullable() });
+export type SetProxyBody = z.infer<typeof setProxyBodySchema>;
 
 /** 自动采集的间隔可选值（小时）。 */
 export const COLLECT_INTERVALS = [3, 6, 12, 24] as const;
@@ -141,6 +160,8 @@ export interface CollectorLogin {
   username: string;
   displayName: string;
   role: CollectorRole;
+  /** 这个账号发请求用的代理，密码换成了 ***（完整的只存在 worker 里）；没有代理为空，走本机网络。 */
+  proxy: string | null;
   /** active：可用；rate_limited：被限流，limitedUntil 之后恢复；invalid：cookie 失效，要重新粘贴。 */
   status: "active" | "rate_limited" | "invalid";
   limitedUntil: string | null;
