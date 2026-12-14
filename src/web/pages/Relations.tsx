@@ -26,7 +26,7 @@ export function RelationsPage({ account, kind }: { account: AccountSummary; kind
             <div className="x-list">
               <div className="x-list-head x-cols-relations">
                 <span className="right">#</span>
-                <span>用户 ID</span>
+                <span>用户</span>
                 <span className="right">关注发生在</span>
               </div>
               {page.data.items.map((e, i) => (

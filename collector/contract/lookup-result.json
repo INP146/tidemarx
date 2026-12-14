@@ -1,0 +1,75 @@
+{
+  "$comment": "POST /users/lookup 的响应（worker → Node）：查到的、X 上没有的（注销、被封、不存在）、这次没查成的（原因在 deferredReason）。三组合起来正好是请求里的 ids。",
+  "valid": [
+    {
+      "users": [
+        {
+          "id": "900",
+          "username": "me",
+          "displayName": "Me",
+          "avatarUrl": "https://pbs.twimg.com/profile_images/1/me_normal.jpg",
+          "protected": false
+        },
+        {
+          "id": "12",
+          "username": "locked_one",
+          "displayName": "",
+          "avatarUrl": null,
+          "protected": true
+        }
+      ],
+      "missing": [
+        "404"
+      ],
+      "deferred": [],
+      "deferredReason": null
+    },
+    {
+      "users": [],
+      "missing": [],
+      "deferred": [
+        "11",
+        "12"
+      ],
+      "deferredReason": "查资料的账号都被限流或失效了，过一会儿再查。"
+    }
+  ],
+  "invalid": [
+    {
+      "why": "缺 deferredReason",
+      "value": {
+        "users": [],
+        "missing": [],
+        "deferred": []
+      }
+    },
+    {
+      "why": "missing 里有数字",
+      "value": {
+        "users": [],
+        "missing": [
+          404
+        ],
+        "deferred": [],
+        "deferredReason": null
+      }
+    },
+    {
+      "why": "资料的用户名为空",
+      "value": {
+        "users": [
+          {
+            "id": "900",
+            "username": "",
+            "displayName": "Me",
+            "avatarUrl": "https://pbs.twimg.com/profile_images/1/me_normal.jpg",
+            "protected": false
+          }
+        ],
+        "missing": [],
+        "deferred": [],
+        "deferredReason": null
+      }
+    }
+  ]
+}

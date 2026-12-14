@@ -1,29 +1,37 @@
-import { FiExternalLink, FiUser } from "react-icons/fi";
+import { FiExternalLink } from "react-icons/fi";
 import type { UserEvent, UserHistory } from "../../shared/api";
 import type { RelationKind } from "../../shared/snapshot";
 import { useApi } from "../api";
 import { ChangeStatus, Empty, ErrorBox, Header, KIND_LABEL, Loading, Section, xUserUrl } from "../components";
-import { formatWindow } from "../format";
+import { formatTime, formatWindow } from "../format";
+import { ProfileMarks, profileName, UserAvatar, useProfile } from "../profiles";
 
 const STATUS: Record<RelationKind, { yes: string; no: string }> = {
   follower: { yes: "正在关注你", no: "已取关你" },
   following: { yes: "你正在关注", no: "你已取关" },
 };
 
-/** 某个人和账号之间的全部关注、取关记录。现在只有 ID，资料以后补全。 */
+/** 某个人和账号之间的全部关注、取关记录，上面是他的资料（还没查到时只有 ID）。 */
 export function UserPage({ accountId, userId }: { accountId: string; userId: string }) {
   const history = useApi<UserHistory>(`/accounts/${accountId}/users/${userId}`);
   const data = history.status === "ok" ? history.data : null;
+  const profile = useProfile(userId);
+  const name = profileName(profile);
 
   return (
     <>
-      <Header title="用户" subtitle={userId} back={`/accounts/${accountId}`} />
+      <Header title={name ?? "用户"} subtitle={profile?.username ? `@${profile.username}` : userId} back={`/accounts/${accountId}`} />
       <div className="x-lead">
-        <span className="x-lead-icon">
-          <FiUser />
-        </span>
+        <UserAvatar profile={profile} size={48} />
         <div>
-          <h2>{userId}</h2>
+          <h2>
+            {name ?? userId} <ProfileMarks profile={profile} />
+          </h2>
+          <p className="x-lead-meta muted">
+            {profile?.username && <>@{profile.username} · </>}
+            <span className="num">ID {userId}</span>
+            {profile?.status === "unavailable" && <> · {formatTime(profile.checkedAt)} 查过，X 上没有这个人</>}
+          </p>
           {data && (
             <div className="x-lead-badges">
               {(["follower", "following"] as const).map((kind) => {

@@ -51,6 +51,7 @@ const result = {
   account: { id: "100", username: "me", displayName: "Me", followersCount: 2, friendsCount: 0 },
   followers: ["12", "11"],
   following: [],
+  profiles: [],
 };
 const progress = (followers: number) => ({ phase: "followers", followers, following: 0, reported: { followers: 2, following: 0 }, updatedAt: "2026-12-15T09:00:00Z" });
 const running = (followers: number): [number, unknown] => [200, { status: "running", startedAt: "2026-12-15T09:00:00Z", progress: progress(followers) }];

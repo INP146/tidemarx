@@ -4,6 +4,7 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import { createApi } from "./app";
 import { createCollector } from "./collector";
+import { createProfiles } from "./profiles";
 import { openDatabase } from "./db";
 import { httpWorker } from "./worker";
 
@@ -17,12 +18,14 @@ const TICK_MS = 60_000;
 const WEB_DIR = path.relative(process.cwd(), path.join(import.meta.dirname, "../../dist/web"));
 
 const db = openDatabase(DB_FILE);
-const collector = createCollector(db, httpWorker(WORKER_URL));
+const worker = httpWorker(WORKER_URL);
+const collector = createCollector(db, worker);
+const profiles = createProfiles(db, worker);
 collector.recoverInterrupted();
 // 每分钟看一次有没有到点要采集的账号。
 const ticker = setInterval(() => collector.tick(), TICK_MS);
 const app = new Hono();
-app.route("/api", createApi(db, collector));
+app.route("/api", createApi(db, collector, profiles));
 
 // 生产模式下由同一个进程提供前端；开发时前端由 Vite 提供。
 if (process.env.NODE_ENV === "production") {

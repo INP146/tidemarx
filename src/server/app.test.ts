@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { ProfilesResponse } from "../shared/api";
 import { createApi } from "./app";
 import { createCollector } from "./collector";
+import { createProfiles } from "./profiles";
 import { type DB, openDatabase } from "./db";
 import { FakeWorker, selfLogin } from "./testing/fakeWorker";
 
@@ -10,7 +12,7 @@ let api: ReturnType<typeof createApi>;
 beforeEach(() => {
   db = openDatabase(":memory:");
   worker = new FakeWorker();
-  api = createApi(db, createCollector(db, worker));
+  api = createApi(db, createCollector(db, worker), createProfiles(db, worker));
 });
 afterEach(() => db.close());
 
@@ -152,6 +154,17 @@ describe("collector routes", () => {
     expect(worker.logins).toHaveLength(1);
     expect((await send("DELETE", "/collector/logins/900")).status).toBe(200);
     expect(worker.logins).toHaveLength(0);
+  });
+
+  it("serves profiles and validates the ID list", async () => {
+    worker.known.set("11", { id: "11", username: "eleven", displayName: "Eleven", avatarUrl: null, protected: false });
+    const first = await (await send("POST", "/profiles", { ids: ["11"] })).json();
+    expect(first).toEqual({ profiles: {}, pending: ["11"] });
+    await new Promise((r) => setTimeout(r, 10));
+    const second = (await (await send("POST", "/profiles", { ids: ["11"] })).json()) as ProfilesResponse;
+    expect(second.profiles["11"]).toMatchObject({ username: "eleven", status: "ok" });
+    expect((await send("POST", "/profiles", { ids: [] })).status).toBe(400);
+    expect((await send("POST", "/profiles", { ids: ["abc"] })).status).toBe(400);
   });
 
   it("lists collection runs for the task center", async () => {

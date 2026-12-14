@@ -33,6 +33,7 @@ function fetched(takenAt: string, followers: string[], following: string[], coun
     account: { id: ME, username: "me", displayName: "Me", followersCount: counts?.followers ?? followers.length, friendsCount: counts?.friends ?? following.length },
     followers,
     following,
+    profiles: [{ id: ME, username: "me", displayName: "Me", avatarUrl: null, protected: false }],
   };
 }
 
@@ -254,6 +255,19 @@ describe("scheduled collection", () => {
   it("reschedules from the last run when the interval changes", async () => {
     clock = new Date("2026-02-01T01:00:00.000Z");
     expect((await collector.setAuto(ME, { enabled: true, intervalHours: 24 })).phase).toEqual({ kind: "on", nextRunAt: "2026-02-02T00:00:00.000Z" });
+  });
+});
+
+describe("profiles from collection", () => {
+  it("stores everyone's profile even when the list is not written", async () => {
+    worker.logins = [selfLogin(ME, "me")];
+    const r = fetched("2026-02-01T00:00:00.000Z", ["3"], ["5"], { followers: 300 });
+    r.profiles.push({ id: "3", username: "three", displayName: "Three", avatarUrl: null, protected: true });
+    worker.collectFor.set(ME, r);
+    await enable();
+    await collector.settled();
+    const row = db.prepare("SELECT username, protected, status, seen_at FROM profiles WHERE user_id = '3'").get();
+    expect(row).toEqual({ username: "three", protected: 1, status: "ok", seen_at: "2026-02-01T00:00:00.000Z" });
   });
 });
 

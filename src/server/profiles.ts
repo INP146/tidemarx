@@ -1,0 +1,157 @@
+import type { ProfilesResponse, UserProfile } from "../shared/api";
+import type { DB } from "./db";
+import { LOOKUP_BATCH, type WorkerClient, type WorkerProfile, WorkerRejected, WorkerUnreachable } from "./worker";
+
+// 用户的资料（名字、头像）。设计见 docs/architecture.md「名字、头像等资料」。
+// - 采集时列表接口顺带返回每个人的资料，collector 拿到就存（saveProfiles）。
+// - 页面上缺资料的 ID：前端来要，这里去重、排队，一批 LOOKUP_BATCH 个交给 worker 的查资料池逐个查。
+//   同一时间只有一批在查；这次没查成的（被限流、没有查资料账号、worker 没运行）一段时间内不再排队，
+//   翻页再快也不会变成连串请求。
+// - 资料直接覆盖，不参与比对，也不记历史（见 docs/TODO.md）。
+
+/** 资料多久以后算旧了，有人来要时重查一次。采集到的资料每次采集都会刷新，这条主要管只靠归档的账号和取关了的人。 */
+export const REFRESH_MS = 30 * 24 * 3600_000;
+/** 没查成的 ID 多久以后才再排队。 */
+export const RETRY_MS = 10 * 60_000;
+
+interface ProfileRow {
+  user_id: string;
+  username: string | null;
+  display_name: string | null;
+  avatar_url: string | null;
+  protected: number;
+  status: "ok" | "unavailable";
+  seen_at: string | null;
+  checked_at: string;
+}
+
+const toProfile = (r: ProfileRow): UserProfile => ({
+  userId: r.user_id,
+  username: r.username,
+  displayName: r.display_name,
+  avatarUrl: r.avatar_url,
+  protected: r.protected === 1,
+  status: r.status,
+  seenAt: r.seen_at,
+  checkedAt: r.checked_at,
+});
+
+/** 存一批看到的资料（直接覆盖）。 */
+export function saveProfiles(db: DB, profiles: readonly WorkerProfile[], at: string) {
+  const upsert = db.prepare(
+    `INSERT INTO profiles (user_id, username, display_name, avatar_url, protected, status, seen_at, checked_at)
+     VALUES (?, ?, ?, ?, ?, 'ok', ?, ?)
+     ON CONFLICT (user_id) DO UPDATE SET username = excluded.username, display_name = excluded.display_name,
+       avatar_url = excluded.avatar_url, protected = excluded.protected, status = 'ok', seen_at = excluded.seen_at, checked_at = excluded.checked_at`,
+  );
+  db.transaction(() => {
+    for (const p of profiles) upsert.run(p.id, p.username, p.displayName, p.avatarUrl, p.protected ? 1 : 0, at, at);
+  })();
+}
+
+/** X 上查不到这些人：记下状态和查询时间，保留上次看到的资料。 */
+function markUnavailable(db: DB, ids: readonly string[], at: string) {
+  const upsert = db.prepare(
+    `INSERT INTO profiles (user_id, status, checked_at) VALUES (?, 'unavailable', ?)
+     ON CONFLICT (user_id) DO UPDATE SET status = 'unavailable', checked_at = excluded.checked_at`,
+  );
+  db.transaction(() => {
+    for (const id of ids) upsert.run(id, at);
+  })();
+}
+
+function readProfiles(db: DB, ids: readonly string[]): Map<string, ProfileRow> {
+  const rows: ProfileRow[] = [];
+  const stmt = (n: number) => db.prepare(`SELECT * FROM profiles WHERE user_id IN (${Array(n).fill("?").join(",")})`);
+  // SQLite 的参数个数有上限，分段查。
+  for (let i = 0; i < ids.length; i += 500) {
+    const part = ids.slice(i, i + 500);
+    rows.push(...(stmt(part.length).all(...part) as ProfileRow[]));
+  }
+  return new Map(rows.map((r) => [r.user_id, r]));
+}
+
+export interface ProfilesOptions {
+  now?: () => Date;
+}
+
+export function createProfiles(db: DB, worker: WorkerClient, options: ProfilesOptions = {}) {
+  const now = () => (options.now ?? (() => new Date()))();
+  const queue = new Set<string>();
+  /** 没查成的 ID → 什么时候以后才能再排队（毫秒时间戳）。 */
+  const retryAt = new Map<string, number>();
+  let running: Promise<void> | null = null;
+
+  const needsLookup = (row: ProfileRow | undefined, t: number) => !row || t - Date.parse(row.checked_at) > REFRESH_MS;
+
+  function defer(ids: Iterable<string>, t: number) {
+    for (const id of ids) {
+      queue.delete(id);
+      retryAt.set(id, t + RETRY_MS);
+    }
+  }
+
+  async function drain() {
+    while (queue.size > 0) {
+      const batch = [...queue].slice(0, LOOKUP_BATCH);
+      let result;
+      try {
+        result = await worker.lookupUsers(batch);
+      } catch (e) {
+        if (!(e instanceof WorkerUnreachable || e instanceof WorkerRejected)) throw e;
+        // worker 没运行或出错：整个队列都先放着，过一阵有人来要时再排。
+        defer([...queue], now().getTime());
+        return;
+      }
+      const at = now().toISOString();
+      saveProfiles(db, result.users, at);
+      markUnavailable(db, result.missing, at);
+      for (const id of [...result.users.map((u) => u.id), ...result.missing]) {
+        queue.delete(id);
+        retryAt.delete(id);
+      }
+      if (result.deferred.length > 0) {
+        // 所有查资料账号都被限流或失效了（或者根本没有）：剩下的这一轮都不查了。
+        defer([...queue], now().getTime());
+        return;
+      }
+      // 防御：worker 漏回了某个 ID，别让它一直占着队列。
+      defer(batch.filter((id) => queue.has(id)), now().getTime());
+    }
+  }
+
+  function kick() {
+    if (running || queue.size === 0) return;
+    running = drain()
+      .catch((e: unknown) => console.error("查资料失败", e))
+      .finally(() => {
+        running = null;
+      });
+  }
+
+  return {
+    /** 要这些人的资料：返回库里有的，缺的（或旧了的）排队去查。 */
+    get(ids: readonly string[]): ProfilesResponse {
+      const unique = [...new Set(ids)];
+      const rows = readProfiles(db, unique);
+      const t = now().getTime();
+      for (const id of unique) {
+        if (!needsLookup(rows.get(id), t) || queue.has(id)) continue;
+        if ((retryAt.get(id) ?? 0) > t) continue;
+        retryAt.delete(id);
+        queue.add(id);
+      }
+      kick();
+      const profiles: Record<string, UserProfile> = {};
+      for (const [id, row] of rows) profiles[id] = toProfile(row);
+      return { profiles, pending: unique.filter((id) => queue.has(id)) };
+    },
+
+    /** 等正在进行的查询结束（测试用）。 */
+    async settled() {
+      while (running) await running;
+    },
+  };
+}
+
+export type Profiles = ReturnType<typeof createProfiles>;

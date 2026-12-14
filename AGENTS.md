@@ -11,6 +11,7 @@
 - `src/web/`：前端（React），只在浏览器里跑。类型检查用 `tsconfig.web.json`（有 DOM，没有 Node 类型）。
   - `App.tsx`：外壳（照 X 网页版：左边导航、导入按钮和账号切换，手机上的顶栏、底部导航和抽屉，导入提示）和路由（wouter）。外壳样式搬自 ArchiveX 的前端，见 `docs/architecture.md`“前端”。
   - `pages/`：`Overview`（指标、趋势图、最近变化、快照历史）、`Changes`（全部变化，可筛选）、`Relations`（当前 follower/following 列表）、`User`（某个人的关注、取关记录）、`Welcome`（还没有数据时）、`Settings`（自动采集开关和采集账号，见 `docs/architecture.md`“以后的数据源”）、`Tasks`（任务中心：每次采集的进度和结果）。
+  - `profiles.tsx`：资料（名字、头像）的前端缓存和 `useProfile`、`UserAvatar`，见 `docs/architecture.md`“名字、头像等资料”。
   - `charts.tsx`：图表（recharts）；`changes.ts`：把每次快照的变化摊平成表格行；`components.tsx`：共用组件（标题栏、指标格、区块、筛选按钮、变化表、分页等）。
   - `api.ts`：访问 `/api` 的唯一入口和 `useApi`；`format.ts`：时间区间和数字的显示。
   - `styles.css`：全部样式，颜色只在 `:root` 定义，图表也从这里读（风格见 `docs/architecture.md`“前端”）。
@@ -18,6 +19,7 @@
   - `main.ts`：进程入口，读环境变量（`X_FOLLOWER_DB`、`PORT`、`HOST`、`X_FOLLOWER_WORKER`）、打开数据库、启动 HTTP 服务和每分钟一次的定时采集；生产模式下同时提供 `dist/web` 的页面。
   - `app.ts`：所有 `/api` 路由（导入和读取，列表见 `docs/architecture.md`“读取接口”；采集见“以后的数据源”），数据库和采集服务从外面传进来，测试时传内存数据库和假 worker。写请求经过 Hono 的 CSRF 中间件。
   - `store.ts`：读写事件：`currentList`（从事件算出当前列表）、`importSnapshot`（比对、写入、核对，在一个事务里完成），以及读取接口用的查询（快照时间线、账号汇总、单人历史）。`previewSnapshot` 是只比对不写入的导入（试跑用，同一条代码路径，算完回滚）。
+  - `profiles.ts`：资料：存采集顺带拿到的资料，缺的排队交给 worker 逐个查（去重、限制重查）。
   - `collector.ts`：自动采集：开关、试跑、确认、定时采集，采集账号的增删（转给 worker）。
   - `worker.ts`：访问 Python worker 的唯一入口和协议（zod 校验请求和响应，和 worker 的一致性见 `collector/contract/`）；`testing/fakeWorker.ts` 是测试用的假 worker。
   - `diff.ts`：比对算法，纯函数（规则见 `docs/architecture.md`“比对算法”）。
@@ -35,7 +37,7 @@
   - `collector.ts`：采集相关接口的请求体 schema、响应类型，以及粘贴 cookie 的解析（`parseXCookies`）。
 - `collector/`：Python worker（twscrape + FastAPI），只监听 127.0.0.1，只由 Node 访问（设计见 `docs/architecture.md`“以后的数据源”）。用 uv 管理，`pyproject.toml` 写明了版本固定的理由。
   - `src/x_follower_worker/app.py`：HTTP 接口；`protocol.py`：协议的 pydantic 模型（照 `src/server/worker.ts` 写）；`__main__.py`：入口（读 `X_FOLLOWER_WORKER_PORT`、`X_FOLLOWER_WORKER_DATA`）；`__init__.py`：导入 twscrape 之前关掉它的遥测、清掉会盖过账号代理的 `TWS_PROXY`。
-  - `logins.py`：采集账号（twscrape 账号池 + `worker.db` 里的登记）；`users.py`：用一份 cookie 查一个用户（添加、更新 cookie 时用，测试里换成假的）；`collect.py`：拉一个账号的 follower 和 following（twscrape 换成假的就能测）；`jobs.py`：后台采集任务（只在内存里，带看门狗，见 `docs/architecture.md`“worker 里的采集”）；`twlog.py`：从 twscrape 的日志里记下每个账号最后一条警告（区分连不上和被限流）；`redact.py`：遮住代理密码；`errors.py`：给 Node 的错误。
+  - `logins.py`：采集账号（twscrape 账号池 + `worker.db` 里的登记）；`users.py`：用一份 cookie 查一个用户（添加、更新 cookie 时用，测试里换成假的）；`collect.py`：拉一个账号的 follower 和 following（twscrape 换成假的就能测）；`jobs.py`：后台采集任务（只在内存里，带看门狗，见 `docs/architecture.md`“worker 里的采集”）；`lookup.py`：用查资料池逐个查资料；`twlog.py`：从 twscrape 的日志里记下每个账号最后一条警告（区分连不上和被限流）；`redact.py`：遮住代理密码；`errors.py`：给 Node 的错误。
   - `contract/`：协议的 JSON 样例，Node（`src/server/workerContract.test.ts`）和 worker（`tests/test_contract.py`）各校验一遍（见 `docs/architecture.md`“进程划分”）。改协议时先改样例。
   - `tests/`：pytest。
 - 测试文件 `*.test.ts` 放在被测文件旁边。

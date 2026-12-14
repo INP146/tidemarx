@@ -13,6 +13,7 @@ import { userIdSchema } from "../shared/userId";
 //   PUT    /logins/:userId/cookies    { cookies } → WorkerLogin
 //   PUT    /logins/:userId/proxy      { proxy } → WorkerLogin（先用新代理请求一次，通了才保存）
 //   DELETE /logins/:userId            → {}
+//   POST   /users/lookup              { ids }（1–10 个）→ { users, missing, deferred, deferredReason }（逐个查，用查资料池）
 //   POST   /collect                   { accountId } → 202 { jobId }（在后台拉；不能采时当场返回错误）
 //   GET    /collect/:jobId            → { status: "running", startedAt, progress } | { status: "done", result } | { status: "failed", message }
 //
@@ -41,6 +42,16 @@ export type WorkerLogin = z.infer<typeof workerLoginSchema>;
 
 export const workerHealthSchema = z.object({ twscrapeVersion: z.string() });
 
+/** 一个用户的资料。 */
+export const workerProfileSchema = z.object({
+  id: userIdSchema,
+  username: z.string().min(1),
+  displayName: z.string(),
+  avatarUrl: z.string().nullable(),
+  protected: z.boolean(),
+});
+export type WorkerProfile = z.infer<typeof workerProfileSchema>;
+
 /** 拉一次列表的结果。列表越靠前越晚关注，worker 负责去掉翻页时重复的 ID。 */
 export const collectResultSchema = z.object({
   takenAt: isoSchema,
@@ -54,6 +65,8 @@ export const collectResultSchema = z.object({
   }),
   followers: z.array(userIdSchema),
   following: z.array(userIdSchema),
+  /** 两个列表里每个人（和账号自己）的资料。 */
+  profiles: z.array(workerProfileSchema),
 });
 export type CollectResult = z.infer<typeof collectResultSchema>;
 
@@ -81,6 +94,17 @@ export const collectProgressSchema = z.object({
   updatedAt: isoSchema,
 }) satisfies z.ZodType<CollectProgress>;
 
+export const LOOKUP_BATCH = 10;
+export const lookupRequestSchema = z.strictObject({ ids: z.array(userIdSchema).min(1).max(LOOKUP_BATCH) });
+/** 查到的、X 上没有的、这次没查成的（原因在 deferredReason），三组合起来正好是请求里的 ids。 */
+export const lookupResultSchema = z.object({
+  users: z.array(workerProfileSchema),
+  missing: z.array(userIdSchema),
+  deferred: z.array(userIdSchema),
+  deferredReason: z.string().nullable(),
+});
+export type LookupResult = z.infer<typeof lookupResultSchema>;
+
 export const collectJobStartedSchema = z.object({ jobId: z.string().regex(/^[0-9a-f]{32}$/) });
 
 export const collectJobSchema = z.discriminatedUnion("status", [
@@ -100,6 +124,8 @@ export interface WorkerClient {
   replaceCookies(userId: string, cookies: XCookies): Promise<WorkerLogin>;
   setProxy(userId: string, proxy: string | null): Promise<WorkerLogin>;
   deleteLogin(userId: string): Promise<void>;
+  /** 逐个查一批人的资料（最多 LOOKUP_BATCH 个）。 */
+  lookupUsers(ids: string[]): Promise<LookupResult>;
   /** 拉一次列表，期间每次查到新进度就调用 onProgress。worker 那边失败时抛 WorkerRejected。 */
   collect(accountId: string, onProgress?: (p: CollectProgress) => void): Promise<CollectResult>;
 }
@@ -175,6 +201,8 @@ export function httpWorker(baseUrl: string, options: HttpWorkerOptions = {}): Wo
     deleteLogin: async (userId) => {
       await call("DELETE", `/logins/${enc(userId)}`, z.unknown());
     },
+    // 一批 10 个逐个查，每个一两秒；所有账号都被限流时 worker 立刻返回，所以 90 秒够了。
+    lookupUsers: (ids) => call("POST", "/users/lookup", lookupResultSchema, lookupRequestSchema.parse({ ids }), 90_000),
     async collect(accountId, onProgress) {
       const { jobId } = await call("POST", "/collect", collectJobStartedSchema, collectRequestSchema.parse({ accountId }));
       let unreachable = 0;

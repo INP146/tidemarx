@@ -4,6 +4,7 @@ import { Link, useLocation } from "wouter";
 import type { RelationKind } from "../shared/snapshot";
 import { CHANGE_LABEL, type ChangeRow, type ChangeType } from "./changes";
 import { formatCount, formatWindow } from "./format";
+import { ProfileMarks, profileName, UserAvatar, useProfile } from "./profiles";
 
 export const KIND_LABEL: Record<RelationKind, string> = { follower: "Follower", following: "Following" };
 
@@ -96,13 +97,27 @@ export function ChangeStatus({ type }: { type: ChangeType }) {
   );
 }
 
-/** 只有 ID 的一个人：点 ID 看他和账号之间的历史，悬停时出现 ↗ 到 X 上看资料（以后补全资料后换成名字和头像）。 */
+/**
+ * 列表里的一个人：头像、名字和 @handle（资料还没查到时先显示 ID），点进去看他和账号之间的历史，
+ * 悬停时出现 ↗ 到 X 上看（按 ID 打开，对方改了 handle 也打得开）。
+ */
 export function UserRef({ accountId, userId }: { accountId: string; userId: string }) {
+  const profile = useProfile(userId);
+  const name = profileName(profile);
   return (
     <span className="x-user-ref">
-      <Link className="num" href={`/accounts/${accountId}/users/${userId}`}>
-        {userId}
+      <UserAvatar profile={profile} size={32} />
+      <Link className="x-user-ref-name" href={`/accounts/${accountId}/users/${userId}`} title={userId}>
+        {name || profile?.username ? (
+          <>
+            <strong>{name}</strong>
+            {profile?.username && <span className="muted">@{profile.username}</span>}
+          </>
+        ) : (
+          <span className="num">{userId}</span>
+        )}
       </Link>
+      <ProfileMarks profile={profile} />
       <a className="x-ext" href={xUserUrl(userId)} target="_blank" rel="noreferrer" title="在 X 上打开" aria-label="在 X 上打开">
         <FiExternalLink />
       </a>
@@ -117,7 +132,7 @@ export function ChangeList({ rows, accountId }: { rows: readonly ChangeRow[]; ac
       <div className="x-list-head x-cols-changes">
         <span>变化</span>
         <span>关系</span>
-        <span>用户 ID</span>
+        <span>用户</span>
         <span className="right">发生在</span>
       </div>
       {rows.map((r) => (

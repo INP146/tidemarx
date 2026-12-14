@@ -7,6 +7,8 @@ import {
   collectJobSchema,
   collectJobStartedSchema,
   collectRequestSchema,
+  lookupRequestSchema,
+  lookupResultSchema,
   collectResultSchema,
   replaceCookiesRequestSchema,
   setProxyRequestSchema,
@@ -31,6 +33,8 @@ const SCHEMAS: Record<string, z.ZodType> = {
   "replace-cookies-request.json": replaceCookiesRequestSchema,
   "collect-request.json": collectRequestSchema,
   "set-proxy-request.json": setProxyRequestSchema,
+  "lookup-request.json": lookupRequestSchema,
+  "lookup-result.json": lookupResultSchema,
 };
 
 interface Contract {

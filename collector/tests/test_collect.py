@@ -234,7 +234,7 @@ def test_names_an_unreachable_proxy_when_it_gives_up(client, list_api):
     assert body["status"] == "failed" and "连不上 X" in body["message"] and "Failed to connect to proxy" in body["message"]
 
 
-def test_stops_a_collection_that_makes_no_progress(logins, collector, list_api):
+def test_stops_a_collection_that_makes_no_progress(logins, collector, list_api, lookup_service):
     """twscrape 连不上时会一直冷却、重试，看门狗把它停掉，并报出它最后的警告。"""
     from fastapi.testclient import TestClient
 
@@ -248,9 +248,18 @@ def test_stops_a_collection_that_makes_no_progress(logins, collector, list_api):
             await asyncio.sleep(3600)
 
     list_api.on_call = on_call
-    with TestClient(create_app(logins, jobs)) as client:
+    with TestClient(create_app(logins, jobs, lookup_service)) as client:
         add_self(client)
         body = collect(client)
     assert body["status"] == "failed"
     assert "没有任何进展" in body["message"] and "Failed to connect to proxy" in body["message"]
     assert logins.busy == set()
+
+
+def test_hands_over_everyones_profile_once(client, list_api):
+    add_self(client)
+    list_api.followers_ids = ["13", "900", "13"]
+    list_api.following_ids = ["900"]
+    profiles = collect(client)["result"]["profiles"]
+    assert [p["id"] for p in profiles] == ["100", "13", "900"]
+    assert profiles[1] == {"id": "13", "username": "u13", "displayName": "U13", "avatarUrl": "https://pbs.twimg.com/profile_images/13_normal.jpg", "protected": False}

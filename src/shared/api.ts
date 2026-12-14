@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { type RelationKind, snapshotSchema } from "./snapshot";
+import { userIdSchema } from "./userId";
 
 // 前端和后端之间的接口约定，只在这里定义一次。
 
@@ -81,4 +82,30 @@ export type UserHistory = { userId: string } & Record<RelationKind, UserEvent[]>
 export interface ApiError {
   error: string;
   message: string;
+}
+
+// ---- 资料（名字、头像） ----
+
+/** POST /api/profiles：要这些人的资料。缺的（或很久没更新的）由后端排队交给采集服务去查。 */
+export const profilesBodySchema = z.object({ ids: z.array(userIdSchema).min(1).max(500) });
+export type ProfilesBody = z.infer<typeof profilesBodySchema>;
+
+export interface UserProfile {
+  userId: string;
+  /** 最近一次看到的资料；从没查到过（只知道 X 上没有这个人）时为空。 */
+  username: string | null;
+  displayName: string | null;
+  avatarUrl: string | null;
+  protected: boolean;
+  /** unavailable：X 上查不到（注销、被封或不存在，分不清），资料是上次看到的。 */
+  status: "ok" | "unavailable";
+  seenAt: string | null;
+  checkedAt: string;
+}
+
+export interface ProfilesResponse {
+  /** 库里有的资料（请求里的 ID 不一定都有）。 */
+  profiles: Record<string, UserProfile>;
+  /** 正在排队查的 ID：过几秒再要一次就可能有了。没在这里的缺资料 ID 暂时查不了（没有查资料账号、被限流等），不用再催。 */
+  pending: string[];
 }

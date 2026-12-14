@@ -1,18 +1,194 @@
 {
-  "$comment": "POST /collect 的响应（worker → Node）。列表越靠前越晚关注，worker 负责去掉翻页时重复的 ID。",
+  "$comment": "POST /collect 拉到的结果（worker → Node，在 GET /collect/:jobId 的 done 里）。列表越靠前越晚关注，worker 负责去掉翻页时重复的 ID；profiles 是两个列表里每个人（和账号自己）的资料，每人一份。",
   "valid": [
     {
       "takenAt": "2026-12-15T09:00:00Z",
-      "account": { "id": "900", "username": "me", "displayName": "Me", "followersCount": 3, "friendsCount": 0 },
-      "followers": ["1234567890123456789", "12", "11"],
-      "following": []
+      "account": {
+        "id": "900",
+        "username": "me",
+        "displayName": "Me",
+        "followersCount": 3,
+        "friendsCount": 0
+      },
+      "followers": [
+        "1234567890123456789",
+        "12",
+        "11"
+      ],
+      "following": [],
+      "profiles": [
+        {
+          "id": "900",
+          "username": "me",
+          "displayName": "Me",
+          "avatarUrl": "https://pbs.twimg.com/profile_images/1/me_normal.jpg",
+          "protected": false
+        },
+        {
+          "id": "12",
+          "username": "locked_one",
+          "displayName": "",
+          "avatarUrl": null,
+          "protected": true
+        }
+      ]
     }
   ],
   "invalid": [
-    { "why": "列表里有数字 ID", "value": { "takenAt": "2026-12-15T09:00:00Z", "account": { "id": "900", "username": "me", "displayName": "Me", "followersCount": 1, "friendsCount": 0 }, "followers": [12], "following": [] } },
-    { "why": "人数是负数", "value": { "takenAt": "2026-12-15T09:00:00Z", "account": { "id": "900", "username": "me", "displayName": "Me", "followersCount": -1, "friendsCount": 0 }, "followers": [], "following": [] } },
-    { "why": "人数是小数", "value": { "takenAt": "2026-12-15T09:00:00Z", "account": { "id": "900", "username": "me", "displayName": "Me", "followersCount": 1.5, "friendsCount": 0 }, "followers": [], "following": [] } },
-    { "why": "人数是字符串", "value": { "takenAt": "2026-12-15T09:00:00Z", "account": { "id": "900", "username": "me", "displayName": "Me", "followersCount": "3", "friendsCount": 0 }, "followers": [], "following": [] } },
-    { "why": "缺 following", "value": { "takenAt": "2026-12-15T09:00:00Z", "account": { "id": "900", "username": "me", "displayName": "Me", "followersCount": 0, "friendsCount": 0 }, "followers": [] } }
+    {
+      "why": "列表里有数字 ID",
+      "value": {
+        "takenAt": "2026-12-15T09:00:00Z",
+        "account": {
+          "id": "900",
+          "username": "me",
+          "displayName": "Me",
+          "followersCount": 1,
+          "friendsCount": 0
+        },
+        "followers": [
+          12
+        ],
+        "following": [],
+        "profiles": []
+      }
+    },
+    {
+      "why": "人数是负数",
+      "value": {
+        "takenAt": "2026-12-15T09:00:00Z",
+        "account": {
+          "id": "900",
+          "username": "me",
+          "displayName": "Me",
+          "followersCount": -1,
+          "friendsCount": 0
+        },
+        "followers": [],
+        "following": [],
+        "profiles": []
+      }
+    },
+    {
+      "why": "人数是小数",
+      "value": {
+        "takenAt": "2026-12-15T09:00:00Z",
+        "account": {
+          "id": "900",
+          "username": "me",
+          "displayName": "Me",
+          "followersCount": 1.5,
+          "friendsCount": 0
+        },
+        "followers": [],
+        "following": [],
+        "profiles": []
+      }
+    },
+    {
+      "why": "人数是字符串",
+      "value": {
+        "takenAt": "2026-12-15T09:00:00Z",
+        "account": {
+          "id": "900",
+          "username": "me",
+          "displayName": "Me",
+          "followersCount": "3",
+          "friendsCount": 0
+        },
+        "followers": [],
+        "following": [],
+        "profiles": []
+      }
+    },
+    {
+      "why": "缺 following",
+      "value": {
+        "takenAt": "2026-12-15T09:00:00Z",
+        "account": {
+          "id": "900",
+          "username": "me",
+          "displayName": "Me",
+          "followersCount": 0,
+          "friendsCount": 0
+        },
+        "followers": [],
+        "profiles": []
+      }
+    },
+    {
+      "why": "缺 profiles",
+      "value": {
+        "takenAt": "2026-12-15T09:00:00Z",
+        "account": {
+          "id": "900",
+          "username": "me",
+          "displayName": "Me",
+          "followersCount": 3,
+          "friendsCount": 0
+        },
+        "followers": [
+          "1234567890123456789",
+          "12",
+          "11"
+        ],
+        "following": []
+      }
+    },
+    {
+      "why": "资料里 protected 不是布尔值",
+      "value": {
+        "takenAt": "2026-12-15T09:00:00Z",
+        "account": {
+          "id": "900",
+          "username": "me",
+          "displayName": "Me",
+          "followersCount": 3,
+          "friendsCount": 0
+        },
+        "followers": [
+          "1234567890123456789",
+          "12",
+          "11"
+        ],
+        "following": [],
+        "profiles": [
+          {
+            "id": "900",
+            "username": "me",
+            "displayName": "Me",
+            "avatarUrl": "https://pbs.twimg.com/profile_images/1/me_normal.jpg",
+            "protected": "false"
+          }
+        ]
+      }
+    },
+    {
+      "why": "资料缺 avatarUrl",
+      "value": {
+        "takenAt": "2026-12-15T09:00:00Z",
+        "account": {
+          "id": "900",
+          "username": "me",
+          "displayName": "Me",
+          "followersCount": 3,
+          "friendsCount": 0
+        },
+        "followers": [
+          "1234567890123456789",
+          "12",
+          "11"
+        ],
+        "following": [],
+        "profiles": [
+          {
+            "id": "900",
+            "username": "me",
+            "displayName": "Me",
+            "protected": false
+          }
+        ]
+      }
+    }
   ]
 }

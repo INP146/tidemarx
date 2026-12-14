@@ -22,9 +22,11 @@ MODELS = {
     "replace-cookies-request.json": protocol.ReplaceCookiesRequest,
     "collect-request.json": protocol.CollectRequest,
     "set-proxy-request.json": protocol.SetProxyRequest,
+    "lookup-request.json": protocol.LookupRequest,
+    "lookup-result.json": protocol.LookupResult,
 }
 # worker 发出去的消息：读进来再输出，必须和样例一模一样，保证输出的就是样例里那种格式。
-RESPONSES = {"health.json", "error.json", "login.json", "collect-result.json", "collect-job-started.json", "collect-job.json"}
+RESPONSES = {"health.json", "error.json", "login.json", "collect-result.json", "collect-job-started.json", "collect-job.json", "lookup-result.json"}
 
 FILES = sorted(p.name for p in CONTRACT_DIR.glob("*.json"))
 

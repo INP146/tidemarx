@@ -56,6 +56,16 @@ class Login(Model):
     added_at: AwareDatetime
 
 
+class Profile(Model):
+    """一个用户的资料（名字、头像等）。列表接口顺带返回，查资料时逐个查。avatar_url 是 pbs.twimg.com 的地址，浏览器直接加载。"""
+
+    id: UserId
+    username: NonEmpty
+    display_name: str
+    avatar_url: str | None
+    protected: bool
+
+
 class CollectedAccount(Model):
     id: UserId
     username: NonEmpty
@@ -71,6 +81,8 @@ class CollectResult(Model):
     account: CollectedAccount
     followers: list[UserId]
     following: list[UserId]
+    # 两个列表里每个人（以及账号自己）的资料，每人一份。资料直接覆盖存，不参与比对。
+    profiles: list[Profile]
 
 
 class ReportedCounts(Model):
@@ -156,6 +168,22 @@ class SetProxyRequest(Model):
     """换代理或清掉（None）。"""
 
     proxy: ProxyUrl | None
+
+
+class LookupRequest(Model):
+    """POST /users/lookup：逐个查这些人的资料（twscrape 没有批量接口），用查资料池。"""
+
+    ids: Annotated[list[UserId], Field(min_length=1, max_length=10)]
+
+
+class LookupResult(Model):
+    """查到的（users）、X 上没有的（missing：注销、被封、不存在）、这次没查成的（deferred，原因在 deferred_reason）。
+    三组合起来正好是请求里的 ids。"""
+
+    users: list[Profile]
+    missing: list[UserId]
+    deferred: list[UserId]
+    deferred_reason: str | None
 
 
 class CollectRequest(Model):

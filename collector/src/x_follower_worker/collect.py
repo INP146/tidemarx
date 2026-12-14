@@ -19,7 +19,7 @@ from twscrape.queue_client import AbortReqError, GqlFeaturesOutdatedError
 
 from .errors import WorkerError
 from .logins import Logins
-from .protocol import CollectedAccount, CollectProgress, CollectResult, ReportedCounts
+from .protocol import CollectedAccount, CollectProgress, CollectResult, Profile, ReportedCounts
 from .twlog import TWLOG
 
 # 一个限流窗口是 15 分钟，多给一点。超过它说明不是普通的限流，停下来报错，不无限等。
@@ -92,10 +92,11 @@ class Collector:
             progress.reported = ReportedCounts(followers=profile.followersCount, following=profile.friendsCount)
             progress.phase = "followers"
             progress.touch()
-            followers = await self._ids(api.followers(uid), progress, "followers")
+            profiles: dict[str, Profile] = {account_id: to_profile(profile)}
+            followers = await self._ids(api.followers(uid), progress, "followers", profiles)
             progress.phase = "following"
             progress.touch()
-            following = await self._ids(api.following(uid), progress, "following")
+            following = await self._ids(api.following(uid), progress, "following", profiles)
         except NoAccountError:
             acc = await pool.get_account(account_id)
             if acc is None or not acc.active:
@@ -124,14 +125,21 @@ class Collector:
             ),
             followers=followers,
             following=following,
+            profiles=list(profiles.values()),
         )
 
     @staticmethod
-    async def _ids(users: AsyncIterator[Any], progress: Progress, kind: Literal["followers", "following"]) -> list[str]:
+    async def _ids(users: AsyncIterator[Any], progress: Progress, kind: Literal["followers", "following"], profiles: dict[str, Profile]) -> list[str]:
         seen: dict[str, None] = {}
         async for u in users:
             if u.id_str not in seen:
                 seen[u.id_str] = None
+                profiles.setdefault(u.id_str, to_profile(u))
                 setattr(progress, kind, len(seen))
                 progress.touch()
         return list(seen)
+
+
+def to_profile(u: Any) -> Profile:
+    """twscrape 的 User → 协议里的 Profile。"""
+    return Profile(id=u.id_str, username=u.username, display_name=u.displayname, avatar_url=u.profileImageUrl or None, protected=bool(u.protected))

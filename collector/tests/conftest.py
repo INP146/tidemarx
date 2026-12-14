@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from x_follower_worker.app import create_app
 from x_follower_worker.collect import Collector
 from x_follower_worker.jobs import Jobs
+from x_follower_worker.lookup import Lookup
 from x_follower_worker.errors import WorkerError
 from x_follower_worker.logins import Logins
 from x_follower_worker.protocol import Cookies
@@ -50,11 +51,17 @@ def logins(tmp_path, lookup):
     return Logins(tmp_path / "worker", lookup)
 
 
+def user(id_str, **kw):
+    """假的 twscrape User：只有用得到的字段。"""
+    base = dict(id_str=id_str, username=f"u{id_str}", displayname=f"U{id_str}", profileImageUrl=f"https://pbs.twimg.com/profile_images/{id_str}_normal.jpg", protected=False, followersCount=0, friendsCount=0)
+    return SimpleNamespace(**(base | kw))
+
+
 class FakeListApi:
     """代替 twscrape.API：profile、followers、following 由测试给出；on_call 可以在请求时动账号池或抛错。"""
 
     def __init__(self):
-        self.profile = SimpleNamespace(id_str="100", username="me", displayname="Me", followersCount=3, friendsCount=1)
+        self.profile = user("100", username="me", displayname="Me", followersCount=3, friendsCount=1)
         self.followers_ids = ["13", "12", "11"]
         self.following_ids = ["900"]
         self.on_call = None
@@ -71,7 +78,7 @@ class FakeListApi:
     async def _users(self, what, ids):
         await self._hook(what)
         for i in ids:
-            yield SimpleNamespace(id_str=i)
+            yield user(i)
 
     def followers(self, uid):
         return self._users("followers", self.followers_ids)
@@ -95,12 +102,36 @@ def collector(logins, list_api):
 
 
 @pytest.fixture
+def lookup_api():
+    """查资料用的假 twscrape：known 里的人查得到，其余查不到；on_call 可以抛错。"""
+    api = SimpleNamespace(known={}, calls=[], on_call=None, pool=None)
+
+    async def user_by_id(uid):
+        api.calls.append(str(uid))
+        if api.on_call:
+            await api.on_call(api.pool, str(uid))
+        return api.known.get(str(uid))
+
+    api.user_by_id = user_by_id
+    return api
+
+
+@pytest.fixture
+def lookup_service(logins, lookup_api):
+    def make(pool):
+        lookup_api.pool = pool
+        return lookup_api
+
+    return Lookup(logins, make)
+
+
+@pytest.fixture
 def jobs(collector):
     return Jobs(collector)
 
 
 @pytest.fixture
-def client(logins, jobs):
+def client(logins, jobs, lookup_service):
     # 放在 with 里：整个测试共用一个事件循环，后台采集任务在请求结束后还能接着跑。
-    with TestClient(create_app(logins, jobs)) as c:
+    with TestClient(create_app(logins, jobs, lookup_service)) as c:
         yield c

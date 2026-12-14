@@ -1,0 +1,130 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { type DB, openDatabase } from "./db";
+import { createProfiles, type Profiles, REFRESH_MS, RETRY_MS, saveProfiles } from "./profiles";
+import { FakeWorker } from "./testing/fakeWorker";
+import type { WorkerProfile } from "./worker";
+
+let db: DB;
+let worker: FakeWorker;
+let clock: Date;
+let profiles: Profiles;
+
+const p = (id: string, extra: Partial<WorkerProfile> = {}): WorkerProfile => ({
+  id,
+  username: `u${id}`,
+  displayName: `U${id}`,
+  avatarUrl: `https://pbs.twimg.com/profile_images/${id}_normal.jpg`,
+  protected: false,
+  ...extra,
+});
+const ids = (n: number, from = 1) => Array.from({ length: n }, (_, i) => String(from + i));
+const later = (ms: number) => {
+  clock = new Date(clock.getTime() + ms);
+};
+
+beforeEach(() => {
+  db = openDatabase(":memory:");
+  worker = new FakeWorker();
+  clock = new Date("2026-02-01T00:00:00.000Z");
+  profiles = createProfiles(db, worker, { now: () => clock });
+});
+afterEach(() => db.close());
+
+describe("profiles", () => {
+  it("returns stored profiles without looking them up again", () => {
+    saveProfiles(db, [p("1", { protected: true })], "2026-01-31T00:00:00.000Z");
+    const r = profiles.get(["1"]);
+    expect(r).toEqual({
+      profiles: {
+        "1": {
+          userId: "1",
+          username: "u1",
+          displayName: "U1",
+          avatarUrl: "https://pbs.twimg.com/profile_images/1_normal.jpg",
+          protected: true,
+          status: "ok",
+          seenAt: "2026-01-31T00:00:00.000Z",
+          checkedAt: "2026-01-31T00:00:00.000Z",
+        },
+      },
+      pending: [],
+    });
+    expect(worker.lookupCalls).toEqual([]);
+  });
+
+  it("queues missing ones, looks them up in batches, and records who X does not have", async () => {
+    for (const id of ids(12)) if (id !== "5") worker.known.set(id, p(id));
+    const first = profiles.get([...ids(12), "1"]);
+    expect(first.pending).toEqual(ids(12));
+    await profiles.settled();
+    expect(worker.lookupCalls).toEqual([ids(10), ids(2, 11)]);
+
+    const second = profiles.get(ids(12));
+    expect(second.pending).toEqual([]);
+    expect(Object.keys(second.profiles)).toHaveLength(12);
+    expect(second.profiles["5"]).toMatchObject({ status: "unavailable", username: null });
+    expect(second.profiles["12"]).toMatchObject({ status: "ok", username: "u12" });
+  });
+
+  it("keeps the last known profile when someone disappears", async () => {
+    saveProfiles(db, [p("1")], "2026-01-01T00:00:00.000Z");
+    later(REFRESH_MS);
+    profiles.get(["1"]);
+    await profiles.settled();
+    expect(profiles.get(["1"]).profiles["1"]).toMatchObject({ status: "unavailable", username: "u1", seenAt: "2026-01-01T00:00:00.000Z" });
+  });
+
+  it("refreshes only profiles that are old", async () => {
+    saveProfiles(db, [p("1"), p("2")], clock.toISOString());
+    later(REFRESH_MS - 1000);
+    saveProfiles(db, [p("2")], clock.toISOString());
+    later(2000);
+    expect(profiles.get(["1", "2"]).pending).toEqual(["1"]);
+  });
+
+  it("backs off when every lookup account is limited, then tries again later", async () => {
+    worker.limited = true;
+    expect(profiles.get(ids(15)).pending).toEqual(ids(15));
+    await profiles.settled();
+    expect(worker.lookupCalls).toEqual([ids(10)]); // 第一批就被挡回来，剩下的不再试
+    expect(profiles.get(ids(15)).pending).toEqual([]);
+    await profiles.settled();
+    expect(worker.lookupCalls).toHaveLength(1);
+
+    later(RETRY_MS + 1);
+    worker.limited = false;
+    worker.known.set("1", p("1"));
+    expect(profiles.get(["1"]).pending).toEqual(["1"]);
+    await profiles.settled();
+    expect(profiles.get(["1"]).profiles["1"]).toMatchObject({ status: "ok" });
+  });
+
+  it("backs off while the worker is down", async () => {
+    worker.down = true;
+    profiles.get(["1", "2"]);
+    await profiles.settled();
+    expect(profiles.get(["1", "2"]).pending).toEqual([]);
+  });
+
+  it("runs one batch at a time even when asked again meanwhile", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const original = worker.lookupUsers.bind(worker);
+    let inFlight = 0;
+    let maxInFlight = 0;
+    worker.lookupUsers = async (batch) => {
+      inFlight++;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await gate;
+      inFlight--;
+      return original(batch);
+    };
+    profiles.get(["1"]);
+    profiles.get(["2"]);
+    profiles.get(["1", "3"]);
+    release();
+    await profiles.settled();
+    expect(maxInFlight).toBe(1);
+    expect(worker.lookupCalls.flat().toSorted()).toEqual(["1", "2", "3"]);
+  });
+});

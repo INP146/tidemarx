@@ -139,6 +139,10 @@ class Logins:
                 await self.accounts_pool("lookup", user_id).delete_accounts(user_id)
             self._db.execute("DELETE FROM logins WHERE user_id = ?", (user_id,))
 
+    def pool_members(self, pool: str) -> "list[str]":  # 字符串注解：类里的 list 方法遮住了内置的 list
+        """某个池里登记的采集账号（用户 ID）。"""
+        return [r["user_id"] for r in self._db.execute("SELECT user_id FROM logins WHERE pool = ? ORDER BY added_at", (pool,))]
+
     def find(self, user_id: str) -> sqlite3.Row | None:
         return self._db.execute("SELECT * FROM logins WHERE user_id = ?", (user_id,)).fetchone()
 

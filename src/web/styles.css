@@ -400,6 +400,28 @@ p {
   font-size: 14px;
 }
 
+.x-avatar-48 {
+  width: 48px;
+  height: 48px;
+  font-size: 20px;
+}
+
+.x-avatar.is-placeholder {
+  background: var(--card);
+  color: var(--muted);
+}
+
+.x-avatar.is-placeholder svg {
+  width: 45%;
+  height: 45%;
+}
+
+.x-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 /* ---- 标题栏 ---- */
 
 .x-header {
@@ -1188,8 +1210,46 @@ p {
   min-width: 0;
 }
 
-.x-user-ref a:first-child:hover {
+.x-user-ref-name {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.x-user-ref-name strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 700;
+}
+
+.x-user-ref-name .muted {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.x-user-ref-name:hover strong,
+.x-user-ref-name:hover .num {
   color: var(--accent);
+}
+
+.x-profile-lock {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--muted);
+}
+
+.x-lead h2 .x-badge {
+  vertical-align: 3px;
+}
+
+.x-lead-meta {
+  margin-bottom: 6px;
+  font-size: 14px;
 }
 
 .x-ext {

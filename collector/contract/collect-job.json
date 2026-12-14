@@ -42,7 +42,23 @@
           "12",
           "11"
         ],
-        "following": []
+        "following": [],
+        "profiles": [
+          {
+            "id": "900",
+            "username": "me",
+            "displayName": "Me",
+            "avatarUrl": "https://pbs.twimg.com/profile_images/1/me_normal.jpg",
+            "protected": false
+          },
+          {
+            "id": "12",
+            "username": "locked_one",
+            "displayName": "",
+            "avatarUrl": null,
+            "protected": true
+          }
+        ]
       }
     },
     {

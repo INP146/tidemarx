@@ -9,8 +9,21 @@ from fastapi.responses import JSONResponse
 
 from .errors import WorkerError
 from .jobs import Jobs
+from .lookup import Lookup
 from .logins import Logins
-from .protocol import AddLoginRequest, CollectJob, CollectJobStarted, CollectRequest, ErrorBody, Health, Login, ReplaceCookiesRequest, SetProxyRequest
+from .protocol import (
+    AddLoginRequest,
+    CollectJob,
+    CollectJobStarted,
+    CollectRequest,
+    ErrorBody,
+    Health,
+    Login,
+    LookupRequest,
+    LookupResult,
+    ReplaceCookiesRequest,
+    SetProxyRequest,
+)
 
 UserIdPath = Annotated[str, Path(pattern=r"^[1-9][0-9]{0,19}$")]
 JobIdPath = Annotated[str, Path(pattern=r"^[0-9a-f]{32}$")]
@@ -20,7 +33,7 @@ def _error(status: int, message: str) -> JSONResponse:
     return JSONResponse(ErrorBody(message=message).model_dump(mode="json"), status_code=status)
 
 
-def create_app(logins: Logins, jobs: Jobs) -> FastAPI:
+def create_app(logins: Logins, jobs: Jobs, lookup: Lookup) -> FastAPI:
     app = FastAPI(title="x-follower worker", docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.exception_handler(WorkerError)
@@ -57,6 +70,11 @@ def create_app(logins: Logins, jobs: Jobs) -> FastAPI:
     async def delete_login(user_id: UserIdPath) -> dict:
         await logins.delete(user_id)
         return {}
+
+    @app.post("/users/lookup")
+    async def lookup_users(req: LookupRequest) -> LookupResult:
+        # 一批最多 10 个、逐个查，所有账号都被限流时立刻返回（没查的在 deferred 里），不会挂很久。
+        return await lookup.lookup(req.ids)
 
     @app.post("/collect", status_code=202)
     async def start_collect(req: CollectRequest) -> CollectJobStarted:

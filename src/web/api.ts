@@ -5,10 +5,27 @@ import type { Snapshot } from "../shared/snapshot";
 // 前端访问 /api 的唯一入口。接口类型都来自 src/shared/api.ts。
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`/api${path}`, init);
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, init);
+  } catch {
+    throw new Error("连不上服务器，检查网络，或者服务是不是在运行。");
+  }
   const body = (await res.json().catch(() => null)) as unknown;
-  if (!res.ok) throw new Error((body as ApiError | null)?.message ?? `请求失败（HTTP ${res.status}）`);
+  if (!res.ok) throw new Error((body as ApiError | null)?.message ?? fallbackMessage(res.status));
   return body as T;
+}
+
+/**
+ * 后端没给出说明时的提示。502–504 而且不是我们自己的 JSON 错误，说明请求根本没到后端：
+ * 开发时是 Vite 转发失败（后端没起来，或者启动时出错退出了，比如数据库结构对不上），
+ * 经过 Cloudflare Tunnel 时是常开机器上的服务没在运行。原因在运行后端的终端或日志里。
+ */
+function fallbackMessage(status: number): string {
+  if (status === 502 || status === 503 || status === 504) {
+    return `后端服务没有响应（HTTP ${status}）：可能没在运行，或者启动时出错退出了。看运行它的终端（npm run dev）或日志里的报错。`;
+  }
+  return `请求失败（HTTP ${status}）`;
 }
 
 export const getJson = <T>(path: string) => request<T>(path);

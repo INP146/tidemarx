@@ -15,6 +15,7 @@ import {
 } from "../shared/collector";
 import { type Snapshot, snapshotSchema } from "../shared/snapshot";
 import type { DB } from "./db";
+import { saveProfiles } from "./profiles";
 import { accountExists, ImportRejected, importSnapshot, listAccounts, previewSnapshot } from "./store";
 import { type CollectResult, type WorkerClient, type WorkerLogin, WorkerRejected, WorkerUnreachable } from "./worker";
 
@@ -177,6 +178,8 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
       try {
         const fetched = await worker.collect(accountId, (p) => progress.set(runId, p));
         if (fetched.account.id !== accountId) throw new Error(`采集服务拉到的是 ${fetched.account.id} 的列表，不是 ${accountId}`);
+        // 资料不参与比对：拉到就存，即使这次的列表因为人数对不上不写入。
+        saveProfiles(db, fetched.profiles, fetched.takenAt);
         const snapshot = toSnapshot(fetched);
         const result = trialResult(previewSnapshot(db, snapshot, "graphql"), fetched);
         if (purpose === "trial") {
