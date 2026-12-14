@@ -6,7 +6,7 @@
 
 <!-- - **一句话标题**：缺什么、影响到哪里、怎么验证或从哪里入手。 -->
 - **导入比已有导入更早的归档（补导历史）会被拒绝**：区间表按导入顺序追加，插入到中间需要重新计算后面的所有区间。有需要时，从区间表还原出全部快照，按新顺序重放一遍即可。
-- **还没部署过**：`wrangler.jsonc` 里的 D1 没写 `database_id`。第一次部署前要用 `wrangler d1 create x-follower` 创建数据库并填上 id（或确认 wrangler 能自动创建），再 `npm run db:migrate:remote`，然后在 Cloudflare Access 里保护这个域名。这些步骤都要用户来做。
+- **还没部署过**：常开机器上还没装。要定：机器是什么系统；用什么常驻（macOS 用 launchd，Linux 用 systemd）；数据库文件放在哪、怎么备份；Cloudflare Tunnel 和 Access 怎么配。机器上要有 Node >= 22.12，并用 `npx npm@11.6.2 ci` 安装依赖（better-sqlite3 是原生模块，要在那台机器上编译或下载对应的预编译包）。这些都要用户决定或动手。
 
 ## 暂缓的改进
 

@@ -1,54 +1,64 @@
 # x-follower
 
-追踪自己能登录的 X 账号的 follower / following 变化：导入 X 官方的账号数据归档（zip），按导入记录新增、取关和“取关后又关注”。Web App，前端 React，后端 Cloudflare Worker（Hono）+ D1，只给自己用。
+追踪自己能登录的 X 账号的 follower / following 变化：导入 X 官方的账号数据归档（zip），按导入记录新增、取关和“取关后又关注”。Web App，前端 React，后端 Node（Hono）+ SQLite，跑在用户自己的一台常开机器上，远程访问走 Cloudflare Tunnel + Access，只给自己用。
 
 功能边界与设计决定见 `docs/` 下的各份文档，已知缺口和暂缓的改进见 `docs/TODO.md`。
 
 ## 结构
-设计与取舍见 `docs/architecture.md`。前后端代码分目录，但放在同一个包里，由同一个 Worker 部署（理由见该文档“形态与部署”）。
-- `src/web/`：前端（React），只在浏览器里跑。类型检查用 `tsconfig.web.json`（有 DOM，没有 Worker 类型）。
-- `src/worker/`：后端（Hono），`index.ts` 是 Worker 入口，路由都在 `/api` 下。类型检查用 `tsconfig.worker.json`。`Env` 类型由 `wrangler types` 从 `wrangler.jsonc` 生成到 `worker-configuration.d.ts`，这个文件不提交。
-- `src/archive/`：前后端共用的纯逻辑和类型（归档格式、ID），不依赖 DOM，也不依赖 Worker。单元测试 `*.test.ts` 放在被测文件旁边。
-- `migrations/`：D1 表结构，按序号编号的 SQL 文件。
-- `test/`：Worker 集成测试，跑在本地 workerd 和模拟的 D1 里。`apply-migrations.ts` 在每个测试文件运行前建表。
-- 配置：`wrangler.jsonc` 管 Worker、静态资源和 D1 绑定；`vite.config.ts` 管开发和构建；`vitest.config.ts` 定义两个测试项目（unit / worker）。
+
+设计与取舍见 `docs/architecture.md`。前后端代码分目录，但放在同一个包里，生产环境由同一个 Node 进程提供（理由见该文档“形态与部署”）。
+
+- `src/web/`：前端（React），只在浏览器里跑。类型检查用 `tsconfig.web.json`（有 DOM，没有 Node 类型）。
+- `src/server/`：后端。类型检查用 `tsconfig.server.json`（有 Node 类型，没有 DOM）。
+  - `main.ts`：进程入口，读环境变量（`X_FOLLOWER_DB`、`PORT`、`HOST`）、打开数据库、启动 HTTP 服务；生产模式下同时提供 `dist/web` 的页面。
+  - `app.ts`：所有 `/api` 路由，数据库从外面传进来，测试时传内存数据库。
+  - `db.ts`：打开 SQLite，并在启动时执行 `migrations/` 里没跑过的迁移（版本、备份、拒绝降级的规则见 `docs/architecture.md`“数据库版本”）。
+- `src/archive/`：前后端共用的纯逻辑和类型（归档格式、ID），不依赖 DOM，也不依赖 Node。
+- 测试文件 `*.test.ts` 放在被测文件旁边。
+- `migrations/`：表结构，`NNNN_名字.sql`，编号从 1 开始连续。
+- `data/`：默认的数据库位置（已被 git 忽略）。
+- 配置：`vite.config.ts` 管前端开发和构建（开发时把 `/api` 转发到 8787 端口）；`vitest.config.ts` 管测试。
 - `.local/` 只留在本机的文件（已被 git 忽略）：临时脚本、调试输出、截图、下载的数据等，不提交。
 
 ## 构建与测试
+
 ```sh
 # 安装依赖（用 npm 11，原因见“已知坑”）
 npx npm@11.6.2 ci
 
-# 本地开发：前端、Worker、本地 D1 一条命令启动
-npm run db:migrate:local   # 第一次运行或新加了迁移时
+# 本地开发：前端（Vite，5173）+ 后端（tsx watch，8787）一条命令启动，迁移在后端启动时自动执行
 npm run dev
 
-# 构建
+# 构建前端，再以生产模式运行（同一个进程提供页面和 API）
 npm run build
+npm start
 
 # 完整测试（类型检查 + 全部测试）
 npm run check
 
 # 只跑一部分（快速迭代时）
-npx vitest run --project unit             # 只跑纯逻辑
-npx vitest run --project worker           # 只跑 Worker 集成测试
+npx vitest run src/archive                # 只跑共用逻辑
+npx vitest run src/server                 # 只跑后端
 npx vitest run src/archive/userId.test.ts # 只跑单个文件
 ```
-- 不开浏览器也能验证 API：`npx vite --port 5179 --strictPort` 起开发服务器，用 `curl localhost:5179/api/...` 调用，验证完结束进程。
+
+- 不开浏览器也能验证 API：后台运行 `npm run dev`，用 `curl localhost:5173/api/...` 调用，验证完结束进程。试验时用 `X_FOLLOWER_DB=.local/try/dev.sqlite` 指定一个临时数据库，不要动 `data/` 里的真实数据。
 - 真实归档样例在 `.local/twitter-archive-example/`（已脱敏，只留了几条），不提交。测试用合成数据。
 
 ## 约定
+
 - 用中文回答用户。
 - 文档跟着代码走：改了 `docs/` 或本文件描述的行为、结构或边界，就在同一次提交里改文档；补上 `docs/TODO.md` 里的某个缺口后，删掉那一项。不另写“交接/现状”汇总文档，这种文档没人维护，很快就会过时。
 - 测试按改动范围分级，提交前（或一组改动收尾时）跑一次完整测试：
-  - 只改 `src/archive/`：`npx vitest run --project unit`
-  - 改 `src/worker/`、`migrations/` 或 `wrangler.jsonc`：`npx vitest run --project worker`。改了 `wrangler.jsonc` 还要跑 `npm run typecheck`
+  - 只改 `src/archive/`：`npx vitest run src/archive`
+  - 改 `src/server/` 或 `migrations/`：`npx vitest run src/server`
   - 只改 `src/web/`：`npm run typecheck`，必要时起开发服务器看一眼
   - 收尾或提交前：`npm run check`
-- 可以直接做、不用先问：安装依赖，跑本地开发服务器和本地 D1，改本地数据库。
-- 必须由用户决定：`npm run deploy`、`npm run db:migrate:remote`（会动线上数据）、在 Cloudflare 上创建或删除资源、改 Cloudflare Access 设置、提交和推送。
+- 可以直接做、不用先问：安装依赖，跑开发服务器，在 `.local/` 下建临时数据库做试验。
+- 必须由用户决定：动 `data/` 或常开机器上的真实数据库，在常开机器上部署或重启服务，改 Cloudflare Tunnel 或 Access 的设置，提交和推送。
 
 ## 流程
+
 - **一次改动的收尾顺序**：先跑与改动范围对应的测试，再（若是实质改动）装到开发环境，最后在用户要求时提交。测试失败就如实报告，不要跳过。
 - **提交**：
   - 一个提交只做一件事，相关的文档、测试和代码放在同一个提交里。
@@ -64,6 +74,7 @@ npx vitest run src/archive/userId.test.ts # 只跑单个文件
 <!-- 项目特有的流程加在这里，例如：开发版怎么装到设备或预览环境、分支与 PR 的规则、部署到哪里。 -->
 
 ## 不可逆的东西（必读）
+
 <!--
 指丢了就找不回、改了就收不回的东西：用户数据格式、对外 API、已发布的版本、生产环境、密钥。
 每一项写清楚：
@@ -75,15 +86,15 @@ npx vitest run src/archive/userId.test.ts # 只跑单个文件
 -->
 
 ## 设计原则（教训）
+
 - 不追求最小实现。有成熟架构就直接采用，有可用的开源库就优先评估并使用，不要从头自己实现。动核心机制之前，先查成熟方案的做法，偏离时写明理由。不要因为改动最小，就在不合适的地基上叠功能。
 - 遇到与假设不符的平台限制时，先停下复查架构假设是否还站得住，而不是绕过限制继续堆特例。需要较大重构时，先向用户说明取舍再动手。
 - 同一件事只留一个事实来源。不能一处算、另一处重算，再靠测试保证两者一致。
 - 测试通过不等于设计可靠：只覆盖了样例和少数参数的测试，挡不住结构性隐患。
+- **非官方的 X 接口不凭感觉自己拼请求**：用户之前做的视频下载器（Swift）自己拼 X 的请求，用了一段时间账号发帖被 shadowban。另一个项目用 twscrape，每 6 小时扫几百个账号的 diff，跑了几个月没出问题。→ 接 GraphQL 时，要么直接用 twscrape，要么照着它 1:1 重写，请求头、客户端校验参数、query ID、请求节奏都和它保持一致，并持续跟进它的更新。还没定选哪条，见 `docs/architecture.md`“以后的数据源”。
 <!-- 项目自己的教训加在这里，写法是“发生了什么 → 由此得出的规则”。用户纠正过一次的做法，也写进来。 -->
 
 ## 已知坑
+
 - **npm 10.9 安装 vitest 4 时报 `Cannot read properties of null (reading 'edgesOut')`**：这是 npm 10 解析可选 peer 依赖时的 bug（2026-12 实测，Node 22.23 自带的 npm 10.9.9）。改用 `npx npm@11.6.2 i ...` 安装就行。
-- **`@cloudflare/vitest-pool-workers` 已改名为 `@cloudflare/vitest-plugin`**：旧包不再更新，它自带的 workerd 不支持较新的 `compatibility_date`，测试一启动就报 `requires compatibility date ...`。换用新包即可，导入的 API（`cloudflareTest`、`readD1Migrations`、`cloudflare:test`）没变。
-- **测试里用的 workerd 可能比 wrangler 的旧**：`@cloudflare/vitest-plugin` 自带一份 miniflare/workerd，版本不一定和 wrangler 的一致。`compatibility_date` 不能晚于两者中较旧的那个所支持的日期。
-- **编辑器会把解压出来的归档文件改成非 JSON**：在 IDE 里打开 `data/*.js` 并保存（可能是保存时自动格式化），会把它改成键名不带引号、带尾逗号的 JS 写法，`JSON.parse` 就解析不了了。原始 zip 里是严格 JSON。要确认原样，用 `unzip -p <归档>.zip data/follower.js | head -c 300` 直接看 zip 里的内容；测试夹具以 zip 里的原始内容为准。
 <!-- 平台或库的反直觉行为。每条写：现象、实测环境（系统/版本）、怎么绕开或怎么排查。 -->

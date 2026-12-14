@@ -3,33 +3,34 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "concurrently -k -n server,web -c blue,green \"tsx watch src/server/main.ts\" \"vite\"",
     "build": "vite build",
-    "preview": "vite preview",
-    "types": "wrangler types",
-    "typecheck": "wrangler types >/dev/null && tsc -b",
+    "start": "NODE_ENV=production tsx src/server/main.ts",
+    "typecheck": "tsc -b",
     "test": "vitest run",
-    "check": "npm run typecheck && npm test",
-    "db:migrate:local": "wrangler d1 migrations apply DB --local",
-    "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
-    "deploy": "npm run check && vite build && wrangler deploy"
+    "check": "npm run typecheck && npm test"
   },
   "dependencies": {
+    "@hono/node-server": "2.1.11",
     "@zip.js/zip.js": "2.25.0",
+    "better-sqlite3": "13.2.0",
     "hono": "4.13.23",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "tsx": "4.23.15"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "1.70.2",
-    "@cloudflare/vitest-plugin": "1.10.1",
+    "@types/better-sqlite3": "9.6.0",
     "@types/node": "22.20.7",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
+    "concurrently": "10.0.7",
     "typescript": "7.0.2",
     "vite": "8.4.0",
-    "vitest": "4.1.12",
-    "wrangler": "4.168.0"
+    "vitest": "4.1.12"
+  },
+  "engines": {
+    "node": ">=22.12"
   }
 }
