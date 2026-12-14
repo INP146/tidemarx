@@ -247,12 +247,12 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
     },
 
     async addLogin(body: AddLoginBody): Promise<CollectorLogin> {
-      if (body.role.kind === "self") requireAccount(body.role.accountId);
+      if (body.kind === "self") requireAccount(body.accountId);
       try {
         const login = await worker.addLogin(
-          body.role.kind === "self"
-            ? { pool: "self", cookies: body.cookies, expectUserId: body.role.accountId }
-            : { pool: "lookup", cookies: body.cookies },
+          body.kind === "self"
+            ? { pool: "self", cookies: body.cookies, userId: body.accountId }
+            : { pool: "lookup", cookies: body.cookies, username: body.username },
         );
         return toLogin(login);
       } catch (e) {

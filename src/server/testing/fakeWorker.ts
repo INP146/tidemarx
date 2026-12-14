@@ -6,8 +6,8 @@ export class FakeWorker implements WorkerClient {
   logins: WorkerLogin[] = [];
   /** 设为 true 时，所有调用都像连不上一样失败。 */
   down = false;
-  /** 下一次 addLogin 时 cookie 登录的是谁。 */
-  nextIdentity = { userId: "900", username: "spare", displayName: "Spare" };
+  /** X 上存在的用户：addLogin 按 handle 或 ID 在这里查（不区分大小写，和 X 一样）。 */
+  users = [{ userId: "900", username: "spare", displayName: "Spare" }];
   /** collect 的结果：按账号给出，或者给一个函数（可以抛错）。 */
   collectFor = new Map<string, CollectResult | (() => CollectResult | Promise<CollectResult>)>();
   collectCalls: string[] = [];
@@ -28,8 +28,9 @@ export class FakeWorker implements WorkerClient {
 
   async addLogin(req: AddLoginRequest) {
     this.check();
-    const who = this.nextIdentity;
-    if (req.expectUserId && req.expectUserId !== who.userId) throw new WorkerRejected(400, `这份 cookie 登录的是 @${who.username}，不是要采集的账号`);
+    const who =
+      req.pool === "self" ? this.users.find((u) => u.userId === req.userId) : this.users.find((u) => u.username.toLowerCase() === req.username.toLowerCase());
+    if (!who) throw new WorkerRejected(404, req.pool === "self" ? `X 上找不到 ID 为 ${req.userId} 的账号` : `X 上找不到 @${req.username}`);
     if (this.logins.some((l) => l.userId === who.userId)) throw new WorkerRejected(409, `@${who.username} 已经添加过了`);
     const login: WorkerLogin = { ...who, pool: req.pool, status: "active", limitedUntil: null, lastUsedAt: null, addedAt: "2026-01-01T00:00:00.000Z" };
     this.logins.push(login);

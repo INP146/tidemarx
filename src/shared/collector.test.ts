@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addLoginBodySchema, autoCollectBodySchema, CookieParseError, parseXCookies } from "./collector";
+import { addLoginBodySchema, autoCollectBodySchema, CookieParseError, normalizeHandle, parseXCookies } from "./collector";
 
 const AUTH = "0123456789abcdef0123456789abcdef01234567";
 const CT0 = "fedcba9876543210fedcba9876543210";
@@ -48,9 +48,22 @@ describe("parseXCookies", () => {
 describe("request bodies", () => {
   it("accepts a self login only with a valid account ID", () => {
     const cookies = expected;
-    expect(addLoginBodySchema.safeParse({ role: { kind: "self", accountId: "1234567890123456789" }, cookies }).success).toBe(true);
-    expect(addLoginBodySchema.safeParse({ role: { kind: "self", accountId: "@me" }, cookies }).success).toBe(false);
-    expect(addLoginBodySchema.safeParse({ role: { kind: "lookup" }, cookies }).success).toBe(true);
+    expect(addLoginBodySchema.safeParse({ kind: "self", accountId: "1234567890123456789", cookies }).success).toBe(true);
+    expect(addLoginBodySchema.safeParse({ kind: "self", accountId: "@me", cookies }).success).toBe(false);
+  });
+
+  it("requires a well-formed handle for a lookup login", () => {
+    const cookies = expected;
+    expect(addLoginBodySchema.safeParse({ kind: "lookup", username: "spare_01", cookies }).success).toBe(true);
+    expect(addLoginBodySchema.safeParse({ kind: "lookup", cookies }).success).toBe(false);
+    expect(addLoginBodySchema.safeParse({ kind: "lookup", username: "@spare", cookies }).success).toBe(false);
+    expect(addLoginBodySchema.safeParse({ kind: "lookup", username: "a".repeat(16), cookies }).success).toBe(false);
+  });
+
+  it("normalizes what people paste as a handle", () => {
+    expect(normalizeHandle("  @Spare_01 ")).toBe("Spare_01");
+    expect(normalizeHandle("https://x.com/spare?s=20")).toBe("spare");
+    expect(normalizeHandle("twitter.com/spare/")).toBe("spare");
   });
 
   it("accepts only the offered intervals", () => {

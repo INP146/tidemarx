@@ -168,12 +168,13 @@ Python worker（常驻，只监听 127.0.0.1，只由 Node 访问）
 每个登录到 worker 里的 X 账号只做一类事，靠“放进哪个 twscrape 账号池”来保证，不改 twscrape 的代码（它的池会在池内任挑一个可用账号）：
 
 - **查资料池**（`accounts-lookup.db`）：只放真小号，只用来查用户资料（`users_by_ids`、`user_by_id`）。
-- **self 池**（每个被追踪的账号一个，`accounts-self-<id>.db`）：里面只有这个账号自己，只用来拉它自己的 follower 和 following。worker 核对池里登录的账号 ID 必须等于要采集的账号 ID，否则拒绝。
+- **self 池**（每个被追踪的账号一个，`accounts-self-<id>.db`）：里面只有这个账号自己，只用来拉它自己的 follower 和 following。池里的账号 ID 就是要采集的账号 ID（cookie 是否真属于它无法核实，见下面“添加”）。
   - 用自己的号拉自己的列表，可能比别人看到的更全，锁推账号的列表也只有本人或关注者能看到。代价是这个号要经过非官方接口，有被限制的风险。所以 **self 采集是每个账号单独的开关，默认关闭**，不开就只靠归档导入，这个号不会通过 twscrape 发出任何请求。
 - **接口约定**在 `src/shared/collector.ts`（`GET /api/collector`，`/api/collector/logins…`，`/api/collector/accounts/:id/auto` 和 `…/trial`）。前端设置页和 Node 的路由（`src/server/collector.ts`）已经做好；Python worker 还没做，现在设置页显示“采集服务没有运行”。
 - **全部在网页上管理**（“采集账号”设置页），不需要登录机器敲命令：
-  - 添加：粘贴 `auth_token` 和 `ct0`，或者浏览器扩展导出的整段 cookie（Cookie 请求头、Cookie-Editor 的 JSON、cookies.txt 都认）。前端用 `parseXCookies` 解析，只上传这两项；后端用同一份 `xCookiesSchema` 校验。worker 存进对应的池，再请求一次当前登录的是谁，页面显示“已登录为 @xxx（ID …）”。不做账号密码登录：X 的登录流程经常要额外验证，cookie 更稳。
-  - 选用途：查资料，或者采集某个被追踪的账号（登录的 ID 必须是它）。
+  - 添加：粘贴 `auth_token` 和 `ct0`，或者浏览器扩展导出的整段 cookie（Cookie 请求头、Cookie-Editor 的 JSON、cookies.txt 都认）。前端用 `parseXCookies` 解析，只上传这两项；后端用同一份 `xCookiesSchema` 校验。worker 存进对应的池。不做账号密码登录：X 的登录流程经常要额外验证，cookie 更稳。
+  - 选用途：查资料，或者采集某个被追踪的账号。
+  - **cookie 属于谁由用户说明**：twscrape 没有“当前登录的是谁”的查询，我们又不自己拼请求（`viewer` 之类），也不额外上传 `twid` cookie。查资料的小号在页面上手填 handle，worker 用 `user_by_login` 查出 ID 和名字；self 采集不用填，worker 用 `user_by_id(被追踪账号 ID)` 查出现在的 handle（归档里的 handle 可能已经改过）。代价：填错了发现不了。self 采集填错的话，请求会由别的号发出，但拉的仍是目标账号的列表，数据本身没错。页面上提示用户确认。
   - 状态：可用、被限流（到几点）、cookie 失效、最近一次使用。失效了可以重新粘贴，也可以删除。
   - **cookie 只写不读**：只存在 worker 的账号库里，Node 不保存，任何接口都不把它返回给前端，日志里打码。
   - 网页本身在 Cloudflare Access 后面。所有写操作的接口加 Hono 的 CSRF 中间件。

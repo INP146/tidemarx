@@ -17,6 +17,8 @@ import {
   type CollectorOverview,
   type CollectorRole,
   CookieParseError,
+  handleSchema,
+  normalizeHandle,
   parseXCookies,
   type ReplaceCookiesBody,
   type TrialKind,
@@ -497,6 +499,7 @@ type RoleChoice = "lookup" | `self:${string}`;
 function AddLoginDialog(props: { open: boolean; onOpenChange: (open: boolean) => void; candidates: AccountSummary[]; onAdded: () => void }) {
   const { text, setText, parsed, cookies } = useCookieInput();
   const [choice, setChoice] = useState<RoleChoice>("lookup");
+  const [handleText, setHandleText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -504,20 +507,30 @@ function AddLoginDialog(props: { open: boolean; onOpenChange: (open: boolean) =>
   useEffect(() => {
     if (!props.open) return;
     setText("");
+    setHandleText("");
     setChoice("lookup");
     setError(null);
   }, [props.open, setText]);
 
-  const role: CollectorRole = choice === "lookup" ? { kind: "lookup" } : { kind: "self", accountId: choice.slice("self:".length) };
-  const target = role.kind === "self" ? props.candidates.find((a) => a.id === role.accountId) : undefined;
+  const target = choice === "lookup" ? undefined : props.candidates.find((a) => a.id === choice.slice("self:".length));
+  // 查资料的小号由用户说明 cookie 属于谁（twscrape 查不了，见 src/shared/collector.ts 的 addLoginBodySchema）。
+  const handle = normalizeHandle(handleText);
+  const handleCheck = handleSchema.safeParse(handle);
+  const body: AddLoginBody | null = !cookies
+    ? null
+    : choice === "lookup"
+      ? handleCheck.success
+        ? { kind: "lookup", username: handle, cookies }
+        : null
+      : { kind: "self", accountId: choice.slice("self:".length), cookies };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!cookies) return;
+    if (!body) return;
     setBusy(true);
     setError(null);
     try {
-      await sendJson<CollectorLogin>("POST", "/collector/logins", { role, cookies } satisfies AddLoginBody);
+      await sendJson<CollectorLogin>("POST", "/collector/logins", body);
       props.onAdded();
     } catch (err) {
       setError(errorMessage(err));
@@ -540,7 +553,7 @@ function AddLoginDialog(props: { open: boolean; onOpenChange: (open: boolean) =>
                 key={a.id}
                 value={`self:${a.id}`}
                 title={`采集 @${a.username} 自己的列表`}
-                description={`必须是 @${a.username} 本人的登录，只拉它自己的 follower 和 following。`}
+                description={`粘贴 @${a.username} 本人的 cookie，只拉它自己的 follower 和 following。`}
               />
             ))}
           </RadioGroup>
@@ -550,11 +563,28 @@ function AddLoginDialog(props: { open: boolean; onOpenChange: (open: boolean) =>
             twscrape 发出的请求和网页版一样，但仍然有被限制的风险。添加后自动采集还是关着的，要在上面单独打开。
           </Notice>
         )}
+        {choice === "lookup" && (
+          <div className="x-field">
+            <label htmlFor="x-handle-input">这份 cookie 是哪个号的</label>
+            <input
+              id="x-handle-input"
+              className="x-input"
+              spellCheck={false}
+              autoComplete="off"
+              autoCapitalize="off"
+              placeholder="@handle"
+              value={handleText}
+              onChange={(e) => setHandleText(e.target.value)}
+            />
+            {handleText.trim() && !handleCheck.success && <span className="x-field-hint x-text-danger">{handleCheck.error.issues[0]?.message}</span>}
+            <span className="x-field-hint muted">没法从 cookie 看出是谁，填错了也发现不了，请确认和 cookie 是同一个号。</span>
+          </div>
+        )}
         <CookieField text={text} onChange={setText} parsed={parsed} />
         {error && <p className="x-form-error">{error}</p>}
         <div className="x-dialog-actions">
-          <button type="submit" className="x-solid-button" disabled={!cookies || busy}>
-            {busy ? "正在验证登录…" : "添加"}
+          <button type="submit" className="x-solid-button" disabled={!body || busy}>
+            {busy ? "正在添加…" : "添加"}
           </button>
         </div>
       </form>
@@ -605,12 +635,12 @@ function ReplaceCookiesDialog(props: { login: CollectorLogin; open: boolean; onO
   return (
     <DialogFrame open={props.open} onOpenChange={props.onOpenChange} title={`更新 @${props.login.username} 的 cookie`}>
       <form className="x-form" onSubmit={(e) => void submit(e)}>
-        <p className="muted">必须还是 @{props.login.username} 这个号的登录，换成别的号会被拒绝。</p>
+        <p className="muted">粘贴 @{props.login.username} 这个号的新 cookie。没法核实 cookie 属于谁，别换成别的号。</p>
         <CookieField text={text} onChange={setText} parsed={parsed} />
         {error && <p className="x-form-error">{error}</p>}
         <div className="x-dialog-actions">
           <button type="submit" className="x-solid-button" disabled={!cookies || busy}>
-            {busy ? "正在验证登录…" : "更新"}
+            {busy ? "正在更新…" : "更新"}
           </button>
         </div>
       </form>

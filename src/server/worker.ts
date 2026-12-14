@@ -8,7 +8,7 @@ import { userIdSchema } from "../shared/userId";
 //
 //   GET    /health                    → { twscrapeVersion }
 //   GET    /logins                    → WorkerLogin[]
-//   POST   /logins                    { pool, cookies, expectUserId? } → WorkerLogin
+//   POST   /logins                    { pool: "lookup", cookies, username } | { pool: "self", cookies, userId } → WorkerLogin
 //   PUT    /logins/:userId/cookies    { cookies } → WorkerLogin
 //   DELETE /logins/:userId            → {}
 //   POST   /collect                   { accountId } → CollectResult（同步返回，大账号可能要几分钟）
@@ -49,12 +49,11 @@ export const collectResultSchema = z.object({
 });
 export type CollectResult = z.infer<typeof collectResultSchema>;
 
-export interface AddLoginRequest {
-  pool: WorkerLogin["pool"];
-  cookies: XCookies;
-  /** self 池必须给：cookie 登录的账号必须是它，否则 worker 拒绝。 */
-  expectUserId?: string;
-}
+/**
+ * 添加采集账号。twscrape 查不了 cookie 属于谁，所以由调用方说明：查资料池给 handle（worker 用 user_by_login 查出 ID），
+ * self 池给被追踪账号的 ID（worker 用 user_by_id 查出现在的 handle）。worker 不核实 cookie 真的属于这个号。
+ */
+export type AddLoginRequest = { pool: "lookup"; cookies: XCookies; username: string } | { pool: "self"; cookies: XCookies; userId: string };
 
 export interface WorkerClient {
   health(): Promise<{ twscrapeVersion: string }>;

@@ -88,8 +88,28 @@ export const collectorRoleSchema = z.discriminatedUnion("kind", [
 ]);
 export type CollectorRole = z.infer<typeof collectorRoleSchema>;
 
-/** POST /api/collector/logins：添加一个采集账号。 */
-export const addLoginBodySchema = z.object({ role: collectorRoleSchema, cookies: xCookiesSchema });
+/** X 的 handle（不带 @）：1–15 位字母、数字、下划线。 */
+export const handleSchema = z.string().regex(/^[A-Za-z0-9_]{1,15}$/, "handle 只能是 1–15 位字母、数字或下划线");
+
+/** 去掉用户输入里的空白、开头的 @ 和 x.com 链接前缀，不做校验。 */
+export function normalizeHandle(input: string): string {
+  return input
+    .trim()
+    .replace(/^(https?:\/\/)?(www\.)?(x|twitter)\.com\//i, "")
+    .replace(/^@/, "")
+    .replace(/[/?#].*$/, "");
+}
+
+/**
+ * POST /api/collector/logins：添加一个采集账号。
+ * twscrape 没有“当前登录的是谁”的查询，项目也不自己拼请求（见 AGENTS.md），所以 cookie 属于谁由用户说明：
+ * 查资料的小号手填 handle（worker 用它查出 ID）；self 采集不用填，就是被追踪的那个账号。
+ * worker 无法核实 cookie 真的属于这个号，填错是用户的责任。
+ */
+export const addLoginBodySchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("lookup"), username: handleSchema, cookies: xCookiesSchema }),
+  z.object({ kind: z.literal("self"), accountId: userIdSchema, cookies: xCookiesSchema }),
+]);
 export type AddLoginBody = z.infer<typeof addLoginBodySchema>;
 
 /** PUT /api/collector/logins/:userId/cookies：cookie 失效后换一份（必须还是同一个号）。 */
@@ -116,7 +136,7 @@ export type AutoCollectBody = z.infer<typeof autoCollectBodySchema>;
 // ---- 响应 ----
 
 export interface CollectorLogin {
-  /** 这份 cookie 登录的 X 账号，由 worker 添加时查出来，不由用户填写。 */
+  /** 这份 cookie 登录的 X 账号：添加时 worker 按用户填的 handle（self 采集就是被追踪账号的 ID）查出来，无法核实 cookie 真的属于它。 */
   userId: string;
   username: string;
   displayName: string;

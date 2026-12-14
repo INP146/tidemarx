@@ -78,12 +78,16 @@ describe("overview", () => {
 describe("logins", () => {
   const cookies = { authToken: "0".repeat(40), ct0: "f".repeat(32) };
 
-  it("adds a self login only for a tracked account, and only with that account's cookie", async () => {
-    await expectRejected(collector.addLogin({ role: { kind: "self", accountId: "999" }, cookies }), "not-found");
-    worker.nextIdentity = { userId: "900", username: "spare", displayName: "" };
-    await expectRejected(collector.addLogin({ role: { kind: "self", accountId: ME }, cookies }), "worker-rejected");
-    worker.nextIdentity = { userId: ME, username: "me", displayName: "Me" };
-    expect((await collector.addLogin({ role: { kind: "self", accountId: ME }, cookies })).role).toEqual({ kind: "self", accountId: ME });
+  it("adds a self login only for a tracked account, as that account", async () => {
+    await expectRejected(collector.addLogin({ kind: "self", accountId: "999", cookies }), "not-found");
+    worker.users.push({ userId: ME, username: "me_renamed", displayName: "Me" });
+    const login = await collector.addLogin({ kind: "self", accountId: ME, cookies });
+    expect(login).toMatchObject({ userId: ME, username: "me_renamed", role: { kind: "self", accountId: ME } });
+  });
+
+  it("adds a lookup login by the handle the user typed", async () => {
+    await expectRejected(collector.addLogin({ kind: "lookup", username: "nobody", cookies }), "worker-rejected");
+    expect(await collector.addLogin({ kind: "lookup", username: "Spare", cookies })).toMatchObject({ userId: "900", role: { kind: "lookup" } });
   });
 
   it("turns auto collection off when the account's own login is deleted", async () => {
@@ -98,7 +102,7 @@ describe("logins", () => {
 
   it("reports an unreachable worker as 503", async () => {
     worker.down = true;
-    await expect(collector.addLogin({ role: { kind: "lookup" }, cookies })).rejects.toMatchObject({ status: 503 });
+    await expect(collector.addLogin({ kind: "lookup", username: "spare", cookies })).rejects.toMatchObject({ status: 503 });
   });
 });
 

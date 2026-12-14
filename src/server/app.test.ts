@@ -155,7 +155,7 @@ describe("collector routes", () => {
   });
 
   it("validates bodies and IDs", async () => {
-    expect((await send("POST", "/collector/logins", { role: { kind: "lookup" }, cookies: { authToken: "x", ct0: "y" } })).status).toBe(400);
+    expect((await send("POST", "/collector/logins", { kind: "lookup", username: "spare", cookies: { authToken: "x", ct0: "y" } })).status).toBe(400);
     expect((await send("PUT", "/collector/accounts/abc/auto", { enabled: true, intervalHours: 6 })).status).toBe(400);
     expect((await send("PUT", "/collector/accounts/100/auto", { enabled: true, intervalHours: 5 })).status).toBe(400);
   });
@@ -167,11 +167,11 @@ describe("collector routes", () => {
     expect(await noLogin.json()).toMatchObject({ error: "no-login", message: expect.stringContaining("采集账号") });
     expect((await send("POST", "/collector/accounts/999/trial")).status).toBe(404);
     worker.down = true;
-    expect((await send("POST", "/collector/logins", { role: { kind: "lookup" }, cookies })).status).toBe(503);
+    expect((await send("POST", "/collector/logins", { kind: "lookup", username: "spare", cookies })).status).toBe(503);
   });
 
   it("adds a login and reports it back", async () => {
-    const res = await send("POST", "/collector/logins", { role: { kind: "lookup" }, cookies });
+    const res = await send("POST", "/collector/logins", { kind: "lookup", username: "spare", cookies });
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ userId: "900", role: { kind: "lookup" }, status: "active" });
   });
