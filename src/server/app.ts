@@ -1,7 +1,10 @@
 import { type Context, Hono } from "hono";
+import { csrf } from "hono/csrf";
 import { z } from "zod";
 import { type ApiError, importBodySchema, type RelationPage, relationKindSchema } from "../shared/api";
+import { addLoginBodySchema, autoCollectBodySchema, replaceCookiesBodySchema } from "../shared/collector";
 import { userIdSchema } from "../shared/userId";
+import { type Collector, CollectorError } from "./collector";
 import type { DB } from "./db";
 import {
   accountExists,
@@ -18,19 +21,29 @@ const pageQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(1000).default(100),
 });
 
-const fail = (c: Context, status: 400 | 404 | 409, error: string, message: string) =>
+const fail = (c: Context, status: 400 | 404 | 409 | 502 | 503, error: string, message: string) =>
   c.json({ error, message } satisfies ApiError, status);
 
-/** 所有 API 路由。数据库从外面传进来，测试时用内存数据库。 */
-export function createApi(db: DB) {
+/** 解析 JSON 请求体，失败时返回 400 的响应。 */
+async function parseBody<T>(c: Context, schema: z.ZodType<T>): Promise<{ ok: true; data: T } | { ok: false; res: Response }> {
+  const parsed = schema.safeParse(await c.req.json().catch(() => undefined));
+  return parsed.success ? { ok: true, data: parsed.data } : { ok: false, res: fail(c, 400, "bad-request", z.prettifyError(parsed.error)) };
+}
+
+/**
+ * 所有 API 路由。数据库和采集服务从外面传进来，测试时用内存数据库和假的 worker。
+ */
+export function createApi(db: DB, collector: Collector) {
   const api = new Hono();
+  // 改数据的请求必须来自本站页面（浏览器会带 Sec-Fetch-Site: same-origin），挡住跨站提交表单。
+  api.use(csrf());
 
   api.get("/health", (c) => {
     const n = db.prepare("SELECT COUNT(*) FROM snapshots").pluck().get() as number;
     return c.json({ ok: true, snapshots: n });
   });
 
-  /** 导入一次完整快照（任何数据源都走这里）。 */
+  /** 浏览器上传的归档快照。采集服务拉到的快照由 collector 在后端直接导入，比对和写入是同一份 importSnapshot。 */
   api.post("/snapshots", async (c) => {
     const parsed = importBodySchema.safeParse(await c.req.json().catch(() => undefined));
     if (!parsed.success) return fail(c, 400, "bad-request", z.prettifyError(parsed.error));
@@ -76,5 +89,56 @@ export function createApi(db: DB) {
   });
 
   api.route("/accounts/:accountId", account);
+  api.route("/collector", collectorRoutes(collector));
   return api;
+}
+
+/** 自动采集和采集账号（设计见 docs/architecture.md「以后的数据源」）。 */
+function collectorRoutes(collector: Collector) {
+  const r = new Hono();
+  const handle = async (c: Context, run: () => Promise<unknown> | unknown) => {
+    try {
+      return c.json((await run()) ?? { ok: true });
+    } catch (e) {
+      if (e instanceof CollectorError) return fail(c, e.status, e.code, e.message);
+      throw e;
+    }
+  };
+  const idParam = (c: Context, name: string) => {
+    const id = c.req.param(name);
+    return userIdSchema.safeParse(id).success ? id! : undefined;
+  };
+
+  r.get("/", (c) => handle(c, () => collector.overview()));
+
+  r.post("/logins", async (c) => {
+    const body = await parseBody(c, addLoginBodySchema);
+    return body.ok ? handle(c, () => collector.addLogin(body.data)) : body.res;
+  });
+  r.put("/logins/:userId/cookies", async (c) => {
+    const id = idParam(c, "userId");
+    if (!id) return fail(c, 400, "bad-request", "用户 ID 格式不对");
+    const body = await parseBody(c, replaceCookiesBodySchema);
+    return body.ok ? handle(c, () => collector.replaceCookies(id, body.data.cookies)) : body.res;
+  });
+  r.delete("/logins/:userId", async (c) => {
+    const id = idParam(c, "userId");
+    return id ? handle(c, () => collector.deleteLogin(id)) : fail(c, 400, "bad-request", "用户 ID 格式不对");
+  });
+
+  r.put("/accounts/:accountId/auto", async (c) => {
+    const id = idParam(c, "accountId");
+    if (!id) return fail(c, 400, "bad-request", "账号 ID 格式不对");
+    const body = await parseBody(c, autoCollectBodySchema);
+    return body.ok ? handle(c, () => collector.setAuto(id, body.data)) : body.res;
+  });
+  r.post("/accounts/:accountId/trial", async (c) => {
+    const id = idParam(c, "accountId");
+    return id ? handle(c, () => collector.retrial(id)) : fail(c, 400, "bad-request", "账号 ID 格式不对");
+  });
+  r.post("/accounts/:accountId/trial/confirm", async (c) => {
+    const id = idParam(c, "accountId");
+    return id ? handle(c, () => collector.confirmTrial(id)) : fail(c, 400, "bad-request", "账号 ID 格式不对");
+  });
+  return r;
 }

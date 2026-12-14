@@ -1,12 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApi } from "./app";
+import { createCollector } from "./collector";
 import { type DB, openDatabase } from "./db";
+import { FakeWorker, selfLogin } from "./testing/fakeWorker";
 
 let db: DB;
+let worker: FakeWorker;
 let api: ReturnType<typeof createApi>;
 beforeEach(() => {
   db = openDatabase(":memory:");
-  api = createApi(db);
+  worker = new FakeWorker();
+  api = createApi(db, createCollector(db, worker));
 });
 afterEach(() => db.close());
 
@@ -47,7 +51,7 @@ it("validates the body", async () => {
   ]) {
     expect((await post(body)).status).toBe(400);
   }
-  const res = await api.request("/snapshots", { method: "POST", body: "not json" });
+  const res = await api.request("/snapshots", { method: "POST", headers: { "sec-fetch-site": "same-origin" }, body: "not json" });
   expect(res.status).toBe(400);
 });
 
@@ -119,5 +123,56 @@ describe("read endpoints", () => {
     ] as const) {
       expect((await get(path)).status, path).toBe(status);
     }
+  });
+});
+
+describe("collector routes", () => {
+  // 浏览器从本站页面发出的请求会带这个头；没有它的非 JSON 写请求被 CSRF 中间件挡住。
+  const sameOrigin = { "sec-fetch-site": "same-origin" };
+  const send = (method: string, path: string, body?: unknown) =>
+    api.request(path, {
+      method,
+      headers: { ...sameOrigin, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  const cookies = { authToken: "0".repeat(40), ct0: "f".repeat(32) };
+
+  it("serves the overview even when the worker is down", async () => {
+    await post({ source: "archive", snapshot });
+    worker.down = true;
+    const res = await api.request("/collector");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ worker: { status: "unreachable" }, logins: [], autoCollect: [{ accountId: "100", phase: { kind: "off" } }] });
+  });
+
+  it("blocks cross-site writes that are not JSON", async () => {
+    worker.logins = [{ ...selfLogin("900", "spare"), pool: "lookup" }];
+    const cross = await api.request("/collector/logins/900", { method: "DELETE", headers: { "sec-fetch-site": "cross-site", origin: "https://evil.example" } });
+    expect(cross.status).toBe(403);
+    expect(worker.logins).toHaveLength(1);
+    expect((await send("DELETE", "/collector/logins/900")).status).toBe(200);
+    expect(worker.logins).toHaveLength(0);
+  });
+
+  it("validates bodies and IDs", async () => {
+    expect((await send("POST", "/collector/logins", { role: { kind: "lookup" }, cookies: { authToken: "x", ct0: "y" } })).status).toBe(400);
+    expect((await send("PUT", "/collector/accounts/abc/auto", { enabled: true, intervalHours: 6 })).status).toBe(400);
+    expect((await send("PUT", "/collector/accounts/100/auto", { enabled: true, intervalHours: 5 })).status).toBe(400);
+  });
+
+  it("maps collector errors to status codes and messages", async () => {
+    await post({ source: "archive", snapshot });
+    const noLogin = await send("PUT", "/collector/accounts/100/auto", { enabled: true, intervalHours: 6 });
+    expect(noLogin.status).toBe(409);
+    expect(await noLogin.json()).toMatchObject({ error: "no-login", message: expect.stringContaining("采集账号") });
+    expect((await send("POST", "/collector/accounts/999/trial")).status).toBe(404);
+    worker.down = true;
+    expect((await send("POST", "/collector/logins", { role: { kind: "lookup" }, cookies })).status).toBe(503);
+  });
+
+  it("adds a login and reports it back", async () => {
+    const res = await send("POST", "/collector/logins", { role: { kind: "lookup" }, cookies });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ userId: "900", role: { kind: "lookup" }, status: "active" });
   });
 });

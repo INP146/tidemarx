@@ -107,6 +107,25 @@ export function importSnapshot(db: DB, snapshot: Snapshot, source: SnapshotSourc
   })();
 }
 
+class Rollback extends Error {}
+
+/**
+ * 只比对不写入（试跑用）：在事务里照常导入，算出变化后整体回滚。
+ * 和 importSnapshot 走同一条代码路径，比对结果不另算一份。
+ */
+export function previewSnapshot(db: DB, snapshot: Snapshot, source: SnapshotSource): SnapshotChanges {
+  let changes: SnapshotChanges | undefined;
+  try {
+    db.transaction(() => {
+      changes = importSnapshot(db, snapshot, source);
+      throw new Rollback();
+    })();
+  } catch (e) {
+    if (!(e instanceof Rollback)) throw e;
+  }
+  return changes!;
+}
+
 // ---- 只读查询 ----
 
 interface SnapshotRow {

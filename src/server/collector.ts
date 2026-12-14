@@ -1,0 +1,369 @@
+import type { SnapshotChanges } from "../shared/api";
+import {
+  type AddLoginBody,
+  type AutoCollect,
+  type AutoCollectBody,
+  COLLECT_INTERVALS,
+  type CollectorLogin,
+  type CollectorOverview,
+  type TrialKind,
+  type TrialResult,
+  type TrialState,
+  type XCookies,
+} from "../shared/collector";
+import { type Snapshot, snapshotSchema } from "../shared/snapshot";
+import type { DB } from "./db";
+import { accountExists, ImportRejected, importSnapshot, listAccounts, previewSnapshot } from "./store";
+import { type CollectResult, type WorkerClient, type WorkerLogin, WorkerRejected, WorkerUnreachable } from "./worker";
+
+// 自动采集：设置、试跑、确认、定时采集。设计见 docs/architecture.md「以后的数据源」。
+// 比对和写入都交给 store（previewSnapshot / importSnapshot），这里不另算变化。
+
+export const DEFAULT_INTERVAL: AutoCollect["intervalHours"] = 6;
+
+/**
+ * 拉到的人数和资料里的人数相差多少以内算“拉全了”。资料里的人数有缓存、会滞后，
+ * 所以允许一点误差：差 3 人以内，或者不超过 0.5%。这是初值，等真实试跑的结果再调。
+ */
+export function countMatches(fetched: number, reported: number): boolean {
+  return Math.abs(fetched - reported) <= Math.max(3, Math.ceil(reported * 0.005));
+}
+
+/** 给 HTTP 层的错误：状态码 + 给用户看的中文。 */
+export class CollectorError extends Error {
+  constructor(
+    readonly status: 400 | 404 | 409 | 502 | 503,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "CollectorError";
+  }
+}
+
+type Phase = "off" | "trial" | "on";
+interface SettingRow {
+  interval_hours: number;
+  phase: Phase;
+  next_run_at: string | null;
+}
+interface RunRow {
+  run_id: number;
+  purpose: "trial" | "scheduled";
+  started_at: string;
+  finished_at: string | null;
+  outcome: "ok" | "failed" | null;
+  message: string | null;
+  result: string | null;
+  snapshot: string | null;
+  snapshot_id: number | null;
+}
+
+const toLogin = (l: WorkerLogin): CollectorLogin => ({
+  userId: l.userId,
+  username: l.username,
+  displayName: l.displayName,
+  role: l.pool === "self" ? { kind: "self", accountId: l.userId } : { kind: "lookup" },
+  status: l.status,
+  limitedUntil: l.limitedUntil,
+  lastUsedAt: l.lastUsedAt,
+  addedAt: l.addedAt,
+});
+
+const asInterval = (h: number): AutoCollect["intervalHours"] =>
+  (COLLECT_INTERVALS as readonly number[]).includes(h) ? (h as AutoCollect["intervalHours"]) : DEFAULT_INTERVAL;
+
+const addHours = (iso: string, h: number) => new Date(Date.parse(iso) + h * 3600_000).toISOString();
+
+/** worker 的错误换成给 HTTP 层的错误。 */
+function fromWorker(e: unknown): never {
+  if (e instanceof WorkerUnreachable) throw new CollectorError(503, "worker-unreachable", e.message);
+  if (e instanceof WorkerRejected) throw new CollectorError(e.status >= 500 ? 502 : 400, "worker-rejected", e.message);
+  throw e;
+}
+
+/** worker 拉到的结果 → 快照。列表格式不对（重复 ID 等）时抛错，这次采集记为失败。 */
+function toSnapshot(r: CollectResult): Snapshot {
+  const parsed = snapshotSchema.safeParse({
+    account: { id: r.account.id, username: r.account.username, displayName: r.account.displayName },
+    takenAt: r.takenAt,
+    followers: r.followers,
+    following: r.following,
+  });
+  if (!parsed.success) throw new Error(`采集服务返回的列表不对：${parsed.error.issues.map((i) => i.message).join("；")}`);
+  return parsed.data;
+}
+
+function trialResult(changes: SnapshotChanges, r: CollectResult): TrialResult {
+  const kind = (k: "follower" | "following", reported: number): TrialKind => {
+    const c = changes[k];
+    return {
+      fetched: c.total,
+      reported,
+      complete: countMatches(c.total, reported),
+      followed: c.followed.length,
+      unfollowed: c.unfollowed.length,
+      refollowed: c.refollowed.length,
+    };
+  };
+  return {
+    takenAt: changes.takenAt,
+    // 被追踪的账号至少有一次快照（归档基线），所以总有“上一次”。
+    previousTakenAt: changes.previousTakenAt!,
+    follower: kind("follower", r.account.followersCount),
+    following: kind("following", r.account.friendsCount),
+  };
+}
+
+const isComplete = (t: TrialResult) => t.follower.complete && t.following.complete;
+
+export interface CollectorOptions {
+  now?: () => Date;
+}
+
+export function createCollector(db: DB, worker: WorkerClient, options: CollectorOptions = {}) {
+  const now = () => (options.now ?? (() => new Date()))().toISOString();
+  const pending = new Set<Promise<void>>();
+
+  const getSetting = (accountId: string): SettingRow =>
+    (db.prepare("SELECT interval_hours, phase, next_run_at FROM auto_collect WHERE account_id = ?").get(accountId) as SettingRow | undefined) ?? {
+      interval_hours: DEFAULT_INTERVAL,
+      phase: "off",
+      next_run_at: null,
+    };
+
+  const putSetting = (accountId: string, s: SettingRow) =>
+    db
+      .prepare(
+        `INSERT INTO auto_collect (account_id, interval_hours, phase, next_run_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT (account_id) DO UPDATE SET interval_hours = excluded.interval_hours, phase = excluded.phase, next_run_at = excluded.next_run_at`,
+      )
+      .run(accountId, s.interval_hours, s.phase, s.next_run_at);
+
+  const latestRun = (accountId: string, where = "1"): RunRow | undefined =>
+    db.prepare(`SELECT * FROM collect_runs WHERE account_id = ? AND ${where} ORDER BY run_id DESC LIMIT 1`).get(accountId) as RunRow | undefined;
+
+  const running = (accountId: string) => latestRun(accountId, "finished_at IS NULL") !== undefined;
+
+  /** 作废还没确认的试跑快照：整份列表不留在库里。 */
+  const dropTrialSnapshots = (accountId: string) =>
+    db.prepare("UPDATE collect_runs SET snapshot = NULL WHERE account_id = ? AND snapshot IS NOT NULL").run(accountId);
+
+  const finish = (runId: number, fields: { outcome: "ok" | "failed"; message?: string; result?: TrialResult; snapshot?: Snapshot; snapshotId?: number }) =>
+    db
+      .prepare("UPDATE collect_runs SET finished_at = ?, outcome = ?, message = ?, result = ?, snapshot = ?, snapshot_id = ? WHERE run_id = ?")
+      .run(
+        now(),
+        fields.outcome,
+        fields.message ?? null,
+        fields.result ? JSON.stringify(fields.result) : null,
+        fields.snapshot ? JSON.stringify(fields.snapshot) : null,
+        fields.snapshotId ?? null,
+        runId,
+      );
+
+  /** 向 worker 要一次列表（后台进行）。试跑只比对不写入；定时采集人数对得上才写入。 */
+  function startRun(accountId: string, purpose: RunRow["purpose"]) {
+    const runId = Number(
+      db.prepare("INSERT INTO collect_runs (account_id, purpose, started_at) VALUES (?, ?, ?)").run(accountId, purpose, now()).lastInsertRowid,
+    );
+    const job = (async () => {
+      try {
+        const fetched = await worker.collect(accountId);
+        if (fetched.account.id !== accountId) throw new Error(`采集服务拉到的是 ${fetched.account.id} 的列表，不是 ${accountId}`);
+        const snapshot = toSnapshot(fetched);
+        const result = trialResult(previewSnapshot(db, snapshot, "graphql"), fetched);
+        if (purpose === "trial") {
+          // 试跑期间被关掉或重新试跑了：结果照记，但不保留快照。
+          const keep = getSetting(accountId).phase === "trial";
+          finish(runId, { outcome: "ok", result, ...(keep ? { snapshot } : {}) });
+          return;
+        }
+        if (!isComplete(result)) {
+          finish(runId, { outcome: "failed", result, message: "拉到的人数和资料里的人数对不上，列表可能不全，这次没有写入" });
+          return;
+        }
+        const changes = importSnapshot(db, snapshot, "graphql");
+        finish(runId, { outcome: "ok", result, snapshotId: changes.snapshotId });
+      } catch (e) {
+        const message =
+          e instanceof ImportRejected ? e.message : e instanceof WorkerUnreachable || e instanceof WorkerRejected ? e.message : `采集失败：${e instanceof Error ? e.message : String(e)}`;
+        finish(runId, { outcome: "failed", message });
+      }
+    })();
+    pending.add(job);
+    void job.finally(() => pending.delete(job));
+  }
+
+  function trialState(accountId: string): TrialState {
+    const run = latestRun(accountId, "purpose = 'trial'");
+    if (!run || run.finished_at === null) return { status: "running", startedAt: run?.started_at ?? now() };
+    if (run.outcome === "ok" && run.result && run.snapshot) return { status: "ready", result: JSON.parse(run.result) as TrialResult };
+    return { status: "failed", at: run.finished_at, message: run.message ?? (run.outcome === "ok" ? "试跑结果已作废，请重新试跑" : "试跑失败") };
+  }
+
+  function autoCollect(accountId: string): AutoCollect {
+    const s = getSetting(accountId);
+    // 上次采集：定时采集，或者已确认写入的试跑。
+    const last = latestRun(accountId, "finished_at IS NOT NULL AND (purpose = 'scheduled' OR snapshot_id IS NOT NULL)");
+    return {
+      accountId,
+      intervalHours: asInterval(s.interval_hours),
+      phase:
+        s.phase === "trial"
+          ? { kind: "trial", trial: trialState(accountId) }
+          : s.phase === "on"
+            ? { kind: "on", nextRunAt: s.next_run_at ?? now() }
+            : { kind: "off" },
+      lastRun: last ? { at: last.finished_at!, ok: last.outcome === "ok", message: last.message } : null,
+    };
+  }
+
+  function requireAccount(accountId: string) {
+    if (!accountExists(db, accountId)) throw new CollectorError(404, "not-found", `没有这个账号：${accountId}`);
+  }
+
+  return {
+    /** 服务启动时调用：上次没跑完的采集记为中断。 */
+    recoverInterrupted() {
+      db.prepare("UPDATE collect_runs SET finished_at = ?, outcome = 'failed', message = ? WHERE finished_at IS NULL").run(
+        now(),
+        "服务重启，这次采集中断了",
+      );
+    },
+
+    async overview(): Promise<CollectorOverview> {
+      let worker_: CollectorOverview["worker"];
+      let logins: CollectorLogin[] = [];
+      try {
+        const [health, list] = await Promise.all([worker.health(), worker.listLogins()]);
+        worker_ = { status: "ok", twscrapeVersion: health.twscrapeVersion };
+        logins = list.map(toLogin);
+      } catch (e) {
+        if (!(e instanceof WorkerUnreachable || e instanceof WorkerRejected)) throw e;
+        worker_ = { status: "unreachable", message: e.message };
+      }
+      return { worker: worker_, logins, autoCollect: listAccounts(db).map((a) => autoCollect(a.id)) };
+    },
+
+    async addLogin(body: AddLoginBody): Promise<CollectorLogin> {
+      if (body.role.kind === "self") requireAccount(body.role.accountId);
+      try {
+        const login = await worker.addLogin(
+          body.role.kind === "self"
+            ? { pool: "self", cookies: body.cookies, expectUserId: body.role.accountId }
+            : { pool: "lookup", cookies: body.cookies },
+        );
+        return toLogin(login);
+      } catch (e) {
+        return fromWorker(e);
+      }
+    },
+
+    async replaceCookies(userId: string, cookies: XCookies): Promise<CollectorLogin> {
+      try {
+        return toLogin(await worker.replaceCookies(userId, cookies));
+      } catch (e) {
+        return fromWorker(e);
+      }
+    },
+
+    /** 删除采集账号。删的是某个被追踪账号自己的登录时，它的自动采集一起关掉。 */
+    async deleteLogin(userId: string): Promise<void> {
+      let login: WorkerLogin | undefined;
+      try {
+        login = (await worker.listLogins()).find((l) => l.userId === userId);
+        if (!login) throw new CollectorError(404, "not-found", "采集服务里没有这个账号");
+        await worker.deleteLogin(userId);
+      } catch (e) {
+        if (e instanceof CollectorError) throw e;
+        fromWorker(e);
+      }
+      if (login.pool === "self" && accountExists(db, userId)) {
+        putSetting(userId, { ...getSetting(userId), phase: "off", next_run_at: null });
+        dropTrialSnapshots(userId);
+      }
+    },
+
+    /** 开关和间隔。从关到开时先试跑（只比对不写入），确认后才开始定时采集。 */
+    async setAuto(accountId: string, body: AutoCollectBody): Promise<AutoCollect> {
+      requireAccount(accountId);
+      const s = getSetting(accountId);
+      const interval = body.intervalHours;
+      if (!body.enabled) {
+        putSetting(accountId, { interval_hours: interval, phase: "off", next_run_at: null });
+        dropTrialSnapshots(accountId);
+      } else if (s.phase === "off") {
+        let login: WorkerLogin | undefined;
+        try {
+          login = (await worker.listLogins()).find((l) => l.pool === "self" && l.userId === accountId);
+        } catch (e) {
+          fromWorker(e);
+        }
+        if (!login) throw new CollectorError(409, "no-login", "还没有添加这个账号自己的采集账号");
+        if (login.status === "invalid") throw new CollectorError(409, "login-invalid", "这个账号的采集 cookie 失效了，先更新");
+        if (running(accountId)) throw new CollectorError(409, "busy", "这个账号正在采集，等它结束再打开");
+        putSetting(accountId, { interval_hours: interval, phase: "trial", next_run_at: null });
+        startRun(accountId, "trial");
+      } else if (s.phase === "on") {
+        // 改间隔：从上次采集开始重新算，已经过了就尽快采一次。
+        const last = latestRun(accountId)?.started_at ?? now();
+        const next = addHours(last, interval);
+        putSetting(accountId, { interval_hours: interval, phase: "on", next_run_at: next < now() ? now() : next });
+      } else {
+        putSetting(accountId, { ...s, interval_hours: interval });
+      }
+      return autoCollect(accountId);
+    },
+
+    /** 重新试跑。 */
+    retrial(accountId: string): AutoCollect {
+      requireAccount(accountId);
+      if (getSetting(accountId).phase !== "trial") throw new CollectorError(409, "not-in-trial", "自动采集没有打开，或者已经确认过了");
+      if (running(accountId)) throw new CollectorError(409, "busy", "正在试跑，等它结束");
+      dropTrialSnapshots(accountId);
+      startRun(accountId, "trial");
+      return autoCollect(accountId);
+    },
+
+    /** 确认试跑结果：把试跑拉到的快照原样写入，开始定时采集。 */
+    confirmTrial(accountId: string): AutoCollect {
+      requireAccount(accountId);
+      const s = getSetting(accountId);
+      if (s.phase !== "trial") throw new CollectorError(409, "not-in-trial", "自动采集没有打开，或者已经确认过了");
+      const run = latestRun(accountId, "purpose = 'trial'");
+      if (!run || run.outcome !== "ok" || !run.result || !run.snapshot) throw new CollectorError(409, "no-trial", "没有可以确认的试跑结果");
+      if (!isComplete(JSON.parse(run.result) as TrialResult)) throw new CollectorError(409, "incomplete", "人数对不上，列表可能不全，不能确认");
+      const snapshot = JSON.parse(run.snapshot) as Snapshot;
+      let snapshotId: number;
+      try {
+        snapshotId = importSnapshot(db, snapshot, "graphql").snapshotId;
+      } catch (e) {
+        if (e instanceof ImportRejected) throw new CollectorError(409, "stale-trial", "试跑之后又导入了更新的快照，请重新试跑");
+        throw e;
+      }
+      db.prepare("UPDATE collect_runs SET snapshot = NULL, snapshot_id = ? WHERE run_id = ?").run(snapshotId, run.run_id);
+      putSetting(accountId, { interval_hours: s.interval_hours, phase: "on", next_run_at: addHours(snapshot.takenAt, s.interval_hours) });
+      return autoCollect(accountId);
+    },
+
+    /** 定时器每次调用：到点的账号各采集一次（同一个账号同时只有一次）。 */
+    tick() {
+      const due = db
+        .prepare("SELECT account_id, interval_hours FROM auto_collect WHERE phase = 'on' AND (next_run_at IS NULL OR next_run_at <= ?)")
+        .all(now()) as { account_id: string; interval_hours: number }[];
+      for (const d of due) {
+        if (running(d.account_id)) continue;
+        db.prepare("UPDATE auto_collect SET next_run_at = ? WHERE account_id = ?").run(addHours(now(), d.interval_hours), d.account_id);
+        startRun(d.account_id, "scheduled");
+      }
+    },
+
+    /** 等后台的采集都结束（测试和退出时用）。 */
+    async settled() {
+      while (pending.size > 0) await Promise.all([...pending]);
+    },
+  };
+}
+
+export type Collector = ReturnType<typeof createCollector>;

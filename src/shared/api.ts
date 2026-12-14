@@ -9,7 +9,8 @@ export const importBodySchema = z.object({
   snapshot: snapshotSchema,
 });
 export type ImportBody = z.input<typeof importBodySchema>;
-export type SnapshotSource = z.output<typeof importBodySchema>["source"];
+/** 快照来自哪里。浏览器只能上传归档；graphql 由采集服务（twscrape worker）拉取，只在后端产生。 */
+export type SnapshotSource = "archive" | "graphql";
 
 export const relationKindSchema = z.enum(["follower", "following"]);
 

@@ -34,3 +34,30 @@ CREATE TABLE events (
 
 CREATE INDEX events_by_user ON events (account_id, kind, user_id, seq);
 CREATE INDEX events_by_time ON events (account_id, not_after);
+
+-- ---- 自动采集（twscrape worker），设计见 docs/architecture.md「以后的数据源」 ----
+-- 采集账号（cookie、属于哪个池）只存在 worker 里，这里不存。
+
+-- 被追踪账号的自动采集设置。没有这一行 = 关闭，间隔取默认值。
+CREATE TABLE auto_collect (
+  account_id     TEXT PRIMARY KEY REFERENCES accounts(account_id),
+  interval_hours INTEGER NOT NULL,
+  phase          TEXT NOT NULL CHECK (phase IN ('off', 'trial', 'on')), -- trial：已打开，等试跑结果确认
+  next_run_at    TEXT                                                  -- phase = 'on' 时的下次采集时间
+);
+
+-- 每次向 worker 要一次列表记一行（试跑和定时采集都算），也用来在页面上显示上次结果。
+CREATE TABLE collect_runs (
+  run_id      INTEGER PRIMARY KEY AUTOINCREMENT,
+  account_id  TEXT NOT NULL REFERENCES accounts(account_id),
+  purpose     TEXT NOT NULL CHECK (purpose IN ('trial', 'scheduled')),
+  started_at  TEXT NOT NULL,
+  finished_at TEXT,                                          -- 空 = 进行中
+  outcome     TEXT CHECK (outcome IN ('ok', 'failed')),      -- 空 = 进行中
+  message     TEXT,                                          -- 失败原因，给用户看
+  result      TEXT,                                          -- 和上次快照的比对结果（TrialResult 的 JSON）
+  snapshot    TEXT,                                          -- 试跑拉到的完整快照（JSON），确认时原样写入；写入或作废后清空
+  snapshot_id INTEGER REFERENCES snapshots(snapshot_id)      -- 写入了哪次快照；没写入为空
+);
+
+CREATE INDEX collect_runs_by_account ON collect_runs (account_id, run_id);

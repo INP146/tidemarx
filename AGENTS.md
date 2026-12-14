@@ -10,14 +10,16 @@
 
 - `src/web/`：前端（React），只在浏览器里跑。类型检查用 `tsconfig.web.json`（有 DOM，没有 Node 类型）。
   - `App.tsx`：外壳（照 X 网页版：左边导航、导入按钮和账号切换，手机上的顶栏、底部导航和抽屉，导入提示）和路由（wouter）。外壳样式搬自 ArchiveX 的前端，见 `docs/architecture.md`“前端”。
-  - `pages/`：`Overview`（指标、趋势图、最近变化、快照历史）、`Changes`（全部变化，可筛选）、`Relations`（当前 follower/following 列表）、`User`（某个人的关注、取关记录）、`Welcome`（还没有数据时）、`Settings`（自动采集开关和采集账号，后端还没做，见 `docs/architecture.md`“以后的数据源”）。
+  - `pages/`：`Overview`（指标、趋势图、最近变化、快照历史）、`Changes`（全部变化，可筛选）、`Relations`（当前 follower/following 列表）、`User`（某个人的关注、取关记录）、`Welcome`（还没有数据时）、`Settings`（自动采集开关和采集账号，见 `docs/architecture.md`“以后的数据源”）。
   - `charts.tsx`：图表（recharts）；`changes.ts`：把每次快照的变化摊平成表格行；`components.tsx`：共用组件（标题栏、指标格、区块、筛选按钮、变化表、分页等）。
   - `api.ts`：访问 `/api` 的唯一入口和 `useApi`；`format.ts`：时间区间和数字的显示。
   - `styles.css`：全部样式，颜色只在 `:root` 定义，图表也从这里读（风格见 `docs/architecture.md`“前端”）。
 - `src/server/`：后端。类型检查用 `tsconfig.server.json`（有 Node 类型，没有 DOM）。
-  - `main.ts`：进程入口，读环境变量（`X_FOLLOWER_DB`、`PORT`、`HOST`）、打开数据库、启动 HTTP 服务；生产模式下同时提供 `dist/web` 的页面。
-  - `app.ts`：所有 `/api` 路由（导入和读取，列表见 `docs/architecture.md`“读取接口”），数据库从外面传进来，测试时传内存数据库。
-  - `store.ts`：读写事件：`currentList`（从事件算出当前列表）、`importSnapshot`（比对、写入、核对，在一个事务里完成），以及读取接口用的查询（快照时间线、账号汇总、单人历史）。
+  - `main.ts`：进程入口，读环境变量（`X_FOLLOWER_DB`、`PORT`、`HOST`、`X_FOLLOWER_WORKER`）、打开数据库、启动 HTTP 服务和每分钟一次的定时采集；生产模式下同时提供 `dist/web` 的页面。
+  - `app.ts`：所有 `/api` 路由（导入和读取，列表见 `docs/architecture.md`“读取接口”；采集见“以后的数据源”），数据库和采集服务从外面传进来，测试时传内存数据库和假 worker。写请求经过 Hono 的 CSRF 中间件。
+  - `store.ts`：读写事件：`currentList`（从事件算出当前列表）、`importSnapshot`（比对、写入、核对，在一个事务里完成），以及读取接口用的查询（快照时间线、账号汇总、单人历史）。`previewSnapshot` 是只比对不写入的导入（试跑用，同一条代码路径，算完回滚）。
+  - `collector.ts`：自动采集：开关、试跑、确认、定时采集，采集账号的增删（转给 worker）。
+  - `worker.ts`：访问 Python worker 的唯一入口和协议（zod 校验它的响应）；`testing/fakeWorker.ts` 是测试用的假 worker。
   - `diff.ts`：比对算法，纯函数（规则见 `docs/architecture.md`“比对算法”）。
   - `db.ts`：打开 SQLite。空库按 `schema.sql` 新建并记下数据版本；已有的库是用另一份结构建的就拒绝打开（规则见 `docs/architecture.md`“数据库版本”）。
 - `src/archive/`：归档解析（前端用，Node 里测试），不依赖 DOM，也不依赖 Node（读法见 `docs/architecture.md`“代码里怎么读”）。

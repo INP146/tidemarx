@@ -1,0 +1,246 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { Snapshot } from "../shared/snapshot";
+import { type Collector, CollectorError, countMatches, createCollector } from "./collector";
+import { type DB, openDatabase } from "./db";
+import { importSnapshot, listSnapshots } from "./store";
+import { FakeWorker, selfLogin } from "./testing/fakeWorker";
+import type { CollectResult } from "./worker";
+
+const ME = "100";
+let db: DB;
+let worker: FakeWorker;
+let clock: Date;
+let collector: Collector;
+
+beforeEach(() => {
+  db = openDatabase(":memory:");
+  worker = new FakeWorker();
+  clock = new Date("2026-02-01T00:00:00.000Z");
+  collector = createCollector(db, worker, { now: () => clock });
+  // 归档基线：follower [3, 2, 1]，following [5]。
+  importSnapshot(db, archive("2026-01-01T00:00:00.000Z", ["3", "2", "1"], ["5"]), "archive");
+});
+afterEach(() => db.close());
+
+function archive(takenAt: string, followers: string[], following: string[]): Snapshot {
+  return { account: { id: ME, username: "me", displayName: "Me" }, takenAt, followers, following };
+}
+
+/** worker 拉到的列表；资料里的人数默认和列表一致。 */
+function fetched(takenAt: string, followers: string[], following: string[], counts?: { followers?: number; friends?: number }): CollectResult {
+  return {
+    takenAt,
+    account: { id: ME, username: "me", displayName: "Me", followersCount: counts?.followers ?? followers.length, friendsCount: counts?.friends ?? following.length },
+    followers,
+    following,
+  };
+}
+
+const enable = (intervalHours: 3 | 6 | 12 | 24 = 6) => collector.setAuto(ME, { enabled: true, intervalHours });
+const autoOf = async () => (await collector.overview()).autoCollect.find((a) => a.accountId === ME)!;
+
+async function expectRejected(p: Promise<unknown> | (() => unknown), code: string) {
+  const run = typeof p === "function" ? Promise.resolve().then(p) : p;
+  await expect(run).rejects.toSatisfy((e) => e instanceof CollectorError && e.code === code);
+}
+
+describe("countMatches", () => {
+  it("allows a small lag between the list and the profile count", () => {
+    expect(countMatches(100, 103)).toBe(true);
+    expect(countMatches(100, 104)).toBe(false);
+    expect(countMatches(10_000, 10_050)).toBe(true);
+    expect(countMatches(10_000, 10_060)).toBe(false);
+  });
+});
+
+describe("overview", () => {
+  it("lists every tracked account as off by default", async () => {
+    const o = await collector.overview();
+    expect(o.worker).toEqual({ status: "ok", twscrapeVersion: "0.21.1" });
+    expect(o.autoCollect).toEqual([{ accountId: ME, intervalHours: 6, phase: { kind: "off" }, lastRun: null }]);
+  });
+
+  it("still answers when the worker is down", async () => {
+    worker.down = true;
+    const o = await collector.overview();
+    expect(o.worker.status).toBe("unreachable");
+    expect(o.logins).toEqual([]);
+    expect(o.autoCollect).toHaveLength(1);
+  });
+
+  it("maps the self pool to a self role", async () => {
+    worker.logins = [selfLogin(ME, "me"), { ...selfLogin("900", "spare"), pool: "lookup" }];
+    const roles = (await collector.overview()).logins.map((l) => l.role);
+    expect(roles).toEqual([{ kind: "self", accountId: ME }, { kind: "lookup" }]);
+  });
+});
+
+describe("logins", () => {
+  const cookies = { authToken: "0".repeat(40), ct0: "f".repeat(32) };
+
+  it("adds a self login only for a tracked account, and only with that account's cookie", async () => {
+    await expectRejected(collector.addLogin({ role: { kind: "self", accountId: "999" }, cookies }), "not-found");
+    worker.nextIdentity = { userId: "900", username: "spare", displayName: "" };
+    await expectRejected(collector.addLogin({ role: { kind: "self", accountId: ME }, cookies }), "worker-rejected");
+    worker.nextIdentity = { userId: ME, username: "me", displayName: "Me" };
+    expect((await collector.addLogin({ role: { kind: "self", accountId: ME }, cookies })).role).toEqual({ kind: "self", accountId: ME });
+  });
+
+  it("turns auto collection off when the account's own login is deleted", async () => {
+    worker.logins = [selfLogin(ME, "me")];
+    worker.collectFor.set(ME, fetched("2026-02-01T00:00:00.000Z", ["3", "2", "1"], ["5"]));
+    await enable();
+    await collector.settled();
+    await collector.deleteLogin(ME);
+    expect((await autoOf()).phase).toEqual({ kind: "off" });
+    expect(db.prepare("SELECT COUNT(*) FROM collect_runs WHERE snapshot IS NOT NULL").pluck().get()).toBe(0);
+  });
+
+  it("reports an unreachable worker as 503", async () => {
+    worker.down = true;
+    await expect(collector.addLogin({ role: { kind: "lookup" }, cookies })).rejects.toMatchObject({ status: 503 });
+  });
+});
+
+describe("trial", () => {
+  beforeEach(() => {
+    worker.logins = [selfLogin(ME, "me")];
+  });
+
+  it("needs the account's own, valid login", async () => {
+    worker.logins = [];
+    await expectRejected(enable(), "no-login");
+    worker.logins = [{ ...selfLogin(ME, "me"), status: "invalid" }];
+    await expectRejected(enable(), "login-invalid");
+  });
+
+  it("previews the changes without writing, then writes exactly that snapshot on confirm", async () => {
+    // 4 新关注，1 取关；following 不变。
+    worker.collectFor.set(ME, fetched("2026-02-01T00:00:00.000Z", ["4", "3", "2"], ["5"]));
+    const started = await enable();
+    expect(started.phase).toMatchObject({ kind: "trial", trial: { status: "running" } });
+    await collector.settled();
+
+    const ready = await autoOf();
+    expect(ready.phase).toEqual({
+      kind: "trial",
+      trial: {
+        status: "ready",
+        result: {
+          takenAt: "2026-02-01T00:00:00.000Z",
+          previousTakenAt: "2026-01-01T00:00:00.000Z",
+          follower: { fetched: 3, reported: 3, complete: true, followed: 1, unfollowed: 1, refollowed: 0 },
+          following: { fetched: 1, reported: 1, complete: true, followed: 0, unfollowed: 0, refollowed: 0 },
+        },
+      },
+    });
+    expect(listSnapshots(db, ME)).toHaveLength(1); // 试跑没写入
+
+    clock = new Date("2026-02-01T00:10:00.000Z");
+    const on = collector.confirmTrial(ME);
+    expect(on.phase).toEqual({ kind: "on", nextRunAt: "2026-02-01T06:00:00.000Z" });
+    expect(on.lastRun).toMatchObject({ ok: true });
+    const snaps = listSnapshots(db, ME);
+    expect(snaps[0]).toMatchObject({ source: "graphql", takenAt: "2026-02-01T00:00:00.000Z", follower: { followed: ["4"], unfollowed: ["1"] } });
+    // 确认后不再留着整份列表。
+    expect(db.prepare("SELECT COUNT(*) FROM collect_runs WHERE snapshot IS NOT NULL").pluck().get()).toBe(0);
+  });
+
+  it("refuses to confirm a list that does not match the profile counts", async () => {
+    worker.collectFor.set(ME, fetched("2026-02-01T00:00:00.000Z", ["3"], ["5"], { followers: 3000 }));
+    await enable();
+    await collector.settled();
+    expect((await autoOf()).phase).toMatchObject({ trial: { result: { follower: { complete: false } } } });
+    await expectRejected(() => collector.confirmTrial(ME), "incomplete");
+    expect(listSnapshots(db, ME)).toHaveLength(1);
+  });
+
+  it("refuses a trial that a newer archive has overtaken", async () => {
+    worker.collectFor.set(ME, fetched("2026-02-01T00:00:00.000Z", ["3", "2", "1"], ["5"]));
+    await enable();
+    await collector.settled();
+    importSnapshot(db, archive("2026-02-02T00:00:00.000Z", ["3", "2", "1"], ["5"]), "archive");
+    await expectRejected(() => collector.confirmTrial(ME), "stale-trial");
+  });
+
+  it("shows a failed trial and lets it run again", async () => {
+    worker.collectFor.set(ME, () => {
+      throw new Error("boom");
+    });
+    await enable();
+    await collector.settled();
+    expect((await autoOf()).phase).toMatchObject({ trial: { status: "failed", message: "采集失败：boom" } });
+
+    worker.collectFor.set(ME, fetched("2026-02-01T00:00:00.000Z", ["3", "2", "1"], ["5"]));
+    collector.retrial(ME);
+    await collector.settled();
+    expect((await autoOf()).phase).toMatchObject({ trial: { status: "ready" } });
+  });
+
+  it("does not keep the list of a trial that was switched off while running", async () => {
+    let release!: () => void;
+    worker.collectFor.set(ME, () => new Promise((r) => (release = () => r(fetched("2026-02-01T00:00:00.000Z", ["3", "2", "1"], ["5"])))));
+    await enable();
+    await collector.setAuto(ME, { enabled: false, intervalHours: 6 });
+    release();
+    await collector.settled();
+    expect((await autoOf()).phase).toEqual({ kind: "off" });
+    expect(db.prepare("SELECT COUNT(*) FROM collect_runs WHERE snapshot IS NOT NULL").pluck().get()).toBe(0);
+  });
+
+  it("marks runs cut short by a restart as interrupted", async () => {
+    worker.collectFor.set(ME, () => new Promise(() => {}));
+    await enable();
+    const restarted = createCollector(db, worker, { now: () => clock });
+    restarted.recoverInterrupted();
+    expect((await restarted.overview()).autoCollect[0]!.phase).toMatchObject({ trial: { status: "failed", message: "服务重启，这次采集中断了" } });
+  });
+});
+
+describe("scheduled collection", () => {
+  beforeEach(async () => {
+    worker.logins = [selfLogin(ME, "me")];
+    worker.collectFor.set(ME, fetched("2026-02-01T00:00:00.000Z", ["3", "2", "1"], ["5"]));
+    await enable();
+    await collector.settled();
+    collector.confirmTrial(ME); // 下次：2026-02-01T06:00
+  });
+
+  it("collects when due and writes the snapshot", async () => {
+    clock = new Date("2026-02-01T05:59:00.000Z");
+    collector.tick();
+    expect(worker.collectCalls).toHaveLength(1); // 只有试跑那一次
+
+    clock = new Date("2026-02-01T06:00:00.000Z");
+    worker.collectFor.set(ME, fetched("2026-02-01T06:00:00.000Z", ["6", "3", "2", "1"], ["5"]));
+    collector.tick();
+    collector.tick(); // 正在采集时不会重复开始
+    await collector.settled();
+    expect(worker.collectCalls).toHaveLength(2);
+    expect(listSnapshots(db, ME)[0]).toMatchObject({ source: "graphql", follower: { followed: ["6"] } });
+    expect(await autoOf()).toMatchObject({ phase: { kind: "on", nextRunAt: "2026-02-01T12:00:00.000Z" }, lastRun: { ok: true } });
+  });
+
+  it("does not write a list that looks truncated", async () => {
+    clock = new Date("2026-02-01T06:00:00.000Z");
+    worker.collectFor.set(ME, fetched("2026-02-01T06:00:00.000Z", ["3"], ["5"], { followers: 300 }));
+    collector.tick();
+    await collector.settled();
+    expect(listSnapshots(db, ME)).toHaveLength(2); // 归档 + 确认的试跑
+    expect((await autoOf()).lastRun).toMatchObject({ ok: false, message: expect.stringContaining("对不上") });
+  });
+
+  it("records a worker failure without stopping the schedule", async () => {
+    clock = new Date("2026-02-01T06:00:00.000Z");
+    worker.down = true;
+    collector.tick();
+    await collector.settled();
+    worker.down = false;
+    expect(await autoOf()).toMatchObject({ phase: { kind: "on", nextRunAt: "2026-02-01T12:00:00.000Z" }, lastRun: { ok: false } });
+  });
+
+  it("reschedules from the last run when the interval changes", async () => {
+    clock = new Date("2026-02-01T01:00:00.000Z");
+    expect((await collector.setAuto(ME, { enabled: true, intervalHours: 24 })).phase).toEqual({ kind: "on", nextRunAt: "2026-02-02T00:00:00.000Z" });
+  });
+});

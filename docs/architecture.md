@@ -120,7 +120,7 @@
 
 - 真实的归档和含他人 ID 的数据只放在 `.local/`，测试用合成数据。
 
-## 以后的数据源：twscrape 采集器（已定设计，还没做）
+## 以后的数据源：twscrape 采集器（Node 这边已做，worker 还没做）
 
 - **导入接口与数据源无关**：后端只接收“账号 + 快照时间 + 按顺序排好的 follower 和 following ID 列表”。比对和存储只有一份实现，加数据源不改后端。
 - **直接用 twscrape，不重写**。依据：用户的另一个项目用 twscrape 每 6 小时扫几百个账号，跑了几个月没出问题；自己拼请求的 Swift 下载器用了一段时间后，账号发帖被 shadowban。不照着它用 TS 重写，原因有三：
@@ -133,7 +133,7 @@
 
 ```
 Node 后端（唯一写业务库的进程；调度、任务状态、设置都在这里）
-  ├─ 定时任务        → POST worker /collect {account}  （异步，完成后由 Node 走同一套导入逻辑写入）
+  ├─ 定时任务        → POST worker /collect {account}  （worker 拉完整份列表再返回，Node 在后台等，然后走同一套导入逻辑写入）
   ├─ 页面上缺资料的 ID → POST worker /users/lookup {ids} （批量）
   └─ 采集账号设置页   → worker 的账号管理接口
                 │
@@ -148,6 +148,21 @@ Python worker（常驻，只监听 127.0.0.1，只由 Node 访问）
 - worker 放在本仓库 `collector/` 下，自带 `pyproject.toml` 和 `uv.lock`。请求体以 `src/shared/api.ts` 的 zod schema 为准，Python 端用 pydantic 写对应的模型，并用同一份 JSON 样例做契约测试，两边都必须能通过校验。
 - 进程由 launchd 或 systemd 托管，和 Node 进程一样。worker 没起来时网页照常可用，只是不能采集、不能查资料。
 
+### Node 这边的实现
+
+- **worker 协议**只在 `src/server/worker.ts` 定义（`/health`、`/logins`、`/collect`），worker 的响应都用 zod 校验。不认识的登录状态当作失效，不让整个列表解析失败。`POST /collect` 同步返回整份列表，超时给到 1 小时。地址由 `X_FOLLOWER_WORKER` 指定，默认 `http://127.0.0.1:8788`。
+- **采集账号只存在 worker 里**，Node 不存：用途由它属于哪个池决定，self 池的账号就是它要采集的账号（`role.accountId = userId`）。删掉一个被追踪账号自己的登录，它的自动采集一起关掉。
+- **自动采集的状态存在 `auto_collect` 和 `collect_runs`**（`schema.sql`）：
+  - `auto_collect`：每个账号的间隔、阶段（off / trial / on）、下次采集时间。没有这一行就是关闭。
+  - `collect_runs`：每次向 worker 要列表记一行（试跑和定时采集都算），记下结果、失败原因、和上次快照的比对结果，以及写入了哪次快照。“上次采集”和“试跑结果”都从这里读，不另存。
+  - 试跑拉到的整份列表暂存在 `collect_runs.snapshot`，确认时原样写入。确认、关闭或重新试跑后清空，不把整份列表留在库里。
+- **试跑只比对不写入**：`previewSnapshot` 在事务里照常调用 `importSnapshot`，拿到变化后回滚，所以试跑和正式导入的比对结果是同一份实现算出来的。
+- **确认**：写入试跑的那份快照。试跑之后又导入了更新的归档，这份快照就不是最新的了，拒绝确认，要求重新试跑。下次采集时间从快照时间开始算。
+- **定时采集**：`main.ts` 每分钟调用一次 `tick`，到点的账号各采一次，同一个账号同时只有一次。下次采集时间在开始时就定下（现在 + 间隔），失败也不提前重试。拉到的人数和资料对不上时不写入，记一次失败。
+- **人数核对的阈值**（`countMatches`）：差 3 人以内，或不超过 0.5%。资料里的人数有缓存、会滞后，所以留一点余量。这是初值，等真实试跑后再调。
+- 服务重启时，没跑完的采集记为“中断”。
+- 改设置的请求都经过 Hono 的 CSRF 中间件：浏览器从本站页面发出的请求带 `Sec-Fetch-Site: same-origin`，经过 Tunnel 也一样。
+
 ### 采集账号与分工
 
 每个登录到 worker 里的 X 账号只做一类事，靠“放进哪个 twscrape 账号池”来保证，不改 twscrape 的代码（它的池会在池内任挑一个可用账号）：
@@ -155,7 +170,7 @@ Python worker（常驻，只监听 127.0.0.1，只由 Node 访问）
 - **查资料池**（`accounts-lookup.db`）：只放真小号，只用来查用户资料（`users_by_ids`、`user_by_id`）。
 - **self 池**（每个被追踪的账号一个，`accounts-self-<id>.db`）：里面只有这个账号自己，只用来拉它自己的 follower 和 following。worker 核对池里登录的账号 ID 必须等于要采集的账号 ID，否则拒绝。
   - 用自己的号拉自己的列表，可能比别人看到的更全，锁推账号的列表也只有本人或关注者能看到。代价是这个号要经过非官方接口，有被限制的风险。所以 **self 采集是每个账号单独的开关，默认关闭**，不开就只靠归档导入，这个号不会通过 twscrape 发出任何请求。
-- **接口约定**在 `src/shared/collector.ts`（`GET /api/collector`，`/api/collector/logins…`，`/api/collector/accounts/:id/auto` 和 `…/trial`）。前端设置页已经按它做好，后端和 worker 还没做，现在打开设置页会报错。
+- **接口约定**在 `src/shared/collector.ts`（`GET /api/collector`，`/api/collector/logins…`，`/api/collector/accounts/:id/auto` 和 `…/trial`）。前端设置页和 Node 的路由（`src/server/collector.ts`）已经做好；Python worker 还没做，现在设置页显示“采集服务没有运行”。
 - **全部在网页上管理**（“采集账号”设置页），不需要登录机器敲命令：
   - 添加：粘贴 `auth_token` 和 `ct0`，或者浏览器扩展导出的整段 cookie（Cookie 请求头、Cookie-Editor 的 JSON、cookies.txt 都认）。前端用 `parseXCookies` 解析，只上传这两项；后端用同一份 `xCookiesSchema` 校验。worker 存进对应的池，再请求一次当前登录的是谁，页面显示“已登录为 @xxx（ID …）”。不做账号密码登录：X 的登录流程经常要额外验证，cookie 更稳。
   - 选用途：查资料，或者采集某个被追踪的账号（登录的 ID 必须是它）。
@@ -175,7 +190,7 @@ Python worker（常驻，只监听 127.0.0.1，只由 Node 访问）
 
 - **比对假设拿到的是完整列表**。被截断的列表会被比对成大量取关并写进事件，所以每次采集都核对人数：拿到的人数和 `followers_count`、`friends_count` 相差超过一个小阈值，就不写事件，记一次失败。
 - 已知风险：twscrape issue #247 报告过 following 只拿到约 10%。v0.18.0 修了一部分原因，但维护者说 X 可能仍会截断，没人证实修复后能拿全。twscrape 分页时还会静默跳过解析失败的单条。
-- 翻页期间列表会变（有人新关注或取关），可能重复或漏掉几条：去重，并把这次快照标记为“非原子”。
+- 翻页期间列表会变（有人新关注或取关），可能重复或漏掉几条：worker 负责去重（Node 收到重复 ID 会把这次采集记为失败）。把这次快照标记为“非原子”还没做，见 TODO。
 - 如果确实拿不全，退路是增量：列表按关注时间倒序，新关注总在最上面，只拉开头几页，拉到和上次快照衔接上就停，新关注仍然准确；取关只靠归档导入或人数变化提示。这会改变“采集产出完整 `Snapshot`”的设计，等第一次试跑的结果出来再定。
 
 ### 名字、头像等资料

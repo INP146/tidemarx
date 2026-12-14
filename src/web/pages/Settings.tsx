@@ -102,7 +102,9 @@ function SettingsBody({ accounts, overview, reload }: { accounts: AccountSummary
         <p className="x-settings-intro">
           每个采集账号只做一件事：小号只用来查名字和头像；被追踪的账号只用来拉它自己的列表。cookie 只保存在采集服务里，添加后页面上不会再显示。
         </p>
-        {overview.logins.length === 0 ? (
+        {!workerUp ? (
+          <Empty>采集服务没有运行，看不到采集账号。</Empty>
+        ) : overview.logins.length === 0 ? (
           <Empty>还没有采集账号。</Empty>
         ) : (
           <div className="x-list">
