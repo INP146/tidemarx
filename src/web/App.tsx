@@ -1,11 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { FiActivity, FiBell, FiCheck, FiHome, FiMoreHorizontal, FiUpload, FiUserCheck, FiUsers } from "react-icons/fi";
 import { Link, Redirect, Route, Switch, useLocation } from "wouter";
 import { readSnapshot } from "../archive";
 import { openZipArchive } from "../archive/zip";
 import type { AccountSummary, SnapshotChanges } from "../shared/api";
 import type { Snapshot } from "../shared/snapshot";
 import { DataVersion, errorMessage, type Loaded, StartImport, uploadSnapshot, useApi } from "./api";
-import { Deltas, ErrorBox, Loading } from "./components";
+import { Avatar, Deltas, ErrorBox, Loading } from "./components";
 import { formatCount } from "./format";
 import { ChangesPage } from "./pages/Changes";
 import { OverviewPage } from "./pages/Overview";
@@ -28,7 +29,7 @@ async function readZip(file: File): Promise<Snapshot> {
   }
 }
 
-/** 账号列表：侧边栏和各页面共用一份。 */
+/** 账号列表：外壳和各页面共用一份。 */
 const Accounts = createContext<Loaded<AccountSummary[]>>({ status: "loading" });
 
 export function App() {
@@ -44,8 +45,16 @@ function Shell({ onImported }: { onImported: () => void }) {
   const accounts = useApi<AccountSummary[]>("/accounts");
   const [imp, setImp] = useState<ImportState>({ status: "idle" });
   const fileInput = useRef<HTMLInputElement>(null);
+  const content = useRef<HTMLElement>(null);
   const [location, navigate] = useLocation();
+  const list = accounts.status === "ok" ? accounts.data : [];
   const currentId = /^\/accounts\/([^/]+)/.exec(location)?.[1];
+  const current = list.find((a) => a.id === currentId);
+
+  // 内容区自己滚动，换页时回到顶部。
+  useEffect(() => {
+    content.current?.scrollTo({ top: 0 });
+  }, [location]);
 
   const onFile = async (file: File | undefined) => {
     if (!file) return;
@@ -63,13 +72,15 @@ function Shell({ onImported }: { onImported: () => void }) {
   };
   const pickFile = useCallback(() => fileInput.current?.click(), []);
   const closeToast = useCallback(() => setImp({ status: "idle" }), []);
+  const importing = imp.status === "working";
 
   return (
     <Accounts.Provider value={accounts}>
       <StartImport.Provider value={pickFile}>
-        <div className="shell">
-          <Sidebar accounts={accounts} currentId={currentId} importing={imp.status === "working"} onImport={pickFile} />
-          <main className="main">
+        <div className="x-shell">
+          <Sidebar accounts={list} current={current} importing={importing} onImport={pickFile} />
+          <MobileBars accounts={list} current={current} importing={importing} onImport={pickFile} />
+          <main className="x-content" ref={content}>
             <Switch>
               <Route path="/">
                 <Home />
@@ -98,61 +109,175 @@ function Shell({ onImported }: { onImported: () => void }) {
   );
 }
 
-const SECTIONS = [
-  { path: "", label: "概览" },
-  { path: "/changes", label: "变化" },
-  { path: "/followers", label: "Follower", count: "followers" },
-  { path: "/following", label: "Following", count: "following" },
-] as const;
+interface NavProps {
+  accounts: AccountSummary[];
+  current?: AccountSummary;
+  importing: boolean;
+  onImport: () => void;
+}
 
-function Sidebar(props: { accounts: Loaded<AccountSummary[]>; currentId?: string; importing: boolean; onImport: () => void }) {
+/** 当前账号下的几个视图。 */
+function useSections(current?: AccountSummary) {
   const [location] = useLocation();
-  const list = props.accounts.status === "ok" ? props.accounts.data : [];
-  const current = list.find((a) => a.id === props.currentId);
+  if (!current) return [];
+  const base = `/accounts/${current.id}`;
+  return [
+    { href: base, label: "概览", icon: <FiHome /> },
+    { href: `${base}/changes`, label: "变化", icon: <FiBell /> },
+    { href: `${base}/followers`, label: "Follower", icon: <FiUsers />, count: current.followers },
+    { href: `${base}/following`, label: "Following", icon: <FiUserCheck />, count: current.following },
+  ].map((s) => ({ ...s, active: location === s.href }));
+}
+
+const displayName = (a: AccountSummary) => a.displayName || a.username;
+
+function Sidebar({ accounts, current, importing, onImport }: NavProps) {
+  const sections = useSections(current);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [location] = useLocation();
+  const menu = useRef<HTMLDivElement>(null);
+
+  useEffect(() => setMenuOpen(false), [location]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (e: MouseEvent) => {
+      if (!menu.current?.contains(e.target as Node)) setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [menuOpen]);
 
   return (
-    <aside className="sidebar">
-      <Link href="/" className="wordmark">
-        X Follower
-      </Link>
-
-      {list.length > 0 && (
-        <nav className="side-section">
-          <div className="side-label">账号</div>
-          {list.map((a) => (
-            <Link key={a.id} href={`/accounts/${a.id}`} className={a.id === props.currentId ? "side-account active" : "side-account"}>
-              <span className="avatar">{(a.displayName || a.username).slice(0, 1).toUpperCase()}</span>
-              <span className="side-account-text">
-                <span className="side-account-name">{a.displayName || a.username}</span>
-                <span className="side-account-handle">@{a.username}</span>
+    <aside className="x-left-rail">
+      <div className="x-sidebar">
+        <Link href="/" className="x-logo" aria-label="X Follower 首页">
+          <FiActivity />
+        </Link>
+        <nav className="x-nav" aria-label="主导航">
+          {sections.map((s) => (
+            <Link key={s.href} href={s.href} className={s.active ? "x-nav-item is-active" : "x-nav-item"} title={s.label}>
+              {s.icon}
+              <span>
+                {s.label}
+                {s.count !== undefined && <span className="x-nav-count"> {formatCount(s.count)}</span>}
               </span>
+            </Link>
+          ))}
+        </nav>
+        <button type="button" className="x-post-button" disabled={importing} onClick={onImport} title="导入归档">
+          <FiUpload />
+          <span>{importing ? "导入中…" : "导入归档"}</span>
+        </button>
+        <p className="x-side-note">导入时只在浏览器里读出 ID 列表上传，私信等内容不离开浏览器。</p>
+
+        {current && (
+          <div className="x-account-wrap" ref={menu}>
+            {menuOpen && (
+              <div className="x-menu">
+                <AccountMenu accounts={accounts} current={current} onImport={onImport} />
+              </div>
+            )}
+            <button type="button" className="x-account" onClick={() => setMenuOpen((o) => !o)} aria-expanded={menuOpen}>
+              <Avatar name={displayName(current)} />
+              <span className="x-account-copy">
+                <strong>{displayName(current)}</strong>
+                <span>@{current.username}</span>
+              </span>
+              <FiMoreHorizontal className="x-account-more" />
+            </button>
+          </div>
+        )}
+      </div>
+    </aside>
+  );
+}
+
+/** 切换账号，或者导入另一份归档（侧边栏菜单和手机抽屉共用）。 */
+function AccountMenu({ accounts, current, onImport }: { accounts: AccountSummary[]; current?: AccountSummary; onImport: () => void }) {
+  return (
+    <>
+      {accounts.map((a) => (
+        <Link key={a.id} href={`/accounts/${a.id}`} className="x-menu-item">
+          <Avatar name={displayName(a)} />
+          <span className="x-account-copy">
+            <strong>{displayName(a)}</strong>
+            <span>@{a.username}</span>
+          </span>
+          {a.id === current?.id ? <FiCheck /> : <span />}
+        </Link>
+      ))}
+      <div className="x-menu-sep" />
+      <button type="button" className="x-menu-action" onClick={onImport}>
+        导入一份归档
+      </button>
+    </>
+  );
+}
+
+/** 手机上：顶栏（头像打开抽屉）+ 底部导航。 */
+function MobileBars({ accounts, current, importing, onImport }: NavProps) {
+  const sections = useSections(current);
+  const [drawer, setDrawer] = useState(false);
+  const [location] = useLocation();
+
+  useEffect(() => setDrawer(false), [location]);
+  useEffect(() => {
+    if (!drawer) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setDrawer(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [drawer]);
+
+  return (
+    <>
+      <header className="x-mobile-topbar">
+        {current ? (
+          <button type="button" className="x-icon-button" onClick={() => setDrawer(true)} aria-label="切换账号">
+            <Avatar name={displayName(current)} size={32} />
+          </button>
+        ) : (
+          <span />
+        )}
+        <Link href="/" className="x-logo" aria-label="X Follower 首页">
+          <FiActivity />
+        </Link>
+        <button type="button" className="x-icon-button" disabled={importing} onClick={onImport} aria-label="导入归档">
+          <FiUpload />
+        </button>
+      </header>
+
+      {sections.length > 0 && (
+        <nav className="x-mobile-bottom-nav" aria-label="主导航">
+          {sections.map((s) => (
+            <Link
+              key={s.href}
+              href={s.href}
+              className={s.active ? "x-mobile-bottom-item is-active" : "x-mobile-bottom-item"}
+              aria-label={s.label}
+              aria-current={s.active ? "page" : undefined}
+            >
+              {s.icon}
             </Link>
           ))}
         </nav>
       )}
 
-      {current && (
-        <nav className="side-section">
-          <div className="side-label">视图</div>
-          {SECTIONS.map((s) => {
-            const href = `/accounts/${current.id}${s.path}`;
-            return (
-              <Link key={s.label} href={href} className={location === href ? "side-link active" : "side-link"}>
-                <span>{s.label}</span>
-                {"count" in s && <span className="side-count">{formatCount(current[s.count])}</span>}
-              </Link>
-            );
-          })}
-        </nav>
+      {drawer && (
+        <div className="x-drawer-layer">
+          <button type="button" className="x-drawer-backdrop" onClick={() => setDrawer(false)} aria-label="关闭侧栏" />
+          <aside className="x-drawer" role="dialog" aria-modal="true" aria-label="账号">
+            {current && (
+              <div className="x-drawer-head">
+                <Avatar name={displayName(current)} />
+                <strong>{displayName(current)}</strong>
+                <span>@{current.username}</span>
+              </div>
+            )}
+            <AccountMenu accounts={accounts} current={current} onImport={onImport} />
+          </aside>
+        </div>
       )}
-
-      <div className="side-foot">
-        <button type="button" className="btn btn-primary btn-block" disabled={props.importing} onClick={props.onImport}>
-          {props.importing ? "导入中…" : "导入归档"}
-        </button>
-        <p className="side-note">只在浏览器里读出 ID 列表上传，私信等内容不离开浏览器。</p>
-      </div>
-    </aside>
+    </>
   );
 }
 
@@ -195,11 +320,11 @@ function ImportToast({ state, onClose }: { state: ImportState; onClose: () => vo
 
   if (state.status === "idle") return null;
   return (
-    <div className={state.status === "error" ? "toast toast-error" : "toast"} role="status">
+    <div className={state.status === "error" ? "x-toast x-toast-error" : "x-toast"} role="status">
       {state.status === "working" && <span>{state.step}</span>}
       {state.status === "error" && <span>{state.message}</span>}
       {state.status === "done" && (
-        <div className="toast-body">
+        <div className="x-toast-body">
           <strong>已导入 @{state.snapshot.account.username}</strong>
           {state.changes.baseline ? (
             <span className="muted">
@@ -214,7 +339,7 @@ function ImportToast({ state, onClose }: { state: ImportState; onClose: () => vo
         </div>
       )}
       {state.status !== "working" && (
-        <button type="button" className="btn-text" onClick={onClose}>
+        <button type="button" onClick={onClose}>
           关闭
         </button>
       )}

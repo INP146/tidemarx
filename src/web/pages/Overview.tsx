@@ -1,9 +1,10 @@
+import { FiArchive, FiExternalLink, FiTrendingUp, FiUserCheck, FiUsers } from "react-icons/fi";
 import { Link } from "wouter";
 import type { AccountSummary, SnapshotChanges } from "../../shared/api";
 import { useApi } from "../api";
 import { changeRows } from "../changes";
-import { ChangeBars, TrendChart } from "../charts";
-import { ChangeTable, Deltas, Empty, ErrorBox, Loading, PageHeader, Panel, StatTile } from "../components";
+import { ChangeBars, ChangeLegend, TrendChart } from "../charts";
+import { ChangeList, Deltas, Empty, ErrorBox, Header, KIND_LABEL, Loading, Metric, Section } from "../components";
 import { formatCount, formatDate, formatMonthDay, formatSigned, formatTime } from "../format";
 
 const RECENT = 10;
@@ -20,20 +21,24 @@ export function OverviewPage({ account }: { account: AccountSummary }) {
   );
 }
 
-export function AccountHeader({ account, section }: { account: AccountSummary; section?: string }) {
+/** 账号下各页共用的标题栏：概览页标题是账号名，其他页是页面名；下面一行是 @handle 和最近快照时间。 */
+export function AccountHeader({ account, section, back }: { account: AccountSummary; section?: string; back?: string }) {
   return (
-    <PageHeader
-      title={section ? `${section}` : account.displayName || account.username}
+    <Header
+      title={section ?? (account.displayName || account.username)}
       subtitle={
         <>
-          <a href={`https://x.com/${account.username}`} target="_blank" rel="noreferrer" className="link">
-            @{account.username} ↗
-          </a>
-          <span className="dot-sep">·</span>
-          <span className="mono">{account.id}</span>
+          @{account.username}
+          {account.lastTakenAt && ` · 最近快照 ${formatTime(account.lastTakenAt)}`}
         </>
       }
-      aside={account.lastTakenAt && <span className="muted">最近快照 {formatTime(account.lastTakenAt)}</span>}
+      back={back}
+      actions={
+        <a className="x-outline-button" href={`https://x.com/${account.username}`} target="_blank" rel="noreferrer" title="在 X 上打开">
+          <span>在 X 上打开</span>
+          <FiExternalLink />
+        </a>
+      }
     />
   );
 }
@@ -43,98 +48,77 @@ function Overview({ account, snapshots }: { account: AccountSummary; snapshots: 
   const baseline = snapshots.at(-1);
   const period = latest && !latest.baseline ? `${formatMonthDay(latest.previousTakenAt!)} – ${formatMonthDay(latest.takenAt)}` : null;
   const recent = changeRows(snapshots).slice(0, RECENT);
+  const periodSub = (kind: "follower" | "following") =>
+    latest && period ? (
+      <>
+        <Deltas up={latest[kind].followed.length} down={latest[kind].unfollowed.length} /> 本期 {period}
+      </>
+    ) : (
+      "基线"
+    );
 
   return (
-    <div className="stack">
-      <div className="stat-row">
-        <StatTile label="Follower" value={account.followers}>
-          {latest && period ? (
-            <>
-              <Deltas up={latest.follower.followed.length} down={latest.follower.unfollowed.length} /> 本期 {period}
-            </>
-          ) : (
-            "基线"
-          )}
-        </StatTile>
-        <StatTile label="Following" value={account.following}>
-          {latest && period ? (
-            <>
-              <Deltas up={latest.following.followed.length} down={latest.following.unfollowed.length} /> 本期 {period}
-            </>
-          ) : (
-            "基线"
-          )}
-        </StatTile>
-        <StatTile label="Follower 净变化" value={baseline ? formatSigned(account.followers - baseline.follower.total) : "—"}>
-          {baseline && `自基线 ${formatDate(baseline.takenAt)}`}
-        </StatTile>
-        <StatTile label="快照" value={account.snapshots}>
-          {latest && `最近 ${formatDate(latest.takenAt)}`}
-        </StatTile>
+    <>
+      <div className="x-metrics">
+        <Metric icon={<FiUsers />} label="Follower" value={account.followers} sub={periodSub("follower")} />
+        <Metric icon={<FiUserCheck />} label="Following" value={account.following} sub={periodSub("following")} />
+        <Metric
+          icon={<FiTrendingUp />}
+          label="Follower 净变化"
+          value={baseline ? formatSigned(account.followers - baseline.follower.total) : "—"}
+          sub={baseline && `自基线 ${formatDate(baseline.takenAt)}`}
+        />
+        <Metric icon={<FiArchive />} label="快照" value={account.snapshots} sub={latest && `最近 ${formatDate(latest.takenAt)}`} />
       </div>
 
-      <div className="chart-row">
-        <Panel title="Follower 人数">
-          <TrendChart snapshots={snapshots} kind="follower" />
-        </Panel>
-        <Panel title="每期 Follower 增减">
-          <ChangeBars snapshots={snapshots} kind="follower" />
-        </Panel>
-      </div>
-      <div className="chart-row">
-        <Panel title="Following 人数">
-          <TrendChart snapshots={snapshots} kind="following" />
-        </Panel>
-        <Panel title="每期 Following 增减">
-          <ChangeBars snapshots={snapshots} kind="following" />
-        </Panel>
-      </div>
+      {(["follower", "following"] as const).map((kind) => (
+        <div key={kind} className="x-split">
+          <Section title={`${KIND_LABEL[kind]} 人数`} body>
+            <TrendChart snapshots={snapshots} kind={kind} />
+          </Section>
+          <Section title={`每期 ${KIND_LABEL[kind]} 增减`} aside={<ChangeLegend />} body>
+            <ChangeBars snapshots={snapshots} kind={kind} />
+          </Section>
+        </div>
+      ))}
 
-      <div className="table-row">
-        <Panel
-          flush
-          title="最近变化"
-          aside={
-            <Link href={`/accounts/${account.id}/changes`} className="link">
-              全部变化 →
-            </Link>
-          }
-        >
-          {recent.length > 0 ? <ChangeTable rows={recent} accountId={account.id} /> : <Empty>只有基线，导入下一份归档后这里会列出变化。</Empty>}
-        </Panel>
-        <Panel flush title="快照历史">
-          <SnapshotTable snapshots={snapshots} />
-        </Panel>
-      </div>
-    </div>
+      <Section
+        title="最近变化"
+        aside={
+          <Link href={`/accounts/${account.id}/changes`} className="x-more-link">
+            全部变化
+          </Link>
+        }
+      >
+        {recent.length > 0 ? <ChangeList rows={recent} accountId={account.id} /> : <Empty>只有基线，导入下一份归档后这里会列出变化。</Empty>}
+      </Section>
+
+      <Section title="快照历史">
+        <SnapshotList snapshots={snapshots} />
+      </Section>
+    </>
   );
 }
 
-function SnapshotTable({ snapshots }: { snapshots: SnapshotChanges[] }) {
+function SnapshotList({ snapshots }: { snapshots: SnapshotChanges[] }) {
   return (
-    <div className="table-wrap">
-      <table className="table">
-        <thead>
-          <tr>
-            <th>快照时间</th>
-            <th className="right">Follower</th>
-            <th className="right">变化</th>
-            <th className="right">Following</th>
-            <th className="right">变化</th>
-          </tr>
-        </thead>
-        <tbody>
-          {snapshots.map((s) => (
-            <tr key={s.snapshotId}>
-              <td className="nowrap">{formatTime(s.takenAt)}</td>
-              <td className="right num">{formatCount(s.follower.total)}</td>
-              <td className="right num">{s.baseline ? <span className="muted">基线</span> : <Deltas up={s.follower.followed.length} down={s.follower.unfollowed.length} />}</td>
-              <td className="right num">{formatCount(s.following.total)}</td>
-              <td className="right num">{s.baseline ? <span className="muted">基线</span> : <Deltas up={s.following.followed.length} down={s.following.unfollowed.length} />}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="x-list">
+      <div className="x-list-head x-cols-snapshots">
+        <span>快照时间</span>
+        <span className="right">Follower</span>
+        <span className="right">变化</span>
+        <span className="right">Following</span>
+        <span className="right">变化</span>
+      </div>
+      {snapshots.map((s) => (
+        <div key={s.snapshotId} className="x-list-row x-cols-snapshots">
+          <span className="num">{formatTime(s.takenAt)}</span>
+          <span className="num right">{formatCount(s.follower.total)}</span>
+          <span className="right">{s.baseline ? <span className="muted">基线</span> : <Deltas up={s.follower.followed.length} down={s.follower.unfollowed.length} />}</span>
+          <span className="num right">{formatCount(s.following.total)}</span>
+          <span className="right">{s.baseline ? <span className="muted">基线</span> : <Deltas up={s.following.followed.length} down={s.following.unfollowed.length} />}</span>
+        </div>
+      ))}
     </div>
   );
 }

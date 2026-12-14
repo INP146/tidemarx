@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { AccountSummary, RelationPage } from "../../shared/api";
 import type { RelationKind } from "../../shared/snapshot";
 import { useApi } from "../api";
-import { Empty, ErrorBox, KIND_LABEL, Loading, Pager, Panel, UserRef } from "../components";
+import { Empty, ErrorBox, KIND_LABEL, Loading, Pager, Section, UserRef } from "../components";
 import { formatCount, formatWindow } from "../format";
 import { AccountHeader } from "./Overview";
 
@@ -20,39 +20,25 @@ export function RelationsPage({ account, kind }: { account: AccountSummary; kind
       {page.status === "error" && <ErrorBox message={page.message} />}
       {page.status === "ok" &&
         (page.data.total === 0 ? (
-          <Panel>
-            <Empty>现在没有 {KIND_LABEL[kind]}。</Empty>
-          </Panel>
+          <Empty>现在没有 {KIND_LABEL[kind]}。</Empty>
         ) : (
-          <Panel
-            flush
-            title={`共 ${formatCount(page.data.total)} 人`}
-            aside={<span className="muted">越靠前越晚关注</span>}
-          >
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th className="right index-col">#</th>
-                    <th>用户 ID</th>
-                    <th className="right">关注发生在</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {page.data.items.map((e, i) => (
-                    <tr key={e.userId}>
-                      <td className="right num muted index-col">{formatCount(page.data.offset + i + 1)}</td>
-                      <td>
-                        <UserRef accountId={account.id} userId={e.userId} />
-                      </td>
-                      <td className="right muted nowrap">{formatWindow(e.notBefore, e.notAfter)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          <Section title={`共 ${formatCount(page.data.total)} 人`} aside="越靠前越晚关注">
+            <div className="x-list">
+              <div className="x-list-head x-cols-relations">
+                <span className="right">#</span>
+                <span>用户 ID</span>
+                <span className="right">关注发生在</span>
+              </div>
+              {page.data.items.map((e, i) => (
+                <div key={e.userId} className="x-list-row x-cols-relations">
+                  <span className="muted num right">{formatCount(page.data.offset + i + 1)}</span>
+                  <UserRef accountId={account.id} userId={e.userId} />
+                  <span className="x-time right">{formatWindow(e.notBefore, e.notAfter)}</span>
+                </div>
+              ))}
             </div>
             <Pager offset={offset} pageSize={PAGE_SIZE} total={page.data.total} onChange={setOffset} />
-          </Panel>
+          </Section>
         ))}
     </>
   );
