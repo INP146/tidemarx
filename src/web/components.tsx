@@ -37,29 +37,15 @@ export function Header(props: { title: ReactNode; subtitle?: ReactNode; back?: s
   );
 }
 
-/** 指标格：左边圆形图标，右边标签、数字和一行补充。 */
-export function Metric(props: { icon: ReactNode; label: string; value: ReactNode; sub?: ReactNode }) {
-  return (
-    <div className="x-metric">
-      <span className="x-metric-icon">{props.icon}</span>
-      <div className="x-metric-copy">
-        <small>{props.label}</small>
-        <strong>{typeof props.value === "number" ? formatCount(props.value) : props.value}</strong>
-        {props.sub && <span className="x-metric-sub">{props.sub}</span>}
-      </div>
-    </div>
-  );
-}
-
-/** 贴边的区块：标题一行（右边可放链接或图例），下面是内容。body 为真时内容带内边距（图表用），否则贴边（列表用）。 */
-export function Section(props: { title: ReactNode; aside?: ReactNode; body?: boolean; children: ReactNode }) {
+/** 贴边的区块：标题一行（右边可放链接），下面是内容。 */
+export function Section(props: { title: ReactNode; aside?: ReactNode; children: ReactNode }) {
   return (
     <section className="x-section">
       <header className="x-section-head">
         <h2>{props.title}</h2>
         {props.aside && <div className="x-section-aside">{props.aside}</div>}
       </header>
-      {props.body ? <div className="x-section-body">{props.children}</div> : props.children}
+      {props.children}
     </section>
   );
 }
@@ -67,15 +53,14 @@ export function Section(props: { title: ReactNode; aside?: ReactNode; body?: boo
 /** 一组圆角筛选按钮，前面写明筛的是什么，选中的是反色。 */
 export function FilterPills<T extends string>(props: {
   label: string;
+  hideLabel?: boolean;
   value: T;
   options: readonly { value: T; label: string }[];
   onChange: (v: T) => void;
 }) {
   return (
     <div className="x-filter-group" role="group" aria-label={props.label}>
-      <span className="x-filter-label" aria-hidden>
-        {props.label}
-      </span>
+      {!props.hideLabel && <span className="x-filter-label" aria-hidden>{props.label}</span>}
       {props.options.map((o) => (
         <button
           key={o.value}

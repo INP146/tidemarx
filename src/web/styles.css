@@ -1,8 +1,8 @@
 /*
  * 视觉照 X 官方网页版，外壳和列表页的样式搬自 ArchiveX 的前端（它的“任务中心”宽版页面）：
- * - 两栏：左边导航 275px，右边内容最宽 900px（自己滚动，顶部标题栏吸顶），两边各一条竖线。
+ * - 两栏：左边导航 275px，右边内容最宽 980px、横向内边距 16px，内容列独立滚动。
  *   窄一点时左栏收成 88px 的图标栏；手机上换成顶栏 + 底部导航 + 抽屉。
- * - 内容区不用卡片：指标、图表、表格都是贴边的区块，区块之间用一像素线分隔。
+ * - 概览的图表和指标用 X Analytics 风格的卡片，列表区块以一像素线分隔。
  * - 颜色取 X 的两套配色，跟随系统切换亮暗。颜色只在 :root 定义，图表也从这里读（src/web/charts.tsx）。
  */
 :root {
@@ -19,6 +19,15 @@
   --invert-text: #ffffff;
   --header-bg: rgba(255, 255, 255, 0.85);
   --backdrop: rgba(0, 0, 0, 0.4);
+  --analytics-card: #f2f2f2;
+  --analytics-text: #000000;
+  --analytics-line: rgba(0, 0, 0, 0.15);
+  --analytics-outline: rgba(0, 0, 0, 0.3);
+  --analytics-hover: rgba(0, 0, 0, 0.06);
+  --analytics-chart-cursor: rgba(0, 0, 0, 0.1);
+  --analytics-blue: #1d9bf0;
+  --analytics-muted: #666666;
+  --analytics-positive: #00805d;
   color-scheme: light;
 }
 
@@ -37,6 +46,14 @@
     --invert-text: #0f1419;
     --header-bg: rgba(0, 0, 0, 0.85);
     --backdrop: rgba(91, 112, 131, 0.4);
+    --analytics-card: #141414;
+    --analytics-text: #ffffff;
+    --analytics-line: rgba(255, 255, 255, 0.15);
+    --analytics-outline: rgba(255, 255, 255, 0.3);
+    --analytics-hover: rgba(255, 255, 255, 0.08);
+    --analytics-chart-cursor: rgba(255, 255, 255, 0.1);
+    --analytics-muted: #999999;
+    --analytics-positive: #00ba7c;
     color-scheme: dark;
   }
 }
@@ -59,6 +76,7 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans SC", Roboto, Helvetica, Arial,
     sans-serif;
   font-size: 15px;
+  font-weight: 500;
   line-height: 20px;
   -webkit-font-smoothing: antialiased;
 }
@@ -122,15 +140,17 @@ p {
 /* ---- 外壳 ---- */
 
 .x-shell {
+  --content-width: 980px;
   display: grid;
-  grid-template-columns: 275px 900px;
+  grid-template-columns: 275px minmax(0, var(--content-width));
   justify-content: center;
   height: 100vh;
   overflow: hidden;
 }
 
 .x-content {
-  width: 900px;
+  --content-gutter: 16px;
+  min-width: 0;
   height: 100vh;
   overflow-x: hidden;
   overflow-y: auto;
@@ -218,7 +238,7 @@ p {
 .x-nav-count {
   color: var(--muted);
   font-size: 15px;
-  font-weight: 400;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
@@ -390,7 +410,7 @@ p {
   align-items: center;
   gap: 16px;
   min-height: 64px;
-  padding: 0 20px;
+  padding-inline: var(--content-gutter);
   border-bottom: 1px solid var(--line);
   background: var(--header-bg);
   backdrop-filter: blur(12px);
@@ -474,67 +494,434 @@ p {
   opacity: 0.9;
 }
 
-/* ---- 指标 ---- */
+/* ---- 账号概览 ---- */
 
-.x-metrics {
+.x-overview {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  padding: 16px var(--content-gutter);
   border-bottom: 1px solid var(--line);
+  color: var(--analytics-text);
 }
 
-.x-metric {
+.x-overview-toolbar,
+.x-overview-chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.x-overview-toolbar {
+  align-items: flex-start;
+  gap: 16px;
+  min-height: 36px;
+}
+
+.x-overview-toolbar h2 {
+  font-size: 20px;
+  line-height: 24px;
+}
+
+.x-overview-toolbar .x-filter-group {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.x-overview-range-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.x-overview-toolbar .x-pill {
+  height: 32px;
+  padding-inline: 16px;
+  border-color: var(--analytics-line);
+  color: var(--analytics-text);
+  font-size: 14px;
+  line-height: 16px;
+}
+
+.x-overview-toolbar .x-overview-tool {
+  display: inline-grid;
+  width: 36px;
+  place-items: center;
+  padding: 0;
+}
+
+.x-overview-tool:disabled {
+  opacity: 0.4;
+}
+
+.x-overview-selected-range {
+  margin-top: -8px;
+  color: var(--analytics-muted);
+  font-size: 13px;
+  text-align: right;
+}
+
+.x-overview-dialog {
+  width: min(400px, calc(100% - 32px));
+  padding: 16px;
+  border: 1px solid var(--analytics-line);
+  border-radius: 16px;
+  background: var(--analytics-card);
+  color: var(--analytics-text);
+}
+
+.x-overview-dialog::backdrop {
+  background: var(--backdrop);
+}
+
+.x-overview-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.x-overview-dialog > form {
+  display: grid;
+  gap: 16px;
+}
+
+.x-overview-dialog label {
+  display: grid;
+  gap: 6px;
+}
+
+.x-overview-dialog input {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--analytics-outline);
+  border-radius: 8px;
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+}
+
+.x-overview-toolbar .x-pill.is-active {
+  border-color: transparent;
+  background: var(--analytics-text);
+  color: var(--bg);
+}
+
+.x-overview-toolbar .x-pill:not(.is-active):hover {
+  background: var(--analytics-hover);
+}
+
+.x-overview-chart,
+.x-overview-metric {
+  min-width: 0;
+  border: 1px solid var(--analytics-line);
+  background: var(--analytics-card);
+}
+
+.x-overview-chart {
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+}
+
+.x-overview-chart-head {
+  padding: 16px 16px 0;
+}
+
+.x-overview-trend .x-overview-chart-head {
+  justify-content: flex-start;
+  padding-bottom: 16px;
+}
+
+.x-overview-chart-head h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.x-overview-select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  overflow: hidden;
+  border: 1px solid var(--analytics-line);
+  border-radius: 8px;
+  color: inherit;
+  font-size: 14px;
+  line-height: 16px;
+  text-align: start;
+  transition: border-color 150ms ease-out;
+}
+
+.x-overview-select:hover,
+.x-overview-select[data-popup-open],
+.x-overview-select:focus-visible {
+  border-color: var(--analytics-outline);
+}
+
+.x-overview-select[data-empty] {
+  color: var(--analytics-muted);
+}
+
+.x-overview-select-metric::before,
+.x-overview-select-secondary:not([data-empty])::before {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 6px;
+  background: var(--analytics-blue);
+  content: "";
+}
+
+.x-overview-select-secondary:not([data-empty])::before {
+  background: var(--analytics-positive);
+}
+
+.x-overview-select-style {
+  margin-inline-start: auto;
+}
+
+.x-overview-select svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  color: var(--analytics-outline);
+}
+
+.x-overview-select-positioner {
+  z-index: 80;
+}
+
+.x-overview-select-popup {
+  min-width: var(--anchor-width);
+  max-width: var(--available-width);
+  border: 1px solid var(--analytics-line);
+  border-radius: 16px;
+  background: var(--analytics-card);
+  color: var(--analytics-text);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+  transform-origin: var(--transform-origin);
+  transition: opacity 150ms ease-out, scale 150ms ease-out;
+}
+
+.x-overview-select-popup[data-starting-style],
+.x-overview-select-popup[data-ending-style] {
+  opacity: 0;
+  scale: 0.95;
+}
+
+.x-overview-select-list {
+  max-height: var(--available-height);
+  overflow-y: auto;
+  padding: 4px;
+}
+
+.x-overview-select-item {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-height: 38px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  outline: none;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.x-overview-select-item[data-highlighted] {
+  background: var(--analytics-hover);
+}
+
+.x-overview-select-item svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.x-overview-select-indicator {
+  margin-inline-start: auto;
+  color: var(--analytics-blue);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .x-overview-select,
+  .x-overview-select-popup {
+    transition: none;
+  }
+}
+
+.x-overview-plot {
   min-width: 0;
-  min-height: 96px;
-  padding: 16px 18px;
-  border-right: 1px solid var(--line);
+  padding-right: 8px;
 }
 
-.x-metric:last-child {
-  border-right: 0;
+.x-overview-trend .x-overview-plot {
+  height: 300px;
 }
 
-.x-metric-icon {
+.x-overview-changes,
+.x-overview-metrics {
   display: grid;
-  flex: 0 0 36px;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: var(--card);
-  color: var(--accent);
+  gap: 16px;
 }
 
-.x-metric-icon svg {
-  width: 18px;
-  height: 18px;
+.x-overview-changes {
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.x-metric-copy {
+.x-overview-changes .x-overview-chart {
+  gap: 16px;
+  height: 170px;
+}
+
+.x-overview-changes .x-overview-plot {
+  flex: 1;
+  min-height: 0;
+}
+
+.x-overview-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(175px, calc(50% - 8px)), 1fr));
+  margin: 0;
+}
+
+.x-overview-metric {
+  position: relative;
+  padding: 14px 8px 8px 16px;
+  border-radius: 12px;
+}
+
+.x-overview-metric:hover {
+  background: color-mix(in srgb, var(--analytics-card), var(--analytics-text) 3%);
+}
+
+.x-overview-metric-trigger::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  content: "";
+}
+
+.x-overview-metric-trigger:focus-visible::after {
+  outline: 2px solid var(--analytics-blue);
+  outline-offset: 2px;
+}
+
+.x-overview-dialog .x-overview-metric-value {
+  margin-top: 8px;
+}
+
+.x-overview-metric dt {
+  font-weight: 600;
+}
+
+.x-overview-metric dd {
+  margin: 4px 0 0;
+}
+
+.x-overview-metric-value {
   display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.x-metric-copy small {
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.x-metric-copy strong {
-  font-size: 24px;
-  font-weight: 800;
-  line-height: 30px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
 
-.x-metric-sub {
-  color: var(--muted);
+.x-overview-metric-value strong {
+  font-size: 30px;
+  line-height: 36px;
+}
+
+.x-overview-metric .up {
+  color: var(--analytics-positive);
+}
+
+@supports (corner-shape: squircle) {
+  .x-overview-chart {
+    border-radius: 28.8px;
+    corner-shape: squircle;
+  }
+
+  .x-overview-metric {
+    border-radius: 21.6px;
+    corner-shape: squircle;
+  }
+
+  .x-overview-select {
+    border-radius: 14.4px;
+    corner-shape: squircle;
+  }
+
+  .x-overview-select-popup,
+  .x-overview-select-item {
+    border-radius: 28.8px;
+    corner-shape: squircle;
+  }
+}
+
+@media (min-width: 1024px) {
+  .x-overview-changes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 768px) {
+  .x-overview-changes .x-overview-chart {
+    height: 200px;
+  }
+}
+
+@media (max-width: 767px) {
+  .x-overview-toolbar {
+    flex-direction: column;
+  }
+
+  .x-overview-range-controls {
+    display: grid;
+    width: 100%;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: start;
+  }
+
+  .x-overview-toolbar .x-filter-group .x-pill {
+    padding-inline: 10px;
+  }
+
+  .x-overview-trend .x-overview-plot {
+    height: 155px;
+  }
+
+  .x-overview-select-secondary {
+    order: 1;
+  }
+
+  .x-overview-selected-range {
+    text-align: left;
+  }
+
+  .x-overview-metric-value strong {
+    font-size: 24px;
+    line-height: 28px;
+  }
+}
+
+.x-overview-metric-note {
+  display: block;
+  margin-top: 3px;
+  color: var(--analytics-muted);
   font-size: 12px;
-  line-height: 16px;
-  white-space: nowrap;
+  line-height: 17px;
 }
 
 /* ---- 区块 ---- */
@@ -548,7 +935,7 @@ p {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 16px 20px 8px;
+  padding: 16px var(--content-gutter) 8px;
 }
 
 .x-section-head h2 {
@@ -560,10 +947,6 @@ p {
 .x-section-aside {
   color: var(--muted);
   font-size: 13px;
-}
-
-.x-section-body {
-  padding: 4px 20px 16px;
 }
 
 .x-split {
@@ -586,52 +969,76 @@ p {
 .chart-empty {
   display: grid;
   place-items: center;
-  height: 200px;
-  color: var(--muted);
+  height: 100%;
+  color: var(--analytics-muted);
   font-size: 13px;
   text-align: center;
 }
 
 .legend {
   display: flex;
-  gap: 14px;
-  color: var(--muted);
-  font-size: 13px;
+  gap: 12px;
+  color: var(--analytics-muted);
+  font-size: 12px;
 }
 
 .key {
   display: inline-block;
   width: 8px;
   height: 8px;
-  margin-right: 6px;
+  margin-right: 4px;
   border-radius: 2px;
 }
 
 .chart-tooltip {
+  display: grid;
+  gap: 6px;
+  min-width: 128px;
+  max-width: min(300px, calc(100vw - 48px));
   padding: 6px 10px;
-  border-radius: 8px;
+  border: 1px solid var(--analytics-line);
+  border-radius: 12px;
   background: var(--bg);
-  box-shadow:
-    rgba(101, 119, 134, 0.2) 0 0 15px,
-    rgba(101, 119, 134, 0.15) 0 0 3px 1px;
+  color: var(--analytics-text);
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
   font-size: 13px;
-  line-height: 18px;
+  line-height: 16px;
+}
+
+.tooltip-label {
+  min-width: 0;
+  color: var(--analytics-muted);
 }
 
 .tooltip-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
+  line-height: 1;
 }
 
 .tooltip-row strong {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
-.line-key {
-  display: inline-block;
-  width: 10px;
-  height: 2px;
+.tooltip-key {
+  height: 10px;
+  border-radius: 3px;
+}
+
+@supports (corner-shape: squircle) {
+  .chart-tooltip {
+    border-radius: 21.6px;
+    corner-shape: squircle;
+  }
+
+  .tooltip-key {
+    border-radius: 7.2px;
+    corner-shape: squircle;
+  }
 }
 
 /* ---- 筛选 ---- */
@@ -641,7 +1048,7 @@ p {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px 24px;
-  padding: 14px 20px;
+  padding: 14px var(--content-gutter);
   border-bottom: 1px solid var(--line);
 }
 
@@ -692,7 +1099,7 @@ p {
   display: grid;
   align-items: center;
   gap: 12px;
-  padding: 0 20px;
+  padding-inline: var(--content-gutter);
 }
 
 .x-list-head {
@@ -837,7 +1244,7 @@ p {
   align-items: center;
   justify-content: space-between;
   min-height: 54px;
-  padding: 0 20px;
+  padding-inline: var(--content-gutter);
   border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: 13px;
@@ -886,7 +1293,7 @@ p {
   grid-template-columns: 48px minmax(0, 1fr) auto;
   align-items: center;
   gap: 14px;
-  padding: 16px 20px;
+  padding: 16px var(--content-gutter);
   border-bottom: 1px solid var(--line);
 }
 
@@ -925,14 +1332,14 @@ p {
   display: grid;
   min-height: 120px;
   place-items: center;
-  padding: 24px 20px;
+  padding: 24px var(--content-gutter);
   color: var(--muted);
   font-size: 14px;
   text-align: center;
 }
 
 .x-error {
-  margin: 16px 20px;
+  margin: 16px var(--content-gutter);
   padding: 12px 16px;
   border-radius: 8px;
   background: color-mix(in srgb, var(--danger) 12%, transparent);
@@ -943,7 +1350,7 @@ p {
 
 .x-welcome {
   max-width: 560px;
-  padding: 32px 20px;
+  padding: 32px var(--content-gutter);
 }
 
 .x-welcome h2 {
@@ -1048,11 +1455,7 @@ p {
 
 @media (max-width: 1279px) {
   .x-shell {
-    grid-template-columns: 88px minmax(0, 900px);
-  }
-
-  .x-content {
-    width: min(900px, calc(100vw - 88px));
+    grid-template-columns: 88px minmax(0, var(--content-width));
   }
 
   .x-sidebar {
@@ -1106,18 +1509,6 @@ p {
 }
 
 @media (max-width: 860px) {
-  .x-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .x-metric:nth-child(2) {
-    border-right: 0;
-  }
-
-  .x-metric:nth-child(-n + 2) {
-    border-bottom: 1px solid var(--line);
-  }
-
   .x-split {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1158,31 +1549,10 @@ p {
 
   .x-header {
     min-height: 56px;
-    padding: 0 12px;
   }
 
   .x-header .x-outline-button span {
     display: none;
-  }
-
-  .x-metric {
-    min-height: 76px;
-    padding: 12px;
-  }
-
-  .x-metric-icon {
-    display: none;
-  }
-
-  .x-section-head,
-  .x-section-body,
-  .x-filters,
-  .x-list-head,
-  .x-list-row,
-  .x-pagination,
-  .x-lead {
-    padding-right: 12px;
-    padding-left: 12px;
   }
 
   .x-list-head {

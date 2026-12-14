@@ -11,6 +11,7 @@
     "check": "npm run typecheck && npm test"
   },
   "dependencies": {
+    "@base-ui/react": "1.9.0",
     "@hono/node-server": "2.1.11",
     "@zip.js/zip.js": "2.25.0",
     "better-sqlite3": "13.2.0",
