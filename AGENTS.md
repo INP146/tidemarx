@@ -9,6 +9,11 @@
 设计与取舍见 `docs/architecture.md`。前后端代码分目录，但放在同一个包里，生产环境由同一个 Node 进程提供（理由见该文档“形态与部署”）。
 
 - `src/web/`：前端（React），只在浏览器里跑。类型检查用 `tsconfig.web.json`（有 DOM，没有 Node 类型）。
+  - `App.tsx`：外壳（侧边栏、导入归档、导入提示）和路由（wouter）。
+  - `pages/`：`Overview`（指标、趋势图、最近变化、快照历史）、`Changes`（全部变化，可筛选）、`Relations`（当前 follower/following 列表）、`User`（某个人的关注、取关记录）、`Welcome`（还没有数据时）。
+  - `charts.tsx`：图表（recharts）；`changes.ts`：把每次快照的变化摊平成表格行；`components.tsx`：共用组件（面板、指标卡、表格等）。
+  - `api.ts`：访问 `/api` 的唯一入口和 `useApi`；`format.ts`：时间区间和数字的显示。
+  - `styles.css`：全部样式，颜色只在 `:root` 定义，图表也从这里读（风格见 `docs/architecture.md`“前端”）。
 - `src/server/`：后端。类型检查用 `tsconfig.server.json`（有 Node 类型，没有 DOM）。
   - `main.ts`：进程入口，读环境变量（`X_FOLLOWER_DB`、`PORT`、`HOST`）、打开数据库、启动 HTTP 服务；生产模式下同时提供 `dist/web` 的页面。
   - `app.ts`：所有 `/api` 路由（导入和读取，列表见 `docs/architecture.md`“读取接口”），数据库从外面传进来，测试时传内存数据库。

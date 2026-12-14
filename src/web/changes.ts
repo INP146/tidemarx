@@ -1,0 +1,40 @@
+import type { SnapshotChanges } from "../shared/api";
+import type { RelationKind } from "../shared/snapshot";
+
+// 把接口给的“每次快照的变化”摊平成表格的行。只是换个排列方式，不另算任何东西。
+
+export type ChangeType = "followed" | "refollowed" | "unfollowed";
+
+export const CHANGE_LABEL: Record<ChangeType, string> = {
+  followed: "新关注",
+  refollowed: "取关又关注",
+  unfollowed: "取关",
+};
+
+export interface ChangeRow {
+  snapshotId: number;
+  notBefore: string;
+  notAfter: string;
+  kind: RelationKind;
+  type: ChangeType;
+  userId: string;
+}
+
+const TYPES: readonly ChangeType[] = ["followed", "refollowed", "unfollowed"];
+const KINDS: readonly RelationKind[] = ["follower", "following"];
+
+/** 从新到旧。基线没有逐人的变化，不出现在这里。 */
+export function changeRows(snapshots: readonly SnapshotChanges[]): ChangeRow[] {
+  const rows: ChangeRow[] = [];
+  for (const s of snapshots) {
+    if (s.baseline) continue;
+    for (const kind of KINDS) {
+      for (const type of TYPES) {
+        for (const userId of s[kind][type]) {
+          rows.push({ snapshotId: s.snapshotId, notBefore: s.previousTakenAt!, notAfter: s.takenAt, kind, type, userId });
+        }
+      }
+    }
+  }
+  return rows;
+}
