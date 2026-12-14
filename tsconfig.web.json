@@ -7,6 +7,6 @@
     "jsx": "react-jsx",
     "types": []
   },
-  "include": ["src/web", "src/archive"],
+  "include": ["src/web", "src/archive", "src/shared"],
   "exclude": ["src/**/*.test.ts"]
 }

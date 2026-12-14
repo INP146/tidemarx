@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { parseAssignment } from "./assignment";
 import { ArchiveError } from "./errors";
-import { userIdSchema } from "./userId";
+import { userIdSchema } from "../shared/userId";
 
 export const MANIFEST_PATH = "data/manifest.js";
 

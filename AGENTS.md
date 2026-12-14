@@ -12,13 +12,19 @@
 - `src/server/`：后端。类型检查用 `tsconfig.server.json`（有 Node 类型，没有 DOM）。
   - `main.ts`：进程入口，读环境变量（`X_FOLLOWER_DB`、`PORT`、`HOST`）、打开数据库、启动 HTTP 服务；生产模式下同时提供 `dist/web` 的页面。
   - `app.ts`：所有 `/api` 路由，数据库从外面传进来，测试时传内存数据库。
+  - `store.ts`：读写事件：`currentList`（从事件算出当前列表）、`importSnapshot`（比对、写入、核对，在一个事务里完成）。
+  - `diff.ts`：比对算法，纯函数（规则见 `docs/architecture.md`“比对算法”）。
   - `db.ts`：打开 SQLite，并在启动时执行 `migrations/` 里没跑过的迁移（版本、备份、拒绝降级的规则见 `docs/architecture.md`“数据库版本”）。
-- `src/archive/`：前后端共用的归档解析，不依赖 DOM，也不依赖 Node（读法见 `docs/architecture.md`“代码里怎么读”）。
-  - `snapshot.ts`：入口 `readSnapshot`，以及 `Snapshot`、`ArchiveFiles` 两个类型。
+- `src/archive/`：归档解析（前端用，Node 里测试），不依赖 DOM，也不依赖 Node（读法见 `docs/architecture.md`“代码里怎么读”）。
+  - `snapshot.ts`：入口 `readSnapshot` 和 `ArchiveFiles` 类型。
   - `manifest.ts`、`relationList.ts`、`assignment.ts`：分别解析 manifest、follower/following 的 part，以及 `window.xxx = <JSON>` 这种文件格式。
   - `zip.ts`：从 zip 读取（zip.js）。没有放进 `index.ts`，免得只需要类型的地方也打包进 zip.js。
-  - `userId.ts`、`errors.ts`：ID 校验，`ArchiveError`。
+  - `errors.ts`：`ArchiveError`。
   - `testing/fakeArchive.ts`：按真实格式生成合成归档，给测试用。
+- `src/shared/`：前端和后端共用的约定，两边都只从这里引用，前端不引用 `src/server/`。
+  - `snapshot.ts`：`Snapshot`（和数据源无关的一次完整列表）的 zod schema 和类型。
+  - `api.ts`：接口的请求体 schema、响应类型。
+  - `userId.ts`：X 用户 ID 的校验（字符串，超过 2^53）。
 - 测试文件 `*.test.ts` 放在被测文件旁边。
 - `migrations/`：表结构，`NNNN_名字.sql`，编号从 1 开始连续。
 - `data/`：默认的数据库位置（已被 git 忽略）。
@@ -56,7 +62,7 @@ npx vitest run src/archive/userId.test.ts # 只跑单个文件
 - 用中文回答用户。
 - 文档跟着代码走：改了 `docs/` 或本文件描述的行为、结构或边界，就在同一次提交里改文档；补上 `docs/TODO.md` 里的某个缺口后，删掉那一项。不另写“交接/现状”汇总文档，这种文档没人维护，很快就会过时。
 - 测试按改动范围分级，提交前（或一组改动收尾时）跑一次完整测试：
-  - 只改 `src/archive/`：`npx vitest run src/archive`
+  - 只改 `src/archive/` 或 `src/shared/`：`npx vitest run src/archive src/shared`，改了 `src/shared/` 还要跑 `npm run typecheck`（两边都引用它）
   - 改 `src/server/` 或 `migrations/`：`npx vitest run src/server`
   - 只改 `src/web/`：`npm run typecheck`，必要时起开发服务器看一眼
   - 收尾或提交前：`npm run check`

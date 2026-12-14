@@ -1,12 +1,14 @@
 import { useState } from "react";
-import { ArchiveError, readSnapshot, type Snapshot } from "../archive";
+import { readSnapshot } from "../archive";
 import { openZipArchive } from "../archive/zip";
+import type { ApiError, ImportBody, ImportResult, KindResult } from "../shared/api";
+import type { Snapshot } from "../shared/snapshot";
 
 type State =
   | { status: "idle" }
-  | { status: "reading"; fileName: string }
-  | { status: "done"; fileName: string; snapshot: Snapshot; ms: number }
-  | { status: "error"; fileName: string; message: string };
+  | { status: "working"; step: string }
+  | { status: "done"; snapshot: Snapshot; result: ImportResult }
+  | { status: "error"; message: string };
 
 async function readZip(file: File): Promise<Snapshot> {
   const zip = await openZipArchive(file);
@@ -17,49 +19,75 @@ async function readZip(file: File): Promise<Snapshot> {
   }
 }
 
+async function upload(snapshot: Snapshot): Promise<ImportResult> {
+  const res = await fetch("/api/snapshots", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ source: "archive", snapshot } satisfies ImportBody),
+  });
+  const body = (await res.json().catch(() => null)) as unknown;
+  if (!res.ok) throw new Error((body as ApiError | null)?.message ?? `导入失败（HTTP ${res.status}）`);
+  return body as ImportResult;
+}
+
 export function App() {
   const [state, setState] = useState<State>({ status: "idle" });
 
   const onFile = async (file: File | undefined) => {
     if (!file) return;
-    setState({ status: "reading", fileName: file.name });
-    const start = performance.now();
     try {
+      setState({ status: "working", step: `正在读取 ${file.name}…` });
       const snapshot = await readZip(file);
-      setState({ status: "done", fileName: file.name, snapshot, ms: performance.now() - start });
+      setState({ status: "working", step: `正在导入 @${snapshot.account.username} 的快照…` });
+      setState({ status: "done", snapshot, result: await upload(snapshot) });
     } catch (e) {
-      const message = e instanceof ArchiveError ? e.message : `读取失败：${String(e)}`;
-      setState({ status: "error", fileName: file.name, message });
+      setState({ status: "error", message: e instanceof Error ? e.message : String(e) });
     }
   };
 
   return (
     <main>
       <h1>X Follower</h1>
-      <p>选择 X 的账号数据归档（zip）。只在浏览器里读取 follower 和 following，暂不上传。</p>
-      <input type="file" accept=".zip,application/zip" onChange={(e) => void onFile(e.target.files?.[0])} />
-      {state.status === "reading" && <p>正在读取 {state.fileName}…</p>}
-      {state.status === "error" && <p role="alert">{state.fileName}：{state.message}</p>}
-      {state.status === "done" && <SnapshotSummary {...state} />}
+      <p>选择 X 的账号数据归档（zip）。只在浏览器里读出 follower 和 following 的 ID 列表上传，其他内容不离开浏览器。</p>
+      <input
+        type="file"
+        accept=".zip,application/zip"
+        disabled={state.status === "working"}
+        onChange={(e) => {
+          void onFile(e.target.files?.[0]);
+          e.target.value = "";
+        }}
+      />
+      {state.status === "working" && <p>{state.step}</p>}
+      {state.status === "error" && <p role="alert">{state.message}</p>}
+      {state.status === "done" && <ImportSummary {...state} />}
     </main>
   );
 }
 
-function SnapshotSummary({ snapshot: s, ms }: { snapshot: Snapshot; ms: number }) {
+function ImportSummary({ snapshot, result }: { snapshot: Snapshot; result: ImportResult }) {
+  const when = (t: string) => new Date(t).toLocaleString();
   return (
-    <dl>
-      <dt>账号</dt>
-      <dd>
-        @{s.account.username}（{s.account.displayName}，ID {s.account.id}）
-      </dd>
-      <dt>归档生成时间</dt>
-      <dd>{new Date(s.takenAt).toLocaleString()}</dd>
-      <dt>Follower</dt>
-      <dd>{s.followers.length} 人</dd>
-      <dt>Following</dt>
-      <dd>{s.following.length} 人</dd>
-      <dt>读取耗时</dt>
-      <dd>{Math.round(ms)} ms</dd>
-    </dl>
+    <section>
+      <h2>
+        @{snapshot.account.username} · {when(snapshot.takenAt)}
+      </h2>
+      <p>
+        {result.baseline
+          ? "这是该账号的第一份快照，作为基线：现有的人都记为关注，关注时间未知。"
+          : `变化发生在 ${when(result.previousTakenAt!)} 到 ${when(snapshot.takenAt)} 之间。`}
+      </p>
+      <KindRow label="Follower" r={result.follower} baseline={result.baseline} />
+      <KindRow label="Following" r={result.following} baseline={result.baseline} />
+    </section>
+  );
+}
+
+function KindRow({ label, r, baseline }: { label: string; r: KindResult; baseline: boolean }) {
+  return (
+    <p>
+      {label}：共 {r.total} 人
+      {!baseline && `；新增 ${r.followed}，取关 ${r.unfollowed}，取关后又关注 ${r.refollowed}`}
+    </p>
   );
 }

@@ -1,34 +1,34 @@
--- 设计见 docs/architecture.md「数据模型」。
+-- 设计见 docs/architecture.md「数据模型」。还没发布，开发期间直接改这个文件。
 
--- 被追踪的账号（自己能登录的号）。资料取自最近一次导入的归档 manifest。
+-- 被追踪的账号（自己能登录的号）。资料取自最近一次快照。
 CREATE TABLE accounts (
-  account_id   TEXT PRIMARY KEY,           -- X 的用户 ID，超过 2^53，按字符串存
+  account_id   TEXT PRIMARY KEY,            -- X 的用户 ID，超过 2^53，按字符串存
   username     TEXT NOT NULL,
   display_name TEXT NOT NULL
 );
 
--- 每份归档一行，同时包含 follower 和 following 两份列表。
-CREATE TABLE imports (
-  account_id      TEXT NOT NULL REFERENCES accounts(account_id),
-  seq             INTEGER NOT NULL,         -- 该账号的第几次导入，从 1 开始
-  generated_at    TEXT NOT NULL,            -- 归档 manifest 的 generationDate
-  imported_at     TEXT NOT NULL,
-  follower_count  INTEGER NOT NULL,
-  following_count INTEGER NOT NULL,
-  PRIMARY KEY (account_id, seq),
-  UNIQUE (account_id, generated_at)
+-- 每看过一次完整列表（一次快照）记一行，即使没有任何变化。不存人数：人数从 events 算。
+CREATE TABLE snapshots (
+  snapshot_id INTEGER PRIMARY KEY AUTOINCREMENT,
+  account_id  TEXT NOT NULL REFERENCES accounts(account_id),
+  source      TEXT NOT NULL,                -- 'archive'；以后有 'api'、'graphql'
+  taken_at    TEXT NOT NULL,                -- ISO 8601（UTC，带毫秒），字符串顺序即时间顺序
+  imported_at TEXT NOT NULL,
+  UNIQUE (account_id, taken_at)
 );
 
--- 区间表：源数据。第 k 次导入的快照 = start_seq <= k AND (end_seq IS NULL OR k < end_seq)，按 sort_key 降序。
-CREATE TABLE relations (
-  account_id TEXT NOT NULL,
-  kind       TEXT NOT NULL CHECK (kind IN ('follower', 'following')),
-  user_id    TEXT NOT NULL,
-  start_seq  INTEGER NOT NULL,
-  end_seq    INTEGER,                       -- 空 = 到最近一次导入仍存在
-  sort_key   INTEGER NOT NULL,              -- 越大越晚关注
-  PRIMARY KEY (account_id, kind, user_id, start_seq),
-  FOREIGN KEY (account_id, start_seq) REFERENCES imports(account_id, seq)
+-- 源数据：关注关系的变化。一个账号的一个人的一次变化是一行。
+-- 当前列表 = 每个 user_id 最近一条事件是 follow 的那些人，按 seq 降序（越大越晚关注）。
+CREATE TABLE events (
+  seq         INTEGER PRIMARY KEY AUTOINCREMENT, -- 只增不复用，表示先后顺序
+  account_id  TEXT NOT NULL REFERENCES accounts(account_id),
+  kind        TEXT NOT NULL CHECK (kind IN ('follower', 'following')),
+  user_id     TEXT NOT NULL,
+  type        TEXT NOT NULL CHECK (type IN ('follow', 'unfollow')),
+  not_before  TEXT,                         -- 最早可能的时间；空 = 不知道（基线）
+  not_after   TEXT NOT NULL,                -- 最晚可能的时间；webhook 这类精确事件两者相同
+  snapshot_id INTEGER REFERENCES snapshots(snapshot_id) -- 由哪次快照比对出来；直接收到的事件为空
 );
 
-CREATE INDEX relations_by_end ON relations (account_id, kind, end_seq);
+CREATE INDEX events_by_user ON events (account_id, kind, user_id, seq);
+CREATE INDEX events_by_time ON events (account_id, not_after);

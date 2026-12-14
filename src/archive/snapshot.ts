@@ -1,16 +1,8 @@
 import { ArchiveError } from "./errors";
 import { MANIFEST_PATH, parseManifest } from "./manifest";
-import { joinRelationParts, parseRelationPart, type RelationKind } from "./relationList";
-
-/** 一次快照：某个账号在某个时刻的 follower / following 列表。和数据源无关，以后的 API、GraphQL 也产出这个结构。 */
-export interface Snapshot {
-  account: { id: string; username: string; displayName: string };
-  /** 快照时间（ISO 8601）。归档里取 manifest 的 generationDate。 */
-  takenAt: string;
-  /** 越靠前越晚关注。 */
-  followers: string[];
-  following: string[];
-}
+import type { RelationKind } from "../shared/snapshot";
+import { joinRelationParts, parseRelationPart } from "./relationList";
+import type { Snapshot } from "../shared/snapshot";
 
 /** 按归档内的路径（如 data/manifest.js）读文本，不存在时返回 undefined。zip、目录、测试数据各自实现。 */
 export interface ArchiveFiles {

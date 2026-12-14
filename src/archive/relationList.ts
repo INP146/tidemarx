@@ -1,9 +1,8 @@
 import { parseAssignment } from "./assignment";
 import { ArchiveError } from "./errors";
 import type { ManifestFile } from "./manifest";
-import { isUserId } from "./userId";
-
-export type RelationKind = "follower" | "following";
+import type { RelationKind } from "../shared/snapshot";
+import { isUserId } from "../shared/userId";
 
 /**
  * 解析 follower.js / following.js 的一个 part，返回 ID 列表，保持文件里的顺序（越靠前越晚关注）。
