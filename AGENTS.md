@@ -11,8 +11,8 @@
 - `src/web/`：前端（React），只在浏览器里跑。类型检查用 `tsconfig.web.json`（有 DOM，没有 Node 类型）。
 - `src/server/`：后端。类型检查用 `tsconfig.server.json`（有 Node 类型，没有 DOM）。
   - `main.ts`：进程入口，读环境变量（`X_FOLLOWER_DB`、`PORT`、`HOST`）、打开数据库、启动 HTTP 服务；生产模式下同时提供 `dist/web` 的页面。
-  - `app.ts`：所有 `/api` 路由，数据库从外面传进来，测试时传内存数据库。
-  - `store.ts`：读写事件：`currentList`（从事件算出当前列表）、`importSnapshot`（比对、写入、核对，在一个事务里完成）。
+  - `app.ts`：所有 `/api` 路由（导入和读取，列表见 `docs/architecture.md`“读取接口”），数据库从外面传进来，测试时传内存数据库。
+  - `store.ts`：读写事件：`currentList`（从事件算出当前列表）、`importSnapshot`（比对、写入、核对，在一个事务里完成），以及读取接口用的查询（快照时间线、账号汇总、单人历史）。
   - `diff.ts`：比对算法，纯函数（规则见 `docs/architecture.md`“比对算法”）。
   - `db.ts`：打开 SQLite，并在启动时执行 `migrations/` 里没跑过的迁移；已执行的迁移文件被改过就拒绝启动（规则见 `docs/architecture.md`“数据库版本”）。
 - `src/archive/`：归档解析（前端用，Node 里测试），不依赖 DOM，也不依赖 Node（读法见 `docs/architecture.md`“代码里怎么读”）。

@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { readSnapshot } from "../archive";
 import { openZipArchive } from "../archive/zip";
-import type { ApiError, ImportBody, ImportResult, KindResult } from "../shared/api";
+import type { ApiError, ImportBody, KindChanges, SnapshotChanges } from "../shared/api";
 import type { Snapshot } from "../shared/snapshot";
 
 type State =
   | { status: "idle" }
   | { status: "working"; step: string }
-  | { status: "done"; snapshot: Snapshot; result: ImportResult }
+  | { status: "done"; snapshot: Snapshot; result: SnapshotChanges }
   | { status: "error"; message: string };
 
 async function readZip(file: File): Promise<Snapshot> {
@@ -19,7 +19,7 @@ async function readZip(file: File): Promise<Snapshot> {
   }
 }
 
-async function upload(snapshot: Snapshot): Promise<ImportResult> {
+async function upload(snapshot: Snapshot): Promise<SnapshotChanges> {
   const res = await fetch("/api/snapshots", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -27,7 +27,7 @@ async function upload(snapshot: Snapshot): Promise<ImportResult> {
   });
   const body = (await res.json().catch(() => null)) as unknown;
   if (!res.ok) throw new Error((body as ApiError | null)?.message ?? `导入失败（HTTP ${res.status}）`);
-  return body as ImportResult;
+  return body as SnapshotChanges;
 }
 
 export function App() {
@@ -65,7 +65,7 @@ export function App() {
   );
 }
 
-function ImportSummary({ snapshot, result }: { snapshot: Snapshot; result: ImportResult }) {
+function ImportSummary({ snapshot, result }: { snapshot: Snapshot; result: SnapshotChanges }) {
   const when = (t: string) => new Date(t).toLocaleString();
   return (
     <section>
@@ -83,11 +83,11 @@ function ImportSummary({ snapshot, result }: { snapshot: Snapshot; result: Impor
   );
 }
 
-function KindRow({ label, r, baseline }: { label: string; r: KindResult; baseline: boolean }) {
+function KindRow({ label, r, baseline }: { label: string; r: KindChanges; baseline: boolean }) {
   return (
     <p>
       {label}：共 {r.total} 人
-      {!baseline && `；新增 ${r.followed}，取关 ${r.unfollowed}，取关后又关注 ${r.refollowed}`}
+      {!baseline && `；新增 ${r.followed.length}，取关 ${r.unfollowed.length}，取关后又关注 ${r.refollowed.length}`}
     </p>
   );
 }

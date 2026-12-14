@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApi } from "./app";
 import { type DB, openDatabase } from "./db";
 
@@ -28,7 +28,7 @@ it("reports healthy once migrations are applied", async () => {
 it("imports a snapshot", async () => {
   const res = await post({ source: "archive", snapshot });
   expect(res.status).toBe(200);
-  expect(await res.json()).toMatchObject({ baseline: true, follower: { followed: 2, total: 2 } });
+  expect(await res.json()).toMatchObject({ baseline: true, follower: { total: 2, followed: [] } });
 });
 
 it("returns 409 for a snapshot that is not newer", async () => {
@@ -49,4 +49,75 @@ it("validates the body", async () => {
   }
   const res = await api.request("/snapshots", { method: "POST", body: "not json" });
   expect(res.status).toBe(400);
+});
+
+describe("read endpoints", () => {
+  const get = async (path: string) => {
+    const res = await api.request(path);
+    return { status: res.status, body: (await res.json()) as any };
+  };
+
+  beforeEach(async () => {
+    await post({ source: "archive", snapshot: { ...snapshot, following: ["7"] } });
+    await post({
+      source: "archive",
+      snapshot: { ...snapshot, takenAt: "2026-02-01T00:00:00.000Z", followers: ["3", "1"], following: ["7"] },
+    });
+  });
+
+  it("lists accounts with counts from the latest snapshot", async () => {
+    expect((await get("/accounts")).body).toEqual([
+      { id: "100", username: "me", displayName: "Me", snapshots: 2, lastTakenAt: "2026-02-01T00:00:00.000Z", followers: 2, following: 1 },
+    ]);
+  });
+
+  it("lists snapshots newest first with their changes", async () => {
+    const { body } = await get("/accounts/100/snapshots");
+    expect(body).toHaveLength(2);
+    expect(body[0]).toMatchObject({
+      takenAt: "2026-02-01T00:00:00.000Z",
+      previousTakenAt: "2026-01-01T00:00:00.000Z",
+      baseline: false,
+      follower: { total: 2, followed: ["3"], unfollowed: ["2"], refollowed: [] },
+      following: { total: 1, followed: [], unfollowed: [], refollowed: [] },
+    });
+    expect(body[1]).toMatchObject({ baseline: true, previousTakenAt: null, follower: { total: 2, followed: [] } });
+  });
+
+  it("pages through the current list with each follow window", async () => {
+    expect((await get("/accounts/100/relations/follower")).body).toEqual({
+      total: 2,
+      offset: 0,
+      items: [
+        { userId: "3", notBefore: "2026-01-01T00:00:00.000Z", notAfter: "2026-02-01T00:00:00.000Z" },
+        { userId: "1", notBefore: null, notAfter: "2026-01-01T00:00:00.000Z" },
+      ],
+    });
+    const page = (await get("/accounts/100/relations/follower?offset=1&limit=1")).body;
+    expect(page).toMatchObject({ total: 2, offset: 1, items: [{ userId: "1" }] });
+  });
+
+  it("returns one person's history in both relations", async () => {
+    expect((await get("/accounts/100/users/2")).body).toEqual({
+      userId: "2",
+      follower: [
+        { type: "follow", notBefore: null, notAfter: "2026-01-01T00:00:00.000Z", snapshotId: 1 },
+        { type: "unfollow", notBefore: "2026-01-01T00:00:00.000Z", notAfter: "2026-02-01T00:00:00.000Z", snapshotId: 2 },
+      ],
+      following: [],
+    });
+  });
+
+  it("rejects bad parameters and unknown accounts", async () => {
+    for (const [path, status] of [
+      ["/accounts/abc/snapshots", 400],
+      ["/accounts/999/snapshots", 404],
+      ["/accounts/100/relations/friends", 400],
+      ["/accounts/100/relations/follower?limit=0", 400],
+      ["/accounts/100/relations/follower?offset=-1", 400],
+      ["/accounts/100/users/x", 400],
+    ] as const) {
+      expect((await get(path)).status, path).toBe(status);
+    }
+  });
 });
