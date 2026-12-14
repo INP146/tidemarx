@@ -14,7 +14,7 @@
   - `app.ts`：所有 `/api` 路由，数据库从外面传进来，测试时传内存数据库。
   - `store.ts`：读写事件：`currentList`（从事件算出当前列表）、`importSnapshot`（比对、写入、核对，在一个事务里完成）。
   - `diff.ts`：比对算法，纯函数（规则见 `docs/architecture.md`“比对算法”）。
-  - `db.ts`：打开 SQLite，并在启动时执行 `migrations/` 里没跑过的迁移（版本、备份、拒绝降级的规则见 `docs/architecture.md`“数据库版本”）。
+  - `db.ts`：打开 SQLite，并在启动时执行 `migrations/` 里没跑过的迁移；已执行的迁移文件被改过就拒绝启动（规则见 `docs/architecture.md`“数据库版本”）。
 - `src/archive/`：归档解析（前端用，Node 里测试），不依赖 DOM，也不依赖 Node（读法见 `docs/architecture.md`“代码里怎么读”）。
   - `snapshot.ts`：入口 `readSnapshot` 和 `ArchiveFiles` 类型。
   - `manifest.ts`、`relationList.ts`、`assignment.ts`：分别解析 manifest、follower/following 的 part，以及 `window.xxx = <JSON>` 这种文件格式。
