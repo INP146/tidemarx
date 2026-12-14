@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { type DB, migrationHash, openDatabase, readMigrations } from "./db";
+import { DEV_VERSION, openDatabase, readSchema, schemaHash } from "./db";
 
 let dir: string;
 let file: string;
@@ -12,66 +12,49 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-const m = (version: number, sql: string) => ({ version, name: `000${version}_m.sql`, sql });
-const A = m(1, "CREATE TABLE a (x);");
-const B = m(2, "CREATE TABLE b (y);");
-const appliedVersions = (db: DB) => db.prepare("SELECT version FROM schema_migrations").pluck().all();
+const A = "CREATE TABLE a (x);";
 
-it("applies every migration in the repo to an empty database", () => {
+it("creates the repo's schema in an empty database and records its version", () => {
   const db = openDatabase(":memory:");
-  expect(appliedVersions(db)).toHaveLength(readMigrations().length);
+  expect(db.prepare("SELECT version, schema_sha256 FROM data_version").get()).toEqual({ version: DEV_VERSION, schema_sha256: schemaHash(readSchema()) });
+  expect(db.prepare("SELECT name FROM sqlite_master WHERE name = 'events'").get()).toBeDefined();
   db.close();
 });
 
-it("applies only pending migrations and backs up the file first", () => {
-  openDatabase(file, [A]).close();
-  const db = openDatabase(file, [A, B]);
-  expect(appliedVersions(db)).toEqual([1, 2]);
-  db.close();
-  expect(fs.readdirSync(dir).some((f) => f.startsWith("db.sqlite.bak-v1-"))).toBe(true);
-});
-
-it("opens again without changes when nothing is pending", () => {
-  openDatabase(file, [A, B]).close();
-  const db = openDatabase(file, [A, B]);
-  expect(appliedVersions(db)).toEqual([1, 2]);
-  db.close();
-  expect(fs.readdirSync(dir).some((f) => f.includes(".bak-"))).toBe(false);
-});
-
-it("refuses to open a database newer than the code", () => {
-  openDatabase(file, [A, B]).close();
-  expect(() => openDatabase(file, [A])).toThrow(/请更新程序/);
-});
-
-it("refuses to open when an applied migration was edited afterwards", () => {
-  openDatabase(file, [A, B]).close();
-  expect(() => openDatabase(file, [A, m(2, "CREATE TABLE b (y, z);")])).toThrow(/0002_m\.sql 在执行过之后被改过/);
-});
-
-it("ignores line-ending differences in migration files", () => {
-  openDatabase(file, [m(1, "CREATE TABLE a (x);\nCREATE TABLE b (y);\n")]).close();
-  expect(() => openDatabase(file, [m(1, "CREATE TABLE a (x);\r\nCREATE TABLE b (y);\r\n")]).close()).not.toThrow();
-  expect(migrationHash("a\r\nb")).toBe(migrationHash("a\nb"));
-});
-
-it("refuses a database that has tables but no migration records", () => {
-  const raw = openDatabase(file, []);
-  raw.exec("CREATE TABLE legacy (x)");
-  raw.close();
-  expect(() => openDatabase(file, [A])).toThrow(/已有表（legacy）/);
-});
-
-it("rolls back a failing migration and records nothing", () => {
-  expect(() => openDatabase(file, [m(1, "CREATE TABLE a (x); SELECT * FROM missing;")])).toThrow();
-  const db = openDatabase(file, []);
-  expect(appliedVersions(db)).toEqual([]);
-  expect(db.prepare("SELECT name FROM sqlite_master WHERE name = 'a'").get()).toBeUndefined();
+it("opens a database built from the same schema again", () => {
+  openDatabase(file, A).close();
+  const db = openDatabase(file, A);
+  expect(db.prepare("SELECT COUNT(*) FROM data_version").pluck().get()).toBe(1);
   db.close();
 });
 
-it("rejects gaps in migration numbering", () => {
-  fs.writeFileSync(path.join(dir, "0001_a.sql"), "");
-  fs.writeFileSync(path.join(dir, "0003_c.sql"), "");
-  expect(() => readMigrations(dir)).toThrow(/不连续/);
+it("refuses a database built from a different schema, and says to rebuild it", () => {
+  openDatabase(file, A).close();
+  expect(() => openDatabase(file, "CREATE TABLE a (x, y);")).toThrow(/schema\.sql 改过.*删掉/);
+});
+
+it("ignores line-ending differences in the schema", () => {
+  openDatabase(file, "CREATE TABLE a (x);\nCREATE TABLE b (y);\n").close();
+  expect(() => openDatabase(file, "CREATE TABLE a (x);\r\nCREATE TABLE b (y);\r\n").close()).not.toThrow();
+});
+
+it("refuses a database from an older development build that has no version record", () => {
+  const legacy = openDatabase(file, A);
+  legacy.exec("DROP TABLE data_version; CREATE TABLE schema_migrations (version)");
+  legacy.close();
+  expect(() => openDatabase(file, A)).toThrow(/更早的开发版建的/);
+});
+
+it("neither reads nor writes data of a version it does not know", () => {
+  const db = openDatabase(file, A);
+  db.prepare("UPDATE data_version SET version = '0.2.0'").run();
+  db.close();
+  expect(() => openDatabase(file, A)).toThrow(/0\.2\.0.*不读也不写/);
+});
+
+it("leaves an empty database empty when the schema fails", () => {
+  expect(() => openDatabase(file, "CREATE TABLE a (x); SELECT * FROM missing;")).toThrow();
+  const db = openDatabase(file, A);
+  expect(db.prepare("SELECT version FROM data_version").pluck().get()).toBe(DEV_VERSION);
+  db.close();
 });

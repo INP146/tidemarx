@@ -19,7 +19,7 @@
   - `app.ts`：所有 `/api` 路由（导入和读取，列表见 `docs/architecture.md`“读取接口”），数据库从外面传进来，测试时传内存数据库。
   - `store.ts`：读写事件：`currentList`（从事件算出当前列表）、`importSnapshot`（比对、写入、核对，在一个事务里完成），以及读取接口用的查询（快照时间线、账号汇总、单人历史）。
   - `diff.ts`：比对算法，纯函数（规则见 `docs/architecture.md`“比对算法”）。
-  - `db.ts`：打开 SQLite，并在启动时执行 `migrations/` 里没跑过的迁移；已执行的迁移文件被改过就拒绝启动（规则见 `docs/architecture.md`“数据库版本”）。
+  - `db.ts`：打开 SQLite。空库按 `schema.sql` 新建并记下数据版本；已有的库是用另一份结构建的就拒绝打开（规则见 `docs/architecture.md`“数据库版本”）。
 - `src/archive/`：归档解析（前端用，Node 里测试），不依赖 DOM，也不依赖 Node（读法见 `docs/architecture.md`“代码里怎么读”）。
   - `snapshot.ts`：入口 `readSnapshot` 和 `ArchiveFiles` 类型。
   - `manifest.ts`、`relationList.ts`、`assignment.ts`：分别解析 manifest、follower/following 的 part，以及 `window.xxx = <JSON>` 这种文件格式。
@@ -32,7 +32,7 @@
   - `userId.ts`：X 用户 ID 的校验（字符串，超过 2^53）。
   - `collector.ts`：采集相关接口的请求体 schema、响应类型，以及粘贴 cookie 的解析（`parseXCookies`）。
 - 测试文件 `*.test.ts` 放在被测文件旁边。
-- `migrations/`：表结构，`NNNN_名字.sql`，编号从 1 开始连续。
+- `schema.sql`：当前的表结构，只有这一份。第一版发布前直接改，开发用的数据库删掉重建。
 - `data/`：默认的数据库位置（已被 git 忽略）。
 - 配置：`vite.config.ts` 管前端开发和构建（开发时把 `/api` 转发到 8787 端口）；`vitest.config.ts` 管测试。
 - `.local/` 只留在本机的文件（已被 git 忽略）：临时脚本、调试输出、截图、下载的数据等，不提交。
@@ -43,7 +43,7 @@
 # 安装依赖（用 npm 11，原因见“已知坑”）
 npx npm@11.6.2 ci
 
-# 本地开发：前端（Vite，5173）+ 后端（tsx watch，8787）一条命令启动，迁移在后端启动时自动执行
+# 本地开发：前端（Vite，5173）+ 后端（tsx watch，8787）一条命令启动，数据库不存在时后端按 `schema.sql` 新建
 npm run dev
 
 # 构建前端，再以生产模式运行（同一个进程提供页面和 API）
@@ -69,7 +69,7 @@ npx vitest run src/archive/userId.test.ts # 只跑单个文件
 - 文档跟着代码走：改了 `docs/` 或本文件描述的行为、结构或边界，就在同一次提交里改文档；补上 `docs/TODO.md` 里的某个缺口后，删掉那一项。不另写“交接/现状”汇总文档，这种文档没人维护，很快就会过时。
 - 测试按改动范围分级，提交前（或一组改动收尾时）跑一次完整测试：
   - 只改 `src/archive/` 或 `src/shared/`：`npx vitest run src/archive src/shared`，改了 `src/shared/` 还要跑 `npm run typecheck`（两边都引用它）
-  - 改 `src/server/` 或 `migrations/`：`npx vitest run src/server`
+  - 改 `src/server/` 或 `schema.sql`：`npx vitest run src/server`
   - 只改 `src/web/`：`npm run typecheck`，必要时起开发服务器看一眼
   - 收尾或提交前：`npm run check`
 - 可以直接做、不用先问：安装依赖，跑开发服务器，在 `.local/` 下建临时数据库做试验。
@@ -93,15 +93,12 @@ npx vitest run src/archive/userId.test.ts # 只跑单个文件
 
 ## 不可逆的东西（必读）
 
-<!--
-指丢了就找不回、改了就收不回的东西：用户数据格式、对外 API、已发布的版本、生产环境、密钥。
-每一项写清楚：
-- 改动前要读哪份文档（持久化数据见 docs/data-versioning.md，发布见 docs/release.md）
-- 要做什么（迁移步骤、版本号、兼容层）
-- 由哪个检查兜底（测试、脚本 check、CI）。规则只写在文档里不够，能让测试或脚本拦住的就让它们拦住。
-- 哪些状态看起来不对、但是有意为之，不要去“修正”
-没有这类东西就删掉本节。
--->
+- **数据库的格式**（`schema.sql`，以及以后发布版写下的数据）：
+  - 改动前读 `docs/data-versioning.md` 和 `docs/architecture.md`“数据库版本”。
+  - 第一版发布前：直接改 `schema.sql`，开发用的数据库删掉重建（删 `data/` 里的库由用户决定）。不要写编号迁移、不要加“兼容旧开发库”的代码，开发期的数据不保留是有意的。
+  - 第一版发布后：照 `.local/examples` 的 Readling 做迁移链（数据版本 = 应用版本，开发中的一步叫 `next`），已发布版本的结构和步骤冻结。
+  - 兜底：`db.ts` 拒绝打开结构哈希对不上、或者版本不认识的库；`src/server/db.test.ts` 覆盖这些情况。
+- **还没发布过任何版本**：没有版本号、发布脚本和 CI，第一次发布前按 `docs/release.md` 补齐（见 `docs/TODO.md`）。
 
 ## 设计原则（教训）
 

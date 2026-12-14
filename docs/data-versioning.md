@@ -25,4 +25,14 @@
 - 发布脚本的 `check` 核对迁移链、快照、步骤、夹具与 git tag 是否一致。
 
 ## 实现
-<!-- 版本记录放在哪、迁移链定义在哪、快照和步骤的目录结构、重建怎么触发、迁移状态在界面上哪里能看到。 -->
+
+参考实现是 `.local/examples` 里的 Readling（`DataVersion.swift`、`Migrator.swift`、`Snapshots/`、`Migrations/`、`DataMigrationTests.swift`、`Tools/app_release.py`），照它的结构改写成 SQLite 的版本。
+
+- **现在（第一版发布前）**：还没有迁移链。表结构只有 `schema.sql`，数据库的 `data_version` 表记 `dev` 和建库时的结构哈希，对不上就拒绝打开、提示删掉重建（`src/server/db.ts`，详见 `docs/architecture.md`“数据库版本”）。开发期的数据不保留。
+- **第一版发布时要做的**（还没做，见 `docs/TODO.md`）：
+  - `data_version` 记应用版本；开发版记 `<上一个已发布版本>+next`。
+  - 迁移链：已发布版本依次排列，最后是 `next`。相邻版本之间一个步骤（SQL 或 TS），按版本命名，开发中的叫 `<上一版>_to_next`。
+  - 每个已发布版本冻结一份结构（如 `schemas/<版本>.sql`），步骤只依赖冻结的结构。
+  - 执行：迁移前先 `VACUUM INTO` 备份整库，所有步骤在一个事务里执行，失败整体回滚。
+  - 兜底测试：每个已发布版本的真实数据库夹具（`post-release` 用 tag 上的代码生成）都能迁移到当前版本，迁移后的结构和用当前 `schema.sql` 新建的库一致，现行代码能读。
+  - 发布脚本的 `prepare` 给 `next` 定版本号，`check` 核对迁移链、冻结结构、夹具和 tag，`post-release` 冻结夹具并开启新的 `next`。

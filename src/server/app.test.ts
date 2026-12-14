@@ -20,7 +20,7 @@ const snapshot = {
   following: [],
 };
 
-it("reports healthy once migrations are applied", async () => {
+it("reports healthy once the schema is in place", async () => {
   const res = await api.request("/health");
   expect(await res.json()).toEqual({ ok: true, snapshots: 0 });
 });

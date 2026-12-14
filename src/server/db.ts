@@ -5,97 +5,75 @@ import Database from "better-sqlite3";
 
 export type DB = Database.Database;
 
-const MIGRATIONS_DIR = path.join(import.meta.dirname, "../../migrations");
-const MIGRATION_FILE = /^(\d{4})_[a-z0-9_]+\.sql$/;
+// 数据库版本（规则见 docs/architecture.md「数据库版本」和 docs/data-versioning.md）。
+//
+// 第一版发布前没有迁移链：表结构只有 schema.sql 这一份，改了它，开发用的数据库就删掉重建。
+// 数据库里记下建库时的结构哈希，对不上就拒绝打开，免得旧结构的库到运行时才出错。
+// 第一版发布时照 .local/examples（Readling）改成按应用版本的迁移链：数据版本记应用版本，
+// 开发版记 `<上一版>+next`，相邻版本之间一个步骤，已发布版本冻结结构并保存夹具。
 
-export interface Migration {
-  version: number;
-  name: string;
-  sql: string;
-}
+const SCHEMA_FILE = path.join(import.meta.dirname, "../../schema.sql");
 
-/** 迁移内容的哈希。先把换行统一成 \n，免得 git 在某些系统上转换换行符后误报“被改过”。 */
-export function migrationHash(sql: string): string {
+/** 第一版发布前的数据版本。发布后换成应用版本。 */
+export const DEV_VERSION = "dev";
+
+/** 记录这个库的数据版本，只有一行。不放在 schema.sql 里：它记的正是 schema.sql 的哈希。 */
+const DATA_VERSION_TABLE = `CREATE TABLE data_version (
+  id            INTEGER PRIMARY KEY CHECK (id = 1),
+  version       TEXT NOT NULL,   -- 第一版发布前是 'dev'
+  schema_sha256 TEXT NOT NULL,   -- 建库时 schema.sql 的哈希
+  created_at    TEXT NOT NULL
+)`;
+
+/** 表结构的哈希。先把换行统一成 \n，免得 git 在某些系统上转换换行符后误报“结构变了”。 */
+export function schemaHash(sql: string): string {
   return createHash("sha256").update(sql.replace(/\r\n?/g, "\n")).digest("hex");
 }
 
-/** 读 migrations/ 下的 SQL 文件。编号必须从 1 开始连续，否则直接报错，不猜测。 */
-export function readMigrations(dir = MIGRATIONS_DIR): Migration[] {
-  const migrations = fs
-    .readdirSync(dir)
-    .filter((f) => f.endsWith(".sql"))
-    .map((name) => {
-      const m = MIGRATION_FILE.exec(name);
-      if (!m) throw new Error(`迁移文件名不合规：${name}（应为 0001_xxx.sql）`);
-      return { version: Number(m[1]), name, sql: fs.readFileSync(path.join(dir, name), "utf8") };
-    })
-    .sort((a, b) => a.version - b.version);
-  migrations.forEach((m, i) => {
-    if (m.version !== i + 1) throw new Error(`迁移编号不连续：期望 ${i + 1}，实际 ${m.name}`);
-  });
-  return migrations;
+export function readSchema(file = SCHEMA_FILE): string {
+  return fs.readFileSync(file, "utf8");
 }
 
+/** 发布前的规矩：开发期的数据不保留，结构变了就删掉重建。 */
+const rebuildHint = (file: string) =>
+  file === ":memory:" ? "" : `第一版发布前不做迁移：确认数据可以丢弃后，停掉服务，删掉 ${file}（连同 -wal、-shm），再启动会按当前结构新建。`;
+
 /**
- * 打开数据库并应用未执行的迁移。
- * - 执行过哪些迁移只记在 schema_migrations 表里（版本、文件名、内容哈希）。
- * - 已执行的迁移文件内容变了（哈希对不上）就拒绝打开：数据库不会重跑它，表结构会和代码对不上。
- * - 数据库里的迁移比代码多（旧代码打开新数据）就拒绝打开，不带着数据降级。
- * - 文件数据库在执行新迁移前先用 VACUUM INTO 备份。
+ * 打开数据库。空库按 schema.sql 新建并记下数据版本；已有的库必须是用同一份结构建的，否则拒绝打开。
  */
-export function openDatabase(file: string, migrations = readMigrations()): DB {
+export function openDatabase(file: string, schema = readSchema()): DB {
   if (file !== ":memory:") fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new Database(file);
   try {
     db.pragma("journal_mode = WAL");
     db.pragma("foreign_keys = ON");
-    db.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
-      version    INTEGER PRIMARY KEY,
-      name       TEXT NOT NULL,
-      sha256     TEXT NOT NULL,
-      applied_at TEXT NOT NULL
-    )`);
 
-    const applied = db
-      .prepare("SELECT version, name, sha256 FROM schema_migrations ORDER BY version")
-      .all() as { version: number; name: string; sha256: string }[];
-    if (applied.length === 0) {
-      const tables = db
-        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN ('schema_migrations', 'sqlite_sequence')")
-        .pluck()
-        .all() as string[];
-      if (tables.length > 0) {
-        throw new Error(
-          `数据库 ${file} 里已有表（${tables.join("、")}），却没有迁移记录，可能是早期开发版本建的。确认数据可以丢弃后删掉它重建。`,
-        );
-      }
-    }
-    if (applied.length > migrations.length) {
-      throw new Error(
-        `数据库已执行到迁移 ${applied.at(-1)!.name}，比代码里的 ${migrations.length} 个迁移新，请更新程序`,
-      );
-    }
-    applied.forEach((row, i) => {
-      const m = migrations[i]!;
-      if (row.version !== m.version || row.sha256 !== migrationHash(m.sql)) {
-        throw new Error(
-          `迁移 ${m.name} 在执行过之后被改过（数据库里记录的是 ${row.name}，哈希不一致），` +
-            `数据库的表结构和代码对不上。开发期间：删掉数据库文件 ${file} 重建；` +
-            `已发布后：恢复原文件，改动写成新的迁移。`,
-        );
-      }
-    });
-
-    const pending = migrations.slice(applied.length);
-    if (pending.length > 0 && file !== ":memory:" && applied.length > 0) {
-      db.prepare("VACUUM INTO ?").run(`${file}.bak-v${applied.length}-${Date.now()}`);
-    }
-    const record = db.prepare("INSERT INTO schema_migrations (version, name, sha256, applied_at) VALUES (?, ?, ?, ?)");
-    for (const m of pending) {
+    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").pluck().all() as string[];
+    if (tables.length === 0) {
       db.transaction(() => {
-        db.exec(m.sql);
-        record.run(m.version, m.name, migrationHash(m.sql), new Date().toISOString());
+        db.exec(schema);
+        db.exec(DATA_VERSION_TABLE);
+        db.prepare("INSERT INTO data_version (id, version, schema_sha256, created_at) VALUES (1, ?, ?, ?)").run(
+          DEV_VERSION,
+          schemaHash(schema),
+          new Date().toISOString(),
+        );
       })();
+      return db;
+    }
+
+    if (!tables.includes("data_version")) {
+      throw new Error(`数据库 ${file} 是更早的开发版建的，没有数据版本记录。${rebuildHint(file)}`);
+    }
+    const row = db.prepare("SELECT version, schema_sha256 FROM data_version WHERE id = 1").get() as
+      | { version: string; schema_sha256: string }
+      | undefined;
+    if (row?.version !== DEV_VERSION) {
+      // 不带着数据降级：不认识的版本不读也不写。
+      throw new Error(`数据库 ${file} 的数据版本是 ${row?.version ?? "（空）"}，当前程序不认识，不读也不写。请换用对应版本的程序。`);
+    }
+    if (row.schema_sha256 !== schemaHash(schema)) {
+      throw new Error(`数据库 ${file} 是用另一份表结构建的（之后 schema.sql 改过）。${rebuildHint(file)}`);
     }
     return db;
   } catch (e) {
