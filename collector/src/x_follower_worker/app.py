@@ -8,17 +8,19 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from .errors import WorkerError
+from .jobs import Jobs
 from .logins import Logins
-from .protocol import AddLoginRequest, ErrorBody, Health, Login, ReplaceCookiesRequest
+from .protocol import AddLoginRequest, CollectJob, CollectJobStarted, CollectRequest, ErrorBody, Health, Login, ReplaceCookiesRequest
 
 UserIdPath = Annotated[str, Path(pattern=r"^[1-9][0-9]{0,19}$")]
+JobIdPath = Annotated[str, Path(pattern=r"^[0-9a-f]{32}$")]
 
 
 def _error(status: int, message: str) -> JSONResponse:
     return JSONResponse(ErrorBody(message=message).model_dump(mode="json"), status_code=status)
 
 
-def create_app(logins: Logins) -> FastAPI:
+def create_app(logins: Logins, jobs: Jobs) -> FastAPI:
     app = FastAPI(title="x-follower worker", docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.exception_handler(WorkerError)
@@ -51,5 +53,14 @@ def create_app(logins: Logins) -> FastAPI:
     async def delete_login(user_id: UserIdPath) -> dict:
         await logins.delete(user_id)
         return {}
+
+    @app.post("/collect", status_code=202)
+    async def start_collect(req: CollectRequest) -> CollectJobStarted:
+        # 在后台拉，立刻返回任务 ID（见 jobs.py）；不能采（没有登录、正在采）时当场返回错误。
+        return CollectJobStarted(job_id=jobs.start(req.account_id))
+
+    @app.get("/collect/{job_id}")
+    async def get_collect(job_id: JobIdPath) -> CollectJob:
+        return jobs.get(job_id)
 
     return app

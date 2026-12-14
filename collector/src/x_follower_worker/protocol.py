@@ -66,6 +66,49 @@ class CollectResult(Model):
     following: list[UserId]
 
 
+class ReportedCounts(Model):
+    """资料里显示的人数，拉完资料后才知道。"""
+
+    followers: NonNegativeInt
+    following: NonNegativeInt
+
+
+class CollectProgress(Model):
+    """采集进行到哪了。updated_at 是最近一次有进展的时间：很久不动，多半是在等限流。"""
+
+    phase: Literal["profile", "followers", "following"]
+    followers: NonNegativeInt
+    following: NonNegativeInt
+    reported: ReportedCounts | None
+    updated_at: AwareDatetime
+
+
+class CollectJobStarted(Model):
+    """POST /collect 的响应：采集在后台进行，用 job_id 查进度和结果。"""
+
+    job_id: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
+
+
+class CollectJobRunning(Model):
+    status: Literal["running"]
+    started_at: AwareDatetime
+    progress: CollectProgress
+
+
+class CollectJobDone(Model):
+    status: Literal["done"]
+    result: CollectResult
+
+
+class CollectJobFailed(Model):
+    status: Literal["failed"]
+    message: NonEmpty
+
+
+# GET /collect/{job_id}：按 status 区分。
+CollectJob = Annotated[CollectJobRunning | CollectJobDone | CollectJobFailed, Field(discriminator="status")]
+
+
 # ---- 请求（Node → worker）----
 
 

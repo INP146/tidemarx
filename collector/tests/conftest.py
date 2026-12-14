@@ -1,7 +1,11 @@
+from types import SimpleNamespace
+
 import pytest
 from fastapi.testclient import TestClient
 
 from x_follower_worker.app import create_app
+from x_follower_worker.collect import Collector
+from x_follower_worker.jobs import Jobs
 from x_follower_worker.errors import WorkerError
 from x_follower_worker.logins import Logins
 from x_follower_worker.protocol import Cookies
@@ -46,6 +50,57 @@ def logins(tmp_path, lookup):
     return Logins(tmp_path / "worker", lookup)
 
 
+class FakeListApi:
+    """代替 twscrape.API：profile、followers、following 由测试给出；on_call 可以在请求时动账号池或抛错。"""
+
+    def __init__(self):
+        self.profile = SimpleNamespace(id_str="100", username="me", displayname="Me", followersCount=3, friendsCount=1)
+        self.followers_ids = ["13", "12", "11"]
+        self.following_ids = ["900"]
+        self.on_call = None
+        self.pool = None
+
+    async def _hook(self, what):
+        if self.on_call:
+            await self.on_call(self.pool, what)
+
+    async def user_by_id(self, uid):
+        await self._hook("profile")
+        return self.profile
+
+    async def _users(self, what, ids):
+        await self._hook(what)
+        for i in ids:
+            yield SimpleNamespace(id_str=i)
+
+    def followers(self, uid):
+        return self._users("followers", self.followers_ids)
+
+    def following(self, uid):
+        return self._users("following", self.following_ids)
+
+
 @pytest.fixture
-def client(logins):
-    return TestClient(create_app(logins))
+def list_api():
+    return FakeListApi()
+
+
+@pytest.fixture
+def collector(logins, list_api):
+    def make(pool):
+        list_api.pool = pool
+        return list_api
+
+    return Collector(logins, make, wait_timeout=0)
+
+
+@pytest.fixture
+def jobs(collector):
+    return Jobs(collector)
+
+
+@pytest.fixture
+def client(logins, jobs):
+    # 放在 with 里：整个测试共用一个事件循环，后台采集任务在请求结束后还能接着跑。
+    with TestClient(create_app(logins, jobs)) as c:
+        yield c

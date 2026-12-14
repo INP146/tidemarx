@@ -1,0 +1,217 @@
+import asyncio
+import json
+import threading
+import time
+from datetime import UTC, datetime
+
+from twscrape.accounts_pool import NoAccountError
+from twscrape.queue_client import ApiError
+from twscrape.utils import utc
+
+from x_follower_worker.protocol import CollectJobRunning, CollectResult
+
+from .conftest import COOKIES
+
+
+def add_self(client, user_id="100"):
+    assert client.post("/logins", json={"pool": "self", "cookies": COOKIES, "userId": user_id}).status_code == 200
+
+
+def start(client, account_id="100"):
+    res = client.post("/collect", json={"accountId": account_id})
+    assert res.status_code == 202, res.text
+    return res.json()["jobId"]
+
+
+def wait(client, job_id, timeout=5.0):
+    """轮询到任务结束，返回最后一次的响应体。"""
+    deadline = time.monotonic() + timeout
+    while True:
+        body = client.get(f"/collect/{job_id}").json()
+        if body["status"] != "running" or time.monotonic() > deadline:
+            return body
+        time.sleep(0.01)
+
+
+def collect(client, account_id="100"):
+    return wait(client, start(client, account_id))
+
+
+def gate():
+    """让假的 twscrape 停在某一步，直到测试放行（测试和事件循环不在一个线程，用 threading.Event）。"""
+    ev = threading.Event()
+
+    async def hold():
+        while not ev.is_set():
+            await asyncio.sleep(0.005)
+
+    return ev, hold
+
+
+def test_returns_both_lists_in_order_with_the_profile_counts(client):
+    add_self(client)
+    before = datetime.now(UTC)
+    body = collect(client)
+    assert body["status"] == "done"
+    result = body["result"]
+    CollectResult.model_validate_json(json.dumps(result))  # 结果符合协议
+    assert result["account"] == {"id": "100", "username": "me", "displayName": "Me", "followersCount": 3, "friendsCount": 1}
+    assert result["followers"] == ["13", "12", "11"] and result["following"] == ["900"]
+    assert datetime.fromisoformat(result["takenAt"]) >= before
+
+
+def test_reports_progress_while_running(client, list_api):
+    add_self(client)
+    release, hold = gate()
+
+    async def on_call(pool, what):
+        if what == "following":
+            await hold()
+
+    list_api.on_call = on_call
+    job_id = start(client)
+    deadline = time.monotonic() + 5
+    while (body := client.get(f"/collect/{job_id}").json())["progress"]["phase"] != "following" and time.monotonic() < deadline:
+        time.sleep(0.01)
+    CollectJobRunning.model_validate_json(json.dumps(body))
+    assert body["status"] == "running"
+    assert body["progress"] | {"updatedAt": None} == {
+        "phase": "following", "followers": 3, "following": 0, "reported": {"followers": 3, "following": 1}, "updatedAt": None,
+    }
+    release.set()
+    assert wait(client, job_id)["status"] == "done"
+
+
+def test_drops_repeated_ids_keeping_the_first_position(client, list_api):
+    add_self(client)
+    list_api.followers_ids = ["13", "12", "13", "11", "12"]
+    assert collect(client)["result"]["followers"] == ["13", "12", "11"]
+
+
+def test_uses_only_the_accounts_own_self_pool(client, list_api):
+    add_self(client)
+    seen = []
+
+    async def on_call(pool, what):
+        seen.append([a.username for a in await pool.get_all()])
+
+    list_api.on_call = on_call
+    collect(client)
+    assert seen == [["100"], ["100"], ["100"]]
+
+
+def test_refuses_at_once_when_the_account_has_no_own_login(client):
+    res = client.post("/collect", json={"accountId": "100"})
+    assert res.status_code == 409
+    # 查资料池里的号不能拿来采集自己。
+    client.post("/logins", json={"pool": "lookup", "cookies": COOKIES, "username": "spare"})
+    res = client.post("/collect", json={"accountId": "900"})
+    assert res.status_code == 409 and "自己的 cookie" in res.json()["message"]
+
+
+def test_refuses_a_second_collection_of_the_same_account_while_one_runs(client, list_api, logins):
+    add_self(client)
+    release, hold = gate()
+
+    async def on_call(pool, what):
+        await hold()
+
+    list_api.on_call = on_call
+    job_id = start(client)
+    res = client.post("/collect", json={"accountId": "100"})
+    assert res.status_code == 409 and "正在采集" in res.json()["message"]
+    release.set()
+    assert wait(client, job_id)["status"] == "done"
+    assert logins.busy == set()
+    list_api.on_call = None
+    assert collect(client)["status"] == "done"  # 结束后可以再采
+
+
+def test_explains_an_expired_cookie(client, list_api):
+    add_self(client)
+
+    async def on_call(pool, what):
+        if what == "followers":
+            await pool.mark_inactive("100", "(32) Could not authenticate you")
+            raise NoAccountError("No account available for queue Followers")
+
+    list_api.on_call = on_call
+    body = collect(client)
+    assert body["status"] == "failed" and "cookie 失效了" in body["message"] and "(32)" in body["message"]
+    assert client.get("/logins").json()[0]["status"] == "invalid"
+
+
+def test_gives_up_on_a_rate_limit_that_does_not_clear(client, list_api):
+    add_self(client)
+
+    async def on_call(pool, what):
+        if what == "following":
+            await pool.lock_until("100", "Following", utc.ts() + 3600)
+            raise NoAccountError("No account available for queue Following")
+
+    list_api.on_call = on_call
+    body = collect(client)
+    assert body["status"] == "failed" and "限流" in body["message"]
+    # 采集结束后，这把锁就是限流。
+    assert client.get("/logins").json()[0]["status"] == "rate_limited"
+
+
+def test_does_not_show_its_own_lock_as_a_rate_limit_while_collecting(client, list_api, logins):
+    add_self(client)
+    during = {}
+
+    async def on_call(pool, what):
+        if what == "followers":
+            # twscrape 取账号时先锁 15 分钟。
+            await pool.lock_until("100", "Followers", utc.ts() + 900)
+            [login] = await logins.list()
+            during["status"] = login.status
+
+    list_api.on_call = on_call
+    assert collect(client)["status"] == "done"
+    assert during == {"status": "active"}
+
+
+def test_passes_x_errors_on_and_reports_missing_accounts(client, list_api):
+    add_self(client)
+
+    async def on_call(pool, what):
+        raise ApiError("API error: 200 - Followers - (131) Internal error", ["(131) Internal error"])
+
+    list_api.on_call = on_call
+    body = collect(client)
+    assert body["status"] == "failed" and "(131)" in body["message"]
+    list_api.on_call = None
+    list_api.profile = None
+    body = collect(client)
+    assert body["status"] == "failed" and "找不到" in body["message"]
+
+
+def test_reports_unexpected_errors_instead_of_running_forever(client, list_api, logins):
+    add_self(client)
+
+    async def on_call(pool, what):
+        raise RuntimeError("boom")
+
+    list_api.on_call = on_call
+    body = collect(client)
+    assert body["status"] == "failed" and "boom" in body["message"]
+    assert logins.busy == set()
+
+
+def test_refreshes_the_logins_handle_from_the_profile(client, list_api):
+    add_self(client)
+    list_api.profile.username = "me_new"
+    collect(client)
+    assert client.get("/logins").json()[0]["username"] == "me_new"
+
+
+def test_forgets_finished_jobs_after_a_while(client, jobs):
+    add_self(client)
+    job_id = start(client)
+    assert wait(client, job_id)["status"] == "done"
+    jobs._retention = jobs._retention * 0  # 立刻过期
+    res = client.get(f"/collect/{job_id}")
+    assert res.status_code == 404 and "重启" in res.json()["message"]
+    assert client.get("/collect/" + "0" * 32).status_code == 404
+    assert client.get("/collect/not-a-job").status_code == 400

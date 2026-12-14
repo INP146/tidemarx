@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { handleSchema, type XCookies, xCookiesSchema } from "../shared/collector";
+import { type CollectProgress, handleSchema, type XCookies, xCookiesSchema } from "../shared/collector";
 import { userIdSchema } from "../shared/userId";
 
 // Node 访问 Python worker（twscrape）的唯一入口。worker 只监听 127.0.0.1，只由 Node 访问。
@@ -12,7 +12,11 @@ import { userIdSchema } from "../shared/userId";
 //   POST   /logins                    { pool: "lookup", cookies, username } | { pool: "self", cookies, userId } → WorkerLogin
 //   PUT    /logins/:userId/cookies    { cookies } → WorkerLogin
 //   DELETE /logins/:userId            → {}
-//   POST   /collect                   { accountId } → CollectResult（同步返回，大账号可能要几分钟）
+//   POST   /collect                   { accountId } → 202 { jobId }（在后台拉；不能采时当场返回错误）
+//   GET    /collect/:jobId            → { status: "running", startedAt, progress } | { status: "done", result } | { status: "failed", message }
+//
+// 采集为什么是后台任务：拉大账号加上等限流可能要几个小时，而 Node 的 fetch 等响应头默认只等 5 分钟，
+// 一个挂几个小时的请求也经不起任何一边重启。httpWorker.collect 发起后轮询，对调用方仍是“给账号、拿列表”。
 //
 // 出错时返回 4xx/5xx 和 { message }，message 是给用户看的中文。
 
@@ -65,6 +69,23 @@ export const addLoginRequestSchema = z.discriminatedUnion("pool", [
 ]);
 export type AddLoginRequest = z.infer<typeof addLoginRequestSchema>;
 
+/** 采集进度。资料里的人数（reported）拉完资料后才有；updatedAt 很久不动，多半是在等限流。 */
+export const collectProgressSchema = z.object({
+  phase: z.enum(["profile", "followers", "following"]),
+  followers: z.number().int().min(0),
+  following: z.number().int().min(0),
+  reported: z.object({ followers: z.number().int().min(0), following: z.number().int().min(0) }).nullable(),
+  updatedAt: isoSchema,
+}) satisfies z.ZodType<CollectProgress>;
+
+export const collectJobStartedSchema = z.object({ jobId: z.string().regex(/^[0-9a-f]{32}$/) });
+
+export const collectJobSchema = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("running"), startedAt: isoSchema, progress: collectProgressSchema }),
+  z.object({ status: z.literal("done"), result: collectResultSchema }),
+  z.object({ status: z.literal("failed"), message: z.string().min(1) }),
+]);
+
 export const replaceCookiesRequestSchema = z.strictObject({ cookies: cookiesRequestSchema });
 export const collectRequestSchema = z.strictObject({ accountId: userIdSchema });
 
@@ -74,7 +95,8 @@ export interface WorkerClient {
   addLogin(req: AddLoginRequest): Promise<WorkerLogin>;
   replaceCookies(userId: string, cookies: XCookies): Promise<WorkerLogin>;
   deleteLogin(userId: string): Promise<void>;
-  collect(accountId: string): Promise<CollectResult>;
+  /** 拉一次列表，期间每次查到新进度就调用 onProgress。worker 那边失败时抛 WorkerRejected。 */
+  collect(accountId: string, onProgress?: (p: CollectProgress) => void): Promise<CollectResult>;
 }
 
 /** 连不上 worker（没运行、超时）。 */
@@ -99,11 +121,22 @@ export class WorkerRejected extends Error {
 const onlyCookies = ({ authToken, ct0 }: XCookies): XCookies => ({ authToken, ct0 });
 
 const SHORT_TIMEOUT_MS = 30_000;
-/** 拉一个大账号要翻很多页，还要照 twscrape 的节奏等，给足时间。 */
-const COLLECT_TIMEOUT_MS = 60 * 60_000;
+
+export interface HttpWorkerOptions {
+  /** 查采集进度的间隔。 */
+  pollMs?: number;
+  /** 查进度时连续连不上多少次就放弃（worker 短暂重启时，任务本来也没了，会查到 404）。 */
+  maxUnreachablePolls?: number;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** 通过 HTTP 访问 worker。 */
-export function httpWorker(baseUrl: string): WorkerClient {
+export function httpWorker(baseUrl: string, options: HttpWorkerOptions = {}): WorkerClient {
+  const pollMs = options.pollMs ?? 10_000;
+  const maxUnreachable = options.maxUnreachablePolls ?? 6;
+  const sleep = options.sleep ?? defaultSleep;
   async function call<T>(method: string, path: string, schema: z.ZodType<T>, body?: unknown, timeoutMs = SHORT_TIMEOUT_MS): Promise<T> {
     let res: Response;
     try {
@@ -136,6 +169,23 @@ export function httpWorker(baseUrl: string): WorkerClient {
     deleteLogin: async (userId) => {
       await call("DELETE", `/logins/${enc(userId)}`, z.unknown());
     },
-    collect: (accountId) => call("POST", "/collect", collectResultSchema, collectRequestSchema.parse({ accountId }), COLLECT_TIMEOUT_MS),
+    async collect(accountId, onProgress) {
+      const { jobId } = await call("POST", "/collect", collectJobStartedSchema, collectRequestSchema.parse({ accountId }));
+      let unreachable = 0;
+      for (;;) {
+        await sleep(pollMs);
+        let job: z.infer<typeof collectJobSchema>;
+        try {
+          job = await call("GET", `/collect/${jobId}`, collectJobSchema);
+        } catch (e) {
+          if (e instanceof WorkerUnreachable && ++unreachable < maxUnreachable) continue;
+          throw e;
+        }
+        unreachable = 0;
+        if (job.status === "done") return job.result;
+        if (job.status === "failed") throw new WorkerRejected(502, job.message);
+        onProgress?.(job.progress);
+      }
+    },
   };
 }

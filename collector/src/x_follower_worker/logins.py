@@ -44,6 +44,8 @@ class Logins:
         # 写操作都经过 self._write，不会有两个事务交错。
         self._db = sqlite3.connect(data_dir / "worker.db", isolation_level=None, check_same_thread=False)
         self._write = asyncio.Lock()
+        # 正在采集的账号（用户 ID）。见 _to_login：采集期间 twscrape 的“正在用”锁不能当成限流。
+        self.busy: set[str] = set()
         self._db.row_factory = sqlite3.Row
         self._db.execute(_SCHEMA)
 
@@ -112,8 +114,16 @@ class Logins:
                 await self.accounts_pool("lookup", user_id).delete_accounts(user_id)
             self._db.execute("DELETE FROM logins WHERE user_id = ?", (user_id,))
 
+    def find(self, user_id: str) -> sqlite3.Row | None:
+        return self._db.execute("SELECT * FROM logins WHERE user_id = ?", (user_id,)).fetchone()
+
+    async def refresh_profile(self, user_id: str, username: str, display_name: str) -> None:
+        """采集时顺带拿到了最新的 handle 和名字。"""
+        async with self._write:
+            self._db.execute("UPDATE logins SET username = ?, display_name = ? WHERE user_id = ?", (username, display_name, user_id))
+
     def _row(self, user_id: str) -> sqlite3.Row:
-        row = self._db.execute("SELECT * FROM logins WHERE user_id = ?", (user_id,)).fetchone()
+        row = self.find(user_id)
         if row is None:
             raise WorkerError(404, "没有这个采集账号。")
         return row
@@ -121,9 +131,10 @@ class Logins:
     async def _to_login(self, row: sqlite3.Row) -> Login:
         acc = await self.accounts_pool(row["pool"], row["user_id"]).get_account(row["user_id"])
         now = datetime.now(UTC)
-        limited_until = max((t for t in acc.locks.values() if t > now), default=None) if acc else None
-        # twscrape 用同一个 locks 字段记两件事：限流到什么时候，和“正在用”（取账号时先锁 15 分钟，用完解开）。
-        # 现在 worker 还不用正式的池发请求，未来的锁都是限流；开始采集后要把“正在用”的排除掉。
+        # twscrape 用同一个 locks 字段记两件事：限流到什么时候，和“正在用”（取账号时先锁 15 分钟，用完解开），
+        # 两者从数据上分不开（没有限流头时它也按 15 分钟锁）。所以采集进行中不显示限流，其余时候未到期的锁就是限流。
+        locks = [] if acc is None or row["user_id"] in self.busy else acc.locks.values()
+        limited_until = max((t for t in locks if t > now), default=None)
         if acc is None or not acc.active:
             status = "invalid"
         elif limited_until is not None:

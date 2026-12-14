@@ -1,0 +1,20 @@
+{
+  "$comment": "POST /collect 的响应（worker → Node，202）：采集在后台进行，用 jobId 查进度和结果。",
+  "valid": [
+    {
+      "jobId": "0123456789abcdef0123456789abcdef"
+    }
+  ],
+  "invalid": [
+    {
+      "why": "jobId 不是 32 位十六进制",
+      "value": {
+        "jobId": "job-1"
+      }
+    },
+    {
+      "why": "缺 jobId",
+      "value": {}
+    }
+  ]
+}

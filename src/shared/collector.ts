@@ -148,6 +148,18 @@ export interface CollectorLogin {
   addedAt: string;
 }
 
+/** 一次采集进行到哪了（worker 报上来的，只在内存里，不入库）。 */
+export interface CollectProgress {
+  phase: "profile" | "followers" | "following";
+  /** 已经拉到的人数。 */
+  followers: number;
+  following: number;
+  /** 资料里显示的人数，拉完资料后才有。 */
+  reported: { followers: number; following: number } | null;
+  /** 最近一次有进展的时间。很久不动，多半是在等 X 的限流。 */
+  updatedAt: string;
+}
+
 /** 试跑结果里一种关系的情况。 */
 export interface TrialKind {
   /** 这次拉到的人数。 */

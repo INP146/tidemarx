@@ -35,7 +35,7 @@
   - `collector.ts`：采集相关接口的请求体 schema、响应类型，以及粘贴 cookie 的解析（`parseXCookies`）。
 - `collector/`：Python worker（twscrape + FastAPI），只监听 127.0.0.1，只由 Node 访问（设计见 `docs/architecture.md`“以后的数据源”）。用 uv 管理，`pyproject.toml` 写明了版本固定的理由。
   - `src/x_follower_worker/app.py`：HTTP 接口；`protocol.py`：协议的 pydantic 模型（照 `src/server/worker.ts` 写）；`__main__.py`：入口（读 `X_FOLLOWER_WORKER_PORT`、`X_FOLLOWER_WORKER_DATA`）；`__init__.py`：导入 twscrape 之前关掉它的遥测。
-  - `logins.py`：采集账号（twscrape 账号池 + `worker.db` 里的登记）；`users.py`：用一份 cookie 查一个用户（添加、更新 cookie 时用，测试里换成假的）；`errors.py`：给 Node 的错误。
+  - `logins.py`：采集账号（twscrape 账号池 + `worker.db` 里的登记）；`users.py`：用一份 cookie 查一个用户（添加、更新 cookie 时用，测试里换成假的）；`collect.py`：拉一个账号的 follower 和 following（twscrape 换成假的就能测）；`jobs.py`：后台采集任务（只在内存里，见 `docs/architecture.md`“worker 里的采集”）；`errors.py`：给 Node 的错误。
   - `contract/`：协议的 JSON 样例，Node（`src/server/workerContract.test.ts`）和 worker（`tests/test_contract.py`）各校验一遍（见 `docs/architecture.md`“进程划分”）。改协议时先改样例。
   - `tests/`：pytest。
 - 测试文件 `*.test.ts` 放在被测文件旁边。

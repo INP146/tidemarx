@@ -1,0 +1,115 @@
+{
+  "$comment": "GET /collect/:jobId 的响应（worker → Node）。进行中带进度（reported 在拉完资料前为 null）；完成带整份结果；失败带给用户看的原因。",
+  "valid": [
+    {
+      "status": "running",
+      "startedAt": "2026-12-15T09:00:00Z",
+      "progress": {
+        "phase": "profile",
+        "followers": 0,
+        "following": 0,
+        "reported": null,
+        "updatedAt": "2026-12-15T09:00:00Z"
+      }
+    },
+    {
+      "status": "running",
+      "startedAt": "2026-12-15T09:00:00Z",
+      "progress": {
+        "phase": "followers",
+        "followers": 1200,
+        "following": 0,
+        "reported": {
+          "followers": 5000,
+          "following": 310
+        },
+        "updatedAt": "2026-12-15T09:05:00Z"
+      }
+    },
+    {
+      "status": "done",
+      "result": {
+        "takenAt": "2026-12-15T09:00:00Z",
+        "account": {
+          "id": "900",
+          "username": "me",
+          "displayName": "Me",
+          "followersCount": 3,
+          "friendsCount": 0
+        },
+        "followers": [
+          "1234567890123456789",
+          "12",
+          "11"
+        ],
+        "following": []
+      }
+    },
+    {
+      "status": "failed",
+      "message": "@me 的 cookie 失效了，请在设置页更新。"
+    }
+  ],
+  "invalid": [
+    {
+      "why": "不认识的状态",
+      "value": {
+        "status": "queued"
+      }
+    },
+    {
+      "why": "进行中缺进度",
+      "value": {
+        "status": "running",
+        "startedAt": "2026-12-15T09:00:00Z"
+      }
+    },
+    {
+      "why": "不认识的阶段",
+      "value": {
+        "status": "running",
+        "startedAt": "2026-12-15T09:00:00Z",
+        "progress": {
+          "phase": "lookup",
+          "followers": 1200,
+          "following": 0,
+          "reported": {
+            "followers": 5000,
+            "following": 310
+          },
+          "updatedAt": "2026-12-15T09:05:00Z"
+        }
+      }
+    },
+    {
+      "why": "已拉人数是负数",
+      "value": {
+        "status": "running",
+        "startedAt": "2026-12-15T09:00:00Z",
+        "progress": {
+          "phase": "followers",
+          "followers": -1,
+          "following": 0,
+          "reported": {
+            "followers": 5000,
+            "following": 310
+          },
+          "updatedAt": "2026-12-15T09:05:00Z"
+        }
+      }
+    },
+    {
+      "why": "完成却没有结果",
+      "value": {
+        "status": "done"
+      }
+    },
+    {
+      "why": "失败原因为空",
+      "value": {
+        "status": "failed",
+        "message": ""
+      }
+    }
+  ]
+}

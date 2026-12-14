@@ -120,7 +120,7 @@
 
 - 真实的归档和含他人 ID 的数据只放在 `.local/`，测试用合成数据。
 
-## 以后的数据源：twscrape 采集器（Node 这边已做，worker 在做：`/health` 和 `/logins` 已做，`/collect` 还没做）
+## 以后的数据源：twscrape 采集器（Node 和 worker 都已做，还没用真实 cookie 跑过）
 
 - **导入接口与数据源无关**：后端只接收“账号 + 快照时间 + 按顺序排好的 follower 和 following ID 列表”。比对和存储只有一份实现，加数据源不改后端。
 - **直接用 twscrape，不重写**。依据：用户的另一个项目用 twscrape 每 6 小时扫几百个账号，跑了几个月没出问题；自己拼请求的 Swift 下载器用了一段时间后，账号发帖被 shadowban。不照着它用 TS 重写，原因有三：
@@ -134,7 +134,7 @@
 
 ```
 Node 后端（唯一写业务库的进程；调度、任务状态、设置都在这里）
-  ├─ 定时任务        → POST worker /collect {account}  （worker 拉完整份列表再返回，Node 在后台等，然后走同一套导入逻辑写入）
+  ├─ 定时任务        → POST worker /collect {account} → 任务 ID，轮询 GET /collect/:id 拿进度和整份列表，然后走同一套导入逻辑写入
   ├─ 页面上缺资料的 ID → POST worker /users/lookup {ids} （批量）
   └─ 采集账号设置页   → worker 的账号管理接口
                 │
@@ -153,7 +153,7 @@ Python worker（常驻，只监听 127.0.0.1，只由 Node 访问）
 
 ### Node 这边的实现
 
-- **worker 协议**只在 `src/server/worker.ts` 定义（`/health`、`/logins`、`/collect`），请求和响应都用 zod 校验，和 worker 的一致性靠契约测试（见上）。不认识的登录状态当作失效，不让整个列表解析失败。`POST /collect` 同步返回整份列表，超时给到 1 小时。地址由 `X_FOLLOWER_WORKER` 指定，默认 `http://127.0.0.1:8788`。
+- **worker 协议**只在 `src/server/worker.ts` 定义（`/health`、`/logins`、`/collect`），请求和响应都用 zod 校验，和 worker 的一致性靠契约测试（见上）。不认识的登录状态当作失效，不让整个列表解析失败。采集是后台任务：`POST /collect` 立刻返回任务 ID，`httpWorker.collect` 每 10 秒查一次进度，拿到整份列表才返回，对 `collector.ts` 仍是“给账号、拿列表”。查进度时连不上 worker 连续 6 次（约 1 分钟）才放弃；查到 404（worker 重启过，任务没了）就记为失败。地址由 `X_FOLLOWER_WORKER` 指定，默认 `http://127.0.0.1:8788`。
 - **采集账号只存在 worker 里**，Node 不存：用途由它属于哪个池决定，self 池的账号就是它要采集的账号（`role.accountId = userId`）。删掉一个被追踪账号自己的登录，它的自动采集一起关掉。
 - **自动采集的状态存在 `auto_collect` 和 `collect_runs`**（`schema.sql`）：
   - `auto_collect`：每个账号的间隔、阶段（off / trial / on）、下次采集时间。没有这一行就是关闭。
@@ -173,7 +173,7 @@ Python worker（常驻，只监听 127.0.0.1，只由 Node 访问）
 - **查资料池**（`accounts-lookup.db`）：只放真小号，只用来查用户资料（`users_by_ids`、`user_by_id`）。
 - **self 池**（每个被追踪的账号一个，`accounts-self-<id>.db`）：里面只有这个账号自己，只用来拉它自己的 follower 和 following。池里的账号 ID 就是要采集的账号 ID（cookie 是否真属于它无法核实，见下面“添加”）。
   - 用自己的号拉自己的列表，可能比别人看到的更全，锁推账号的列表也只有本人或关注者能看到。代价是这个号要经过非官方接口，有被限制的风险。所以 **self 采集是每个账号单独的开关，默认关闭**，不开就只靠归档导入，这个号不会通过 twscrape 发出任何请求。
-- **接口约定**在 `src/shared/collector.ts`（`GET /api/collector`，`/api/collector/logins…`，`/api/collector/accounts/:id/auto` 和 `…/trial`）。前端设置页和 Node 的路由（`src/server/collector.ts`）已经做好；Python worker 已有 `/health` 和 `/logins`，`/collect` 还没做。
+- **接口约定**在 `src/shared/collector.ts`（`GET /api/collector`，`/api/collector/logins…`，`/api/collector/accounts/:id/auto` 和 `…/trial`）。前端设置页和 Node 的路由（`src/server/collector.ts`）已经做好；Python worker 也已做好，还没用真实 cookie 跑过。
 - **全部在网页上管理**（“采集账号”设置页），不需要登录机器敲命令：
   - 添加：粘贴 `auth_token` 和 `ct0`，或者浏览器扩展导出的整段 cookie（Cookie 请求头、Cookie-Editor 的 JSON、cookies.txt 都认）。前端用 `parseXCookies` 解析，只上传这两项；后端用同一份 `xCookiesSchema` 校验。worker 存进对应的池。不做账号密码登录：X 的登录流程经常要额外验证，cookie 更稳。
   - 选用途：查资料，或者采集某个被追踪的账号。
@@ -187,9 +187,17 @@ Python worker（常驻，只监听 127.0.0.1，只由 Node 访问）
 - **twscrape 账号的主键填用户 ID**：twscrape 以 `username` 为主键，但这个字段只用来区分账号和写日志，不发给 X。填 ID，对方改了 handle 也不用动池子。
 - **添加和更新 cookie 都先试一次**：建一个只有这份 cookie 的临时池，查一次用户（查资料号按 handle，self 按 ID，更新 cookie 时按已登记的 ID），查到了才写进正式的池，更新时顺便刷新 handle 和名字。这样请求一定是用这份 cookie 发的，失败也不会弄脏正式的池。临时池以 `raise_when_no_account=True`、`wait_timeout=0` 创建：cookie 失效时 twscrape 会把账号标成 inactive，默认返回 `None`（和“查无此人”分不清），这样改成抛错，再看账号是否 inactive，区分“cookie 登录不上”（400，带上 X 的错误）和“被限流”（429）。
 - **cookie 交给 twscrape 时编码成 base64(JSON)**：它的 `parse_cookies` 先试着按 base64 解码，普通的 `a=b; c=d` 可能被解成乱码。
-- **状态**从 twscrape 的账号算：inactive 是失效；有还没到期的锁是被限流，`limitedUntil` 取最晚的那个。twscrape 取账号时也会先锁 15 分钟、用完解开，所以开始用正式的池发请求（`/collect`）以后，要把“正在用”的锁排除掉。
+- **状态**从 twscrape 的账号算：inactive 是失效；有还没到期的锁是被限流，`limitedUntil` 取最晚的那个。twscrape 取账号时也会先锁 15 分钟、用完解开，两种锁从数据上分不开（没有限流头时它也按 15 分钟锁），所以采集进行中的账号不显示限流。
 - **写入顺序**：添加时先在 `worker.db` 里开事务登记，再写池子，最后提交；删除时先删池子里的账号（self 池整个文件删掉），再删登记。中途失败不会留下一个没登记、却还能被拿去发请求的 cookie。
   - 网页本身在 Cloudflare Access 后面。所有写操作的接口加 Hono 的 CSRF 中间件。
+
+### worker 里的采集（`collect.py`、`jobs.py`）
+
+- **为什么是后台任务**：拉大账号加上等限流可能要几个小时。同步接口行不通：Node 的 fetch（undici）等响应头默认只等 5 分钟，一个挂几个小时的请求也经不起任何一边重启。所以 `POST /collect` 当场做完检查（没有 self 登录、这个号正在采集都直接返回 409），然后在 worker 进程里起一个 asyncio 任务，返回任务 ID；`GET /collect/:id` 返回进行中（阶段、已拉人数、资料里的人数、最近一次有进展的时间）、完成（整份列表）或失败（原因）。
+- **不引入队列系统**：任务状态的事实来源是 Node 的 `collect_runs`，调度是 Node 的 `tick`；拉到一半的列表续不上（翻页游标会过期、列表也在变），重启后只能记为失败；失败有意不自动重试。所以 worker 的任务只在内存里，结束的保留 1 小时等 Node 来取，之后清掉。要分到多台机器、或者出现必须跨重启保留的任务时再考虑队列。
+- **只用这个账号自己的 self 池**发请求，先查资料（拿到资料里的人数），再拉 follower、following。池子以 `raise_when_no_account=True`、`wait_timeout=20 分钟` 创建：限流时 twscrape 等窗口结束再接着翻，等超过 20 分钟就报“被限流”；cookie 失效（账号被标成 inactive）报“cookie 失效了”，带上 X 的错误。
+- **顺序和去重**：twscrape 按 X 返回的条目顺序给出用户，跨页的重复它已去掉；worker 再按第一次出现去一次重。完整性由 Node 用资料里的人数核对。
+- **快照时间取拉完的时刻**：翻页期间发生的变化可能已经被拉到，事件的时间上界（`not_after`）必须不早于它们。采集顺带刷新登记里的 handle 和名字。
 
 ### 开始追踪一个账号
 

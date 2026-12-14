@@ -16,12 +16,14 @@ MODELS = {
     "error.json": protocol.ErrorBody,
     "login.json": protocol.Login,
     "collect-result.json": protocol.CollectResult,
+    "collect-job-started.json": protocol.CollectJobStarted,
+    "collect-job.json": protocol.CollectJob,
     "add-login-request.json": protocol.AddLoginRequest,
     "replace-cookies-request.json": protocol.ReplaceCookiesRequest,
     "collect-request.json": protocol.CollectRequest,
 }
 # worker 发出去的消息：读进来再输出，必须和样例一模一样，保证输出的就是样例里那种格式。
-RESPONSES = {"health.json", "error.json", "login.json", "collect-result.json"}
+RESPONSES = {"health.json", "error.json", "login.json", "collect-result.json", "collect-job-started.json", "collect-job.json"}
 
 FILES = sorted(p.name for p in CONTRACT_DIR.glob("*.json"))
 

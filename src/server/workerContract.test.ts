@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
   addLoginRequestSchema,
+  collectJobSchema,
+  collectJobStartedSchema,
   collectRequestSchema,
   collectResultSchema,
   replaceCookiesRequestSchema,
@@ -22,6 +24,8 @@ const SCHEMAS: Record<string, z.ZodType> = {
   "error.json": workerErrorSchema,
   "login.json": workerLoginSchema,
   "collect-result.json": collectResultSchema,
+  "collect-job-started.json": collectJobStartedSchema,
+  "collect-job.json": collectJobSchema,
   "add-login-request.json": addLoginRequestSchema,
   "replace-cookies-request.json": replaceCookiesRequestSchema,
   "collect-request.json": collectRequestSchema,
