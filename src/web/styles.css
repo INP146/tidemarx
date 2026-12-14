@@ -1616,7 +1616,8 @@ p {
     bottom: 0;
     left: 0;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
     height: var(--bottom-height);
     padding-bottom: env(safe-area-inset-bottom);
     border-top: 1px solid var(--line);
@@ -1699,5 +1700,519 @@ p {
 @media (prefers-reduced-motion: reduce) {
   .x-drawer {
     animation: none;
+  }
+}
+
+/* ---- 设置页（采集） ---- */
+
+.x-text-danger {
+  color: var(--danger);
+}
+
+.x-text-ok {
+  color: var(--analytics-positive);
+}
+
+.x-badge {
+  white-space: nowrap;
+}
+
+.x-badge svg {
+  width: 12px;
+  height: 12px;
+  vertical-align: -1px;
+}
+
+.x-badge.is-danger {
+  background: color-mix(in srgb, var(--danger) 15%, transparent);
+  color: var(--danger);
+}
+
+.x-settings-intro {
+  max-width: 640px;
+  padding: 0 var(--content-gutter) 12px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.x-notice {
+  display: flex;
+  gap: 12px;
+  margin: 16px var(--content-gutter) 0;
+  padding: 12px 16px;
+  border-radius: 12px;
+  font-size: 14px;
+}
+
+.x-notice > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+}
+
+.x-notice strong {
+  display: block;
+  margin-bottom: 2px;
+  font-weight: 700;
+}
+
+.x-notice p {
+  color: var(--text);
+}
+
+.x-notice.is-warn {
+  background: color-mix(in srgb, #ffd400 18%, transparent);
+}
+
+.x-notice.is-warn > svg {
+  color: #b38f00;
+}
+
+.x-notice.is-danger {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+
+.x-notice.is-danger > svg {
+  color: var(--danger);
+}
+
+/* 自动采集：一个被追踪账号一行，试跑结果展开在行下面。 */
+.x-auto {
+  border-top: 1px solid var(--line);
+}
+
+.x-auto-row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px var(--content-gutter);
+}
+
+.x-auto-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+  min-width: 0;
+}
+
+.x-auto-copy strong {
+  font-weight: 700;
+}
+
+.x-auto-status {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.x-interval-select {
+  min-width: 128px;
+}
+
+.x-auto-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 var(--content-gutter) 16px 68px;
+}
+
+.x-trial {
+  display: grid;
+  gap: 12px;
+  padding: 0 0 0 52px;
+  font-size: 14px;
+}
+
+.x-trial > p,
+.x-trial-grid {
+  padding-inline: var(--content-gutter);
+}
+
+.x-trial .x-notice {
+  margin-top: 0;
+}
+
+.x-trial .x-auto-actions {
+  padding-left: var(--content-gutter);
+}
+
+.x-trial-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.x-trial-card {
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+}
+
+.x-trial-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.x-trial-stats {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 16px;
+  margin: 0;
+}
+
+.x-trial-stats dt {
+  color: var(--muted);
+}
+
+.x-trial-stats dd {
+  margin: 0;
+  text-align: right;
+}
+
+/* 开关（Base UI Switch），照 X 设置页的样子。 */
+.x-switch {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  width: 40px;
+  height: 24px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--outline);
+  transition: background 0.15s ease;
+}
+
+.x-switch[data-checked] {
+  background: var(--accent);
+}
+
+.x-switch[data-disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.x-switch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.x-switch-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: translate 0.15s ease;
+}
+
+.x-switch-thumb[data-checked] {
+  translate: 16px 0;
+}
+
+/* 采集账号列表 */
+.x-cols-logins {
+  grid-template-columns: minmax(0, 1fr) 150px 130px 150px 36px;
+}
+
+.x-login-who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.x-login-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 18px;
+}
+
+.x-login-copy strong,
+.x-login-copy span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.x-login-copy strong {
+  font-weight: 700;
+}
+
+.x-login-copy span {
+  color: var(--muted);
+}
+
+.x-outline-button:disabled,
+.x-solid-button:disabled,
+.x-icon-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.x-solid-button:disabled:hover {
+  opacity: 0.5;
+}
+
+.x-danger-button {
+  background: var(--danger);
+  color: #fff;
+}
+
+/* 对话框（Base UI Dialog / AlertDialog） */
+.x-dialog-backdrop {
+  position: fixed;
+  z-index: 90;
+  inset: 0;
+  background: var(--backdrop);
+  transition: opacity 150ms ease-out;
+}
+
+.x-dialog {
+  position: fixed;
+  z-index: 91;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  gap: 16px;
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  padding: 16px 20px 20px;
+  border-radius: 16px;
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+  translate: -50% -50%;
+  transition: opacity 150ms ease-out, scale 150ms ease-out;
+}
+
+.x-dialog-small {
+  width: min(360px, calc(100vw - 32px));
+  padding: 24px;
+}
+
+.x-dialog-backdrop[data-starting-style],
+.x-dialog-backdrop[data-ending-style],
+.x-dialog[data-starting-style],
+.x-dialog[data-ending-style] {
+  opacity: 0;
+}
+
+.x-dialog[data-starting-style],
+.x-dialog[data-ending-style] {
+  scale: 0.97;
+}
+
+.x-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-right: -8px;
+}
+
+.x-dialog-title {
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 24px;
+}
+
+.x-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.x-dialog .x-notice {
+  margin: 0;
+}
+
+.x-form {
+  display: grid;
+  gap: 16px;
+}
+
+.x-field {
+  display: grid;
+  gap: 6px;
+}
+
+.x-field > label,
+.x-field-label {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.x-field-hint {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.x-textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--outline);
+  border-radius: 8px;
+  background: var(--bg);
+  color: inherit;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  line-height: 18px;
+  resize: vertical;
+}
+
+.x-textarea:focus {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+}
+
+.x-form-error {
+  padding: 0 var(--content-gutter) 12px;
+  color: var(--danger);
+  font-size: 14px;
+}
+
+.x-dialog .x-form-error {
+  padding: 0;
+}
+
+.x-choices {
+  display: grid;
+  gap: 8px;
+}
+
+.x-choice {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.x-choice:hover {
+  background: var(--hover);
+}
+
+.x-choice:has([data-checked]) {
+  border-color: var(--accent);
+}
+
+.x-choice > span {
+  display: grid;
+  gap: 2px;
+  font-size: 14px;
+}
+
+.x-choice strong {
+  font-weight: 700;
+}
+
+.x-radio {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border: 2px solid var(--outline);
+  border-radius: 50%;
+}
+
+.x-radio[data-checked] {
+  border-color: var(--accent);
+}
+
+.x-radio-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.x-help {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.x-help summary {
+  width: fit-content;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.x-help ol {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding-left: 20px;
+}
+
+.x-help code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 12px;
+}
+
+@media (max-width: 860px) {
+  .x-cols-logins {
+    grid-template-columns: minmax(0, 1fr) 130px 110px 36px;
+  }
+
+  .x-cols-logins > :nth-child(4) {
+    display: none;
+  }
+}
+
+@media (max-width: 700px) {
+  .x-auto-row {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+  }
+
+  .x-interval-select {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: start;
+  }
+
+  .x-auto-actions,
+  .x-trial {
+    padding-left: 0;
+  }
+
+  .x-trial-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .x-cols-logins {
+    grid-template-columns: minmax(0, 1fr) auto 36px;
+    gap: 8px;
+  }
+
+  .x-cols-logins > :nth-child(3) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .x-switch,
+  .x-switch-thumb,
+  .x-dialog,
+  .x-dialog-backdrop {
+    transition: none;
   }
 }

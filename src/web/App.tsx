@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { FiActivity, FiBell, FiCheck, FiHome, FiMoreHorizontal, FiUpload, FiUserCheck, FiUsers } from "react-icons/fi";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { FiActivity, FiBell, FiCheck, FiHome, FiMoreHorizontal, FiSettings, FiUpload, FiUserCheck, FiUsers } from "react-icons/fi";
 import { Link, Redirect, Route, Switch, useLocation } from "wouter";
 import { readSnapshot } from "../archive";
 import { openZipArchive } from "../archive/zip";
@@ -11,6 +11,7 @@ import { formatCount } from "./format";
 import { ChangesPage } from "./pages/Changes";
 import { OverviewPage } from "./pages/Overview";
 import { RelationsPage } from "./pages/Relations";
+import { SettingsPage } from "./pages/Settings";
 import { UserPage } from "./pages/User";
 import { WelcomePage } from "./pages/Welcome";
 
@@ -49,7 +50,14 @@ function Shell({ onImported }: { onImported: () => void }) {
   const [location, navigate] = useLocation();
   const list = accounts.status === "ok" ? accounts.data : [];
   const currentId = /^\/accounts\/([^/]+)/.exec(location)?.[1];
-  const current = list.find((a) => a.id === currentId);
+  // 设置页不属于某个账号：导航和账号切换沿用最近看过的账号（没看过就用第一个）。
+  const lastId = useRef<string | undefined>(undefined);
+  if (currentId) lastId.current = currentId;
+  const current = currentId
+    ? list.find((a) => a.id === currentId)
+    : location === "/settings"
+      ? (list.find((a) => a.id === lastId.current) ?? list[0])
+      : undefined;
 
   // 内容区自己滚动，换页时回到顶部。
   useEffect(() => {
@@ -85,6 +93,9 @@ function Shell({ onImported }: { onImported: () => void }) {
               <Route path="/">
                 <Home />
               </Route>
+              <Route path="/settings">
+                <SettingsRoute />
+              </Route>
               <Route path="/accounts/:id/users/:userId">{(p) => <UserPage accountId={p.id} userId={p.userId} />}</Route>
               <Route path="/accounts/:id/:section?">{(p) => <AccountRoutes accountId={p.id} section={p.section} />}</Route>
               <Route>
@@ -116,17 +127,21 @@ interface NavProps {
   onImport: () => void;
 }
 
-/** 当前账号下的几个视图。 */
+/** 导航：当前账号下的几个视图，加上和账号无关的设置。 */
 function useSections(current?: AccountSummary) {
   const [location] = useLocation();
-  if (!current) return [];
-  const base = `/accounts/${current.id}`;
-  return [
-    { href: base, label: "概览", icon: <FiHome /> },
-    { href: `${base}/changes`, label: "变化", icon: <FiBell /> },
-    { href: `${base}/followers`, label: "Follower", icon: <FiUsers />, count: current.followers },
-    { href: `${base}/following`, label: "Following", icon: <FiUserCheck />, count: current.following },
-  ].map((s) => ({ ...s, active: location === s.href }));
+  const base = current && `/accounts/${current.id}`;
+  const sections: { href: string; label: string; icon: ReactNode; count?: number }[] =
+    current && base
+      ? [
+          { href: base, label: "概览", icon: <FiHome /> },
+          { href: `${base}/changes`, label: "变化", icon: <FiBell /> },
+          { href: `${base}/followers`, label: "Follower", icon: <FiUsers />, count: current.followers },
+          { href: `${base}/following`, label: "Following", icon: <FiUserCheck />, count: current.following },
+        ]
+      : [];
+  sections.push({ href: "/settings", label: "设置", icon: <FiSettings /> });
+  return sections.map((s) => ({ ...s, active: location === s.href }));
 }
 
 const displayName = (a: AccountSummary) => a.displayName || a.username;
@@ -287,6 +302,13 @@ function Home() {
   if (accounts.status === "error") return <ErrorBox message={accounts.message} />;
   if (accounts.data.length > 0) return <Redirect to={`/accounts/${accounts.data[0]!.id}`} replace />;
   return <WelcomePage />;
+}
+
+function SettingsRoute() {
+  const accounts = useContext(Accounts);
+  if (accounts.status === "loading") return <Loading />;
+  if (accounts.status === "error") return <ErrorBox message={accounts.message} />;
+  return <SettingsPage accounts={accounts.data} />;
 }
 
 function AccountRoutes({ accountId, section }: { accountId: string; section?: string }) {

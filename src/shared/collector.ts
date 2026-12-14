@@ -1,0 +1,173 @@
+import { z } from "zod";
+import { userIdSchema } from "./userId";
+
+// 采集（twscrape worker）相关的接口约定。设计见 docs/architecture.md“以后的数据源”。
+// “采集账号”（CollectorLogin）指登录到 worker 里、用来发请求的 X 账号；
+// “被追踪的账号”是 /api/accounts 里那些，两者可以是同一个号（self 采集）。
+
+// ---- cookie ----
+
+/** twscrape 用 cookie 登录只需要这两项；其余 cookie 不上传。 */
+export const xCookiesSchema = z.object({
+  authToken: z.string().regex(/^[0-9a-f]{40}$/i, "auth_token 应是 40 位十六进制"),
+  ct0: z.string().regex(/^[0-9a-f]{32,}$/i, "ct0 应是至少 32 位十六进制"),
+});
+export type XCookies = z.infer<typeof xCookiesSchema>;
+
+export class CookieParseError extends Error {}
+
+/**
+ * 从用户粘贴的文本里取出 auth_token 和 ct0。支持：
+ * - 请求头里的 Cookie 字符串：`auth_token=…; ct0=…`（可带 `Cookie:` 前缀）
+ * - Cookie-Editor / EditThisCookie 导出的 JSON 数组：`[{ "name": "auth_token", "value": "…" }, …]`
+ * - JSON 对象：`{ "auth_token": "…", "ct0": "…" }`
+ * - Netscape 的 cookies.txt（每行用 Tab 分成 7 列，第 6、7 列是名字和值）
+ * 出错时抛 CookieParseError，message 直接给用户看。
+ */
+export function parseXCookies(text: string): XCookies {
+  const trimmed = text.trim();
+  if (!trimmed) throw new CookieParseError("还没有粘贴 cookie");
+  const pairs = trimmed.startsWith("[") || trimmed.startsWith("{") ? fromJson(trimmed) : fromText(trimmed);
+  const authToken = pairs.get("auth_token");
+  const ct0 = pairs.get("ct0");
+  const missing = [!authToken && "auth_token", !ct0 && "ct0"].filter(Boolean);
+  if (missing.length > 0) throw new CookieParseError(`没有找到 ${missing.join(" 和 ")}`);
+  const parsed = xCookiesSchema.safeParse({ authToken, ct0 });
+  if (!parsed.success) throw new CookieParseError(parsed.error.issues.map((i) => i.message).join("；"));
+  return parsed.data;
+}
+
+function fromJson(text: string): Map<string, string> {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new CookieParseError("看起来是 JSON，但格式不对");
+  }
+  const pairs = new Map<string, string>();
+  if (Array.isArray(data)) {
+    for (const item of data) {
+      if (item && typeof item === "object" && "name" in item && "value" in item) {
+        const { name, value } = item as { name: unknown; value: unknown };
+        if (typeof name === "string" && typeof value === "string") pairs.set(name, value.trim());
+      }
+    }
+  } else if (data && typeof data === "object") {
+    for (const [name, value] of Object.entries(data)) if (typeof value === "string") pairs.set(name, value.trim());
+  }
+  return pairs;
+}
+
+function fromText(text: string): Map<string, string> {
+  const pairs = new Map<string, string>();
+  const lines = text.split(/\r?\n/);
+  // cookies.txt：注释行以 # 开头（#HttpOnly_ 前缀的也是 cookie 行），有效行是 7 列。
+  if (lines.some((l) => l.split("\t").length === 7)) {
+    for (const line of lines) {
+      const cols = line.split("\t");
+      if (cols.length === 7) pairs.set(cols[5]!.trim(), cols[6]!.trim());
+    }
+    return pairs;
+  }
+  const header = text.replace(/^\s*cookie\s*:\s*/i, "");
+  for (const part of header.split(/[;\n]/)) {
+    const eq = part.indexOf("=");
+    if (eq > 0) pairs.set(part.slice(0, eq).trim(), stripQuotes(part.slice(eq + 1).trim()));
+  }
+  return pairs;
+}
+
+const stripQuotes = (v: string) => (v.length >= 2 && v.startsWith('"') && v.endsWith('"') ? v.slice(1, -1) : v);
+
+// ---- 请求体 ----
+
+/** 采集账号的用途：查资料（小号池），或者采集某个被追踪账号自己的列表（登录的必须就是它）。 */
+export const collectorRoleSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("lookup") }),
+  z.object({ kind: z.literal("self"), accountId: userIdSchema }),
+]);
+export type CollectorRole = z.infer<typeof collectorRoleSchema>;
+
+/** POST /api/collector/logins：添加一个采集账号。 */
+export const addLoginBodySchema = z.object({ role: collectorRoleSchema, cookies: xCookiesSchema });
+export type AddLoginBody = z.infer<typeof addLoginBodySchema>;
+
+/** PUT /api/collector/logins/:userId/cookies：cookie 失效后换一份（必须还是同一个号）。 */
+export const replaceCookiesBodySchema = z.object({ cookies: xCookiesSchema });
+export type ReplaceCookiesBody = z.infer<typeof replaceCookiesBodySchema>;
+
+/** 自动采集的间隔可选值（小时）。 */
+export const COLLECT_INTERVALS = [3, 6, 12, 24] as const;
+
+/**
+ * PUT /api/collector/accounts/:accountId/auto：自动采集的开关和间隔。
+ * 从关到开时，后端先试跑一次（只比对不写入），确认后才开始定时采集。
+ */
+export const autoCollectBodySchema = z.object({
+  enabled: z.boolean(),
+  intervalHours: z.union(COLLECT_INTERVALS.map((h) => z.literal(h))),
+});
+export type AutoCollectBody = z.infer<typeof autoCollectBodySchema>;
+
+// POST /api/collector/accounts/:accountId/trial          重新试跑
+// POST /api/collector/accounts/:accountId/trial/confirm  确认试跑结果：写入这次快照，开始定时采集
+// DELETE /api/collector/logins/:userId                    删除采集账号（worker 里的 cookie 一起删掉）
+
+// ---- 响应 ----
+
+export interface CollectorLogin {
+  /** 这份 cookie 登录的 X 账号，由 worker 添加时查出来，不由用户填写。 */
+  userId: string;
+  username: string;
+  displayName: string;
+  role: CollectorRole;
+  /** active：可用；rate_limited：被限流，limitedUntil 之后恢复；invalid：cookie 失效，要重新粘贴。 */
+  status: "active" | "rate_limited" | "invalid";
+  limitedUntil: string | null;
+  lastUsedAt: string | null;
+  addedAt: string;
+}
+
+/** 试跑结果里一种关系的情况。 */
+export interface TrialKind {
+  /** 这次拉到的人数。 */
+  fetched: number;
+  /** 资料里显示的人数（followers_count / friends_count）。 */
+  reported: number;
+  /** 拉到的人数和资料里的人数是否吻合（阈值由后端定）。不吻合时不能确认。 */
+  complete: boolean;
+  followed: number;
+  unfollowed: number;
+  refollowed: number;
+}
+
+export interface TrialResult {
+  takenAt: string;
+  /** 上一次快照的时间，比对就是和它比。 */
+  previousTakenAt: string;
+  follower: TrialKind;
+  following: TrialKind;
+}
+
+export type TrialState =
+  | { status: "running"; startedAt: string }
+  | { status: "ready"; result: TrialResult }
+  | { status: "failed"; at: string; message: string };
+
+/** 一个被追踪账号的自动采集状态。 */
+export interface AutoCollect {
+  accountId: string;
+  intervalHours: (typeof COLLECT_INTERVALS)[number];
+  /** off：关闭（默认）；trial：已打开，等试跑结果确认；on：定时采集中。 */
+  phase: { kind: "off" } | { kind: "trial"; trial: TrialState } | { kind: "on"; nextRunAt: string };
+  lastRun: { at: string; ok: boolean; message: string | null } | null;
+}
+
+/** GET /api/collector 的响应。 */
+export interface CollectorOverview {
+  /** worker 没运行时，只能导入归档，不能自动采集、不能补全资料。 */
+  worker: { status: "ok"; twscrapeVersion: string } | { status: "unreachable"; message: string };
+  logins: CollectorLogin[];
+  /** 每个被追踪的账号一项，顺序同 /api/accounts。 */
+  autoCollect: AutoCollect[];
+}
