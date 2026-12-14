@@ -1,0 +1,133 @@
+{
+  "$comment": "POST /logins 的请求体（Node → worker）。查资料池给 handle，self 池给被追踪账号的 ID。不允许多余字段。",
+  "valid": [
+    {
+      "pool": "lookup",
+      "cookies": {
+        "authToken": "0123456789abcdef0123456789abcdef01234567",
+        "ct0": "0123456789abcdef0123456789abcdef"
+      },
+      "username": "spare_01"
+    },
+    {
+      "pool": "self",
+      "cookies": {
+        "authToken": "0123456789ABCDEF0123456789ABCDEF01234567",
+        "ct0": "0123456789abcdef0123456789abcdefab"
+      },
+      "userId": "1234567890123456789"
+    }
+  ],
+  "invalid": [
+    {
+      "why": "lookup 缺 handle",
+      "value": {
+        "pool": "lookup",
+        "cookies": {
+          "authToken": "0123456789abcdef0123456789abcdef01234567",
+          "ct0": "0123456789abcdef0123456789abcdef"
+        }
+      }
+    },
+    {
+      "why": "lookup 给了 ID 而不是 handle",
+      "value": {
+        "pool": "lookup",
+        "cookies": {
+          "authToken": "0123456789abcdef0123456789abcdef01234567",
+          "ct0": "0123456789abcdef0123456789abcdef"
+        },
+        "userId": "900"
+      }
+    },
+    {
+      "why": "handle 带 @",
+      "value": {
+        "pool": "lookup",
+        "cookies": {
+          "authToken": "0123456789abcdef0123456789abcdef01234567",
+          "ct0": "0123456789abcdef0123456789abcdef"
+        },
+        "username": "@spare"
+      }
+    },
+    {
+      "why": "handle 超过 15 位",
+      "value": {
+        "pool": "lookup",
+        "cookies": {
+          "authToken": "0123456789abcdef0123456789abcdef01234567",
+          "ct0": "0123456789abcdef0123456789abcdef"
+        },
+        "username": "aaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "why": "self 缺 ID",
+      "value": {
+        "pool": "self",
+        "cookies": {
+          "authToken": "0123456789abcdef0123456789abcdef01234567",
+          "ct0": "0123456789abcdef0123456789abcdef"
+        }
+      }
+    },
+    {
+      "why": "不认识的池",
+      "value": {
+        "pool": "main",
+        "cookies": {
+          "authToken": "0123456789abcdef0123456789abcdef01234567",
+          "ct0": "0123456789abcdef0123456789abcdef"
+        },
+        "userId": "900"
+      }
+    },
+    {
+      "why": "auth_token 不是 40 位十六进制",
+      "value": {
+        "pool": "lookup",
+        "cookies": {
+          "authToken": "abc",
+          "ct0": "0123456789abcdef0123456789abcdef"
+        },
+        "username": "spare"
+      }
+    },
+    {
+      "why": "ct0 太短",
+      "value": {
+        "pool": "lookup",
+        "cookies": {
+          "authToken": "0123456789abcdef0123456789abcdef01234567",
+          "ct0": "abcd"
+        },
+        "username": "spare"
+      }
+    },
+    {
+      "why": "cookie 里多了别的项",
+      "value": {
+        "pool": "lookup",
+        "cookies": {
+          "authToken": "0123456789abcdef0123456789abcdef01234567",
+          "ct0": "0123456789abcdef0123456789abcdef",
+          "twid": "u%3D900"
+        },
+        "username": "spare"
+      }
+    },
+    {
+      "why": "请求体多了字段",
+      "value": {
+        "pool": "lookup",
+        "cookies": {
+          "authToken": "0123456789abcdef0123456789abcdef01234567",
+          "ct0": "0123456789abcdef0123456789abcdef"
+        },
+        "username": "spare",
+        "password": "x"
+      }
+    }
+  ]
+}

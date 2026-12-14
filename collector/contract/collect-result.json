@@ -1,0 +1,18 @@
+{
+  "$comment": "POST /collect 的响应（worker → Node）。列表越靠前越晚关注，worker 负责去掉翻页时重复的 ID。",
+  "valid": [
+    {
+      "takenAt": "2026-12-15T09:00:00Z",
+      "account": { "id": "900", "username": "me", "displayName": "Me", "followersCount": 3, "friendsCount": 0 },
+      "followers": ["1234567890123456789", "12", "11"],
+      "following": []
+    }
+  ],
+  "invalid": [
+    { "why": "列表里有数字 ID", "value": { "takenAt": "2026-12-15T09:00:00Z", "account": { "id": "900", "username": "me", "displayName": "Me", "followersCount": 1, "friendsCount": 0 }, "followers": [12], "following": [] } },
+    { "why": "人数是负数", "value": { "takenAt": "2026-12-15T09:00:00Z", "account": { "id": "900", "username": "me", "displayName": "Me", "followersCount": -1, "friendsCount": 0 }, "followers": [], "following": [] } },
+    { "why": "人数是小数", "value": { "takenAt": "2026-12-15T09:00:00Z", "account": { "id": "900", "username": "me", "displayName": "Me", "followersCount": 1.5, "friendsCount": 0 }, "followers": [], "following": [] } },
+    { "why": "人数是字符串", "value": { "takenAt": "2026-12-15T09:00:00Z", "account": { "id": "900", "username": "me", "displayName": "Me", "followersCount": "3", "friendsCount": 0 }, "followers": [], "following": [] } },
+    { "why": "缺 following", "value": { "takenAt": "2026-12-15T09:00:00Z", "account": { "id": "900", "username": "me", "displayName": "Me", "followersCount": 0, "friendsCount": 0 }, "followers": [] } }
+  ]
+}

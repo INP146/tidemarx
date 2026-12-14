@@ -1,10 +1,11 @@
 import { z } from "zod";
-import { type XCookies, xCookiesSchema } from "../shared/collector";
+import { handleSchema, type XCookies, xCookiesSchema } from "../shared/collector";
 import { userIdSchema } from "../shared/userId";
 
 // Node 访问 Python worker（twscrape）的唯一入口。worker 只监听 127.0.0.1，只由 Node 访问。
-// 协议只在这里定义；worker 那边用 pydantic 写对应的模型，并用同一份 JSON 样例做契约测试
-// （见 docs/architecture.md「以后的数据源」）。worker 的响应是外部输入，一律用 zod 校验。
+// 协议只在这里定义；worker 那边用 pydantic 写对应的模型（collector/src/x_follower_worker/protocol.py），
+// 两边用同一份 JSON 样例（collector/contract/）做契约测试（见 docs/architecture.md「以后的数据源」）。
+// worker 的响应是外部输入，一律用 zod 校验，多出来的字段忽略；请求在发出前也校验，并且不允许多余字段。
 //
 //   GET    /health                    → { twscrapeVersion }
 //   GET    /logins                    → WorkerLogin[]
@@ -31,7 +32,7 @@ export const workerLoginSchema = z.object({
 });
 export type WorkerLogin = z.infer<typeof workerLoginSchema>;
 
-const healthSchema = z.object({ twscrapeVersion: z.string() });
+export const workerHealthSchema = z.object({ twscrapeVersion: z.string() });
 
 /** 拉一次列表的结果。列表越靠前越晚关注，worker 负责去掉翻页时重复的 ID。 */
 export const collectResultSchema = z.object({
@@ -49,11 +50,23 @@ export const collectResultSchema = z.object({
 });
 export type CollectResult = z.infer<typeof collectResultSchema>;
 
+/** 出错时的响应。 */
+export const workerErrorSchema = z.object({ message: z.string().min(1) });
+
+const cookiesRequestSchema = z.strictObject(xCookiesSchema.shape);
+
 /**
  * 添加采集账号。twscrape 查不了 cookie 属于谁，所以由调用方说明：查资料池给 handle（worker 用 user_by_login 查出 ID），
  * self 池给被追踪账号的 ID（worker 用 user_by_id 查出现在的 handle）。worker 不核实 cookie 真的属于这个号。
  */
-export type AddLoginRequest = { pool: "lookup"; cookies: XCookies; username: string } | { pool: "self"; cookies: XCookies; userId: string };
+export const addLoginRequestSchema = z.discriminatedUnion("pool", [
+  z.strictObject({ pool: z.literal("lookup"), cookies: cookiesRequestSchema, username: handleSchema }),
+  z.strictObject({ pool: z.literal("self"), cookies: cookiesRequestSchema, userId: userIdSchema }),
+]);
+export type AddLoginRequest = z.infer<typeof addLoginRequestSchema>;
+
+export const replaceCookiesRequestSchema = z.strictObject({ cookies: cookiesRequestSchema });
+export const collectRequestSchema = z.strictObject({ accountId: userIdSchema });
 
 export interface WorkerClient {
   health(): Promise<{ twscrapeVersion: string }>;
@@ -83,6 +96,8 @@ export class WorkerRejected extends Error {
   }
 }
 
+const onlyCookies = ({ authToken, ct0 }: XCookies): XCookies => ({ authToken, ct0 });
+
 const SHORT_TIMEOUT_MS = 30_000;
 /** 拉一个大账号要翻很多页，还要照 twscrape 的节奏等，给足时间。 */
 const COLLECT_TIMEOUT_MS = 60 * 60_000;
@@ -103,8 +118,8 @@ export function httpWorker(baseUrl: string): WorkerClient {
     }
     const json = (await res.json().catch(() => undefined)) as unknown;
     if (!res.ok) {
-      const message = (json as { message?: unknown } | undefined)?.message;
-      throw new WorkerRejected(res.status, typeof message === "string" ? message : `采集服务返回了错误（HTTP ${res.status}）。`);
+      const error = workerErrorSchema.safeParse(json);
+      throw new WorkerRejected(res.status, error.success ? error.data.message : `采集服务返回了错误（HTTP ${res.status}）。`);
     }
     const parsed = schema.safeParse(json);
     if (!parsed.success) throw new Error(`采集服务返回的数据格式不对（${method} ${path}）：${z.prettifyError(parsed.error)}`);
@@ -112,13 +127,15 @@ export function httpWorker(baseUrl: string): WorkerClient {
   }
   const enc = encodeURIComponent;
   return {
-    health: () => call("GET", "/health", healthSchema),
+    health: () => call("GET", "/health", workerHealthSchema),
     listLogins: () => call("GET", "/logins", z.array(workerLoginSchema)),
-    addLogin: (req) => call("POST", "/logins", workerLoginSchema, { ...req, cookies: xCookiesSchema.parse(req.cookies) }),
-    replaceCookies: (userId, cookies) => call("PUT", `/logins/${enc(userId)}/cookies`, workerLoginSchema, { cookies }),
+    // 请求体在这里按协议重新组装再校验，不原样转发调用方给的对象（cookie 只取两项，免得别的东西跟着发出去）。
+    addLogin: (req) => call("POST", "/logins", workerLoginSchema, addLoginRequestSchema.parse({ ...req, cookies: onlyCookies(req.cookies) })),
+    replaceCookies: (userId, cookies) =>
+      call("PUT", `/logins/${enc(userId)}/cookies`, workerLoginSchema, replaceCookiesRequestSchema.parse({ cookies: onlyCookies(cookies) })),
     deleteLogin: async (userId) => {
       await call("DELETE", `/logins/${enc(userId)}`, z.unknown());
     },
-    collect: (accountId) => call("POST", "/collect", collectResultSchema, { accountId }, COLLECT_TIMEOUT_MS),
+    collect: (accountId) => call("POST", "/collect", collectResultSchema, collectRequestSchema.parse({ accountId }), COLLECT_TIMEOUT_MS),
   };
 }

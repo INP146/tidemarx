@@ -1,0 +1,104 @@
+"""和 Node 之间的协议。以 src/server/worker.ts 的 zod schema 为准，这里照着写；
+两边用同一份 JSON 样例（collector/contract/）做契约测试（tests/test_contract.py 和 src/server/workerContract.test.ts）。
+
+- 字段在 JSON 里是 camelCase，这里写 snake_case。
+- strict：不做类型转换（"3" 不算整数，时间戳不算时间），和 zod 一致。
+- 不允许多余字段：请求由 Node 按协议组装，多出来的字段说明两边对不上；响应由这边构造，本来也不会多。
+- 正则用 pydantic 默认的 Rust 引擎，`$` 只匹配字符串末尾（Python re 的 `$` 会放过末尾的换行），和 JS 一致。
+"""
+
+from typing import Annotated, Literal
+
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, NonNegativeInt, StringConstraints
+from pydantic.alias_generators import to_camel
+
+# X 用户 ID 超过 2^53，全程按字符串处理（同 src/shared/userId.ts）。
+UserId = Annotated[str, StringConstraints(pattern=r"^[1-9][0-9]{0,19}$")]
+# handle 不带 @（同 src/shared/collector.ts 的 handleSchema）。
+Handle = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_]{1,15}$")]
+NonEmpty = Annotated[str, StringConstraints(min_length=1)]
+
+
+class Model(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, validate_by_name=True, validate_by_alias=True, serialize_by_alias=True, strict=True, extra="forbid")
+
+
+# ---- 响应（worker → Node）----
+
+
+class Health(Model):
+    twscrape_version: str
+
+
+class ErrorBody(Model):
+    """4xx/5xx 的响应体。message 是给用户看的中文。"""
+
+    message: NonEmpty
+
+
+class Login(Model):
+    """登录在 worker 里的一个采集账号。self 池里的账号只采集它自己。"""
+
+    user_id: UserId
+    username: NonEmpty
+    display_name: str
+    pool: Literal["lookup", "self"]
+    status: Literal["active", "rate_limited", "invalid"]
+    limited_until: AwareDatetime | None
+    last_used_at: AwareDatetime | None
+    added_at: AwareDatetime
+
+
+class CollectedAccount(Model):
+    id: UserId
+    username: NonEmpty
+    display_name: str
+    followers_count: NonNegativeInt
+    friends_count: NonNegativeInt
+
+
+class CollectResult(Model):
+    """拉一次列表的结果。列表越靠前越晚关注，翻页时重复的 ID 已经去掉。"""
+
+    taken_at: AwareDatetime
+    account: CollectedAccount
+    followers: list[UserId]
+    following: list[UserId]
+
+
+# ---- 请求（Node → worker）----
+
+
+class Cookies(Model):
+    """twscrape 用 cookie 登录只需要这两项（同 src/shared/collector.ts 的 xCookiesSchema）。"""
+
+    auth_token: Annotated[str, StringConstraints(pattern=r"^[0-9a-fA-F]{40}$")]
+    ct0: Annotated[str, StringConstraints(pattern=r"^[0-9a-fA-F]{32,}$")]
+
+
+class AddLookupLogin(Model):
+    """查资料池：cookie 属于谁由用户填的 handle 说明，worker 用 user_by_login 查出 ID。"""
+
+    pool: Literal["lookup"]
+    cookies: Cookies
+    username: Handle
+
+
+class AddSelfLogin(Model):
+    """self 池：就是被追踪的这个账号，worker 用 user_by_id 查出现在的 handle。"""
+
+    pool: Literal["self"]
+    cookies: Cookies
+    user_id: UserId
+
+
+# POST /logins：按 pool 区分。FastAPI 可以直接拿它当请求体，测试里用 TypeAdapter 校验。
+AddLoginRequest = Annotated[AddLookupLogin | AddSelfLogin, Field(discriminator="pool")]
+
+
+class ReplaceCookiesRequest(Model):
+    cookies: Cookies
+
+
+class CollectRequest(Model):
+    account_id: UserId

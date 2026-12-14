@@ -1,0 +1,8 @@
+{
+  "$comment": "出错时的响应体（worker → Node，4xx/5xx）。message 是给用户看的中文。",
+  "valid": [{ "message": "X 上找不到 @spare" }],
+  "invalid": [
+    { "why": "message 为空", "value": { "message": "" } },
+    { "why": "缺 message", "value": { "detail": "Not Found" } }
+  ]
+}

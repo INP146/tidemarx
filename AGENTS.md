@@ -19,7 +19,7 @@
   - `app.ts`：所有 `/api` 路由（导入和读取，列表见 `docs/architecture.md`“读取接口”；采集见“以后的数据源”），数据库和采集服务从外面传进来，测试时传内存数据库和假 worker。写请求经过 Hono 的 CSRF 中间件。
   - `store.ts`：读写事件：`currentList`（从事件算出当前列表）、`importSnapshot`（比对、写入、核对，在一个事务里完成），以及读取接口用的查询（快照时间线、账号汇总、单人历史）。`previewSnapshot` 是只比对不写入的导入（试跑用，同一条代码路径，算完回滚）。
   - `collector.ts`：自动采集：开关、试跑、确认、定时采集，采集账号的增删（转给 worker）。
-  - `worker.ts`：访问 Python worker 的唯一入口和协议（zod 校验它的响应）；`testing/fakeWorker.ts` 是测试用的假 worker。
+  - `worker.ts`：访问 Python worker 的唯一入口和协议（zod 校验请求和响应，和 worker 的一致性见 `collector/contract/`）；`testing/fakeWorker.ts` 是测试用的假 worker。
   - `diff.ts`：比对算法，纯函数（规则见 `docs/architecture.md`“比对算法”）。
   - `db.ts`：打开 SQLite。空库按 `schema.sql` 新建并记下数据版本；已有的库是用另一份结构建的就拒绝打开（规则见 `docs/architecture.md`“数据库版本”）。
 - `src/archive/`：归档解析（前端用，Node 里测试），不依赖 DOM，也不依赖 Node（读法见 `docs/architecture.md`“代码里怎么读”）。
@@ -34,7 +34,8 @@
   - `userId.ts`：X 用户 ID 的校验（字符串，超过 2^53）。
   - `collector.ts`：采集相关接口的请求体 schema、响应类型，以及粘贴 cookie 的解析（`parseXCookies`）。
 - `collector/`：Python worker（twscrape + FastAPI），只监听 127.0.0.1，只由 Node 访问（设计见 `docs/architecture.md`“以后的数据源”）。用 uv 管理，`pyproject.toml` 写明了版本固定的理由。
-  - `src/x_follower_worker/app.py`：HTTP 接口，照 `src/server/worker.ts` 的协议实现；`__main__.py`：入口；`__init__.py`：导入 twscrape 之前关掉它的遥测。
+  - `src/x_follower_worker/app.py`：HTTP 接口；`protocol.py`：协议的 pydantic 模型（照 `src/server/worker.ts` 写）；`__main__.py`：入口；`__init__.py`：导入 twscrape 之前关掉它的遥测。
+  - `contract/`：协议的 JSON 样例，Node（`src/server/workerContract.test.ts`）和 worker（`tests/test_contract.py`）各校验一遍（见 `docs/architecture.md`“进程划分”）。改协议时先改样例。
   - `tests/`：pytest。
 - 测试文件 `*.test.ts` 放在被测文件旁边。
 - `schema.sql`：当前的表结构，只有这一份。第一版发布前直接改，开发用的数据库删掉重建。
@@ -77,7 +78,7 @@ npm run test:worker                       # 只跑 worker
 - 测试按改动范围分级，提交前（或一组改动收尾时）跑一次完整测试：
   - 只改 `src/archive/` 或 `src/shared/`：`npx vitest run src/archive src/shared`，改了 `src/shared/` 还要跑 `npm run typecheck`（两边都引用它）
   - 改 `src/server/` 或 `schema.sql`：`npx vitest run src/server`
-  - 改 `collector/`：`npm run test:worker`，改了协议还要跑 `npx vitest run src/server`
+  - 改 `collector/`：`npm run test:worker`，改了协议（`collector/contract/`、`protocol.py`、`worker.ts`）还要跑 `npx vitest run src/server`
   - 只改 `src/web/`：`npm run typecheck`，必要时起开发服务器看一眼
   - 收尾或提交前：`npm run check`
 - 可以直接做、不用先问：安装依赖，跑开发服务器，在 `.local/` 下建临时数据库做试验。

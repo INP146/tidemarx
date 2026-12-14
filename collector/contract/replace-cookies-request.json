@@ -1,0 +1,35 @@
+{
+  "$comment": "PUT /logins/:userId/cookies 的请求体（Node → worker）。不允许多余字段。",
+  "valid": [
+    {
+      "cookies": {
+        "authToken": "0123456789abcdef0123456789abcdef01234567",
+        "ct0": "0123456789abcdef0123456789abcdef"
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "why": "缺 cookies",
+      "value": {}
+    },
+    {
+      "why": "缺 ct0",
+      "value": {
+        "cookies": {
+          "authToken": "0123456789abcdef0123456789abcdef01234567"
+        }
+      }
+    },
+    {
+      "why": "多了字段",
+      "value": {
+        "cookies": {
+          "authToken": "0123456789abcdef0123456789abcdef01234567",
+          "ct0": "0123456789abcdef0123456789abcdef"
+        },
+        "pool": "self"
+      }
+    }
+  ]
+}

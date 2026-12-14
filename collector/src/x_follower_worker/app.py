@@ -1,20 +1,10 @@
-"""HTTP 接口。协议只在 src/server/worker.ts 定义，这里照着实现；出错时返回 4xx/5xx 和 {message}（给用户看的中文）。"""
+"""HTTP 接口。协议以 src/server/worker.ts 为准，模型在 protocol.py；出错时返回 4xx/5xx 和 {message}（给用户看的中文）。"""
 
 from importlib.metadata import version
 
 from fastapi import FastAPI
-from pydantic import BaseModel, ConfigDict
-from pydantic.alias_generators import to_camel
 
-
-class Model(BaseModel):
-    """协议里的字段是 camelCase，Python 这边写 snake_case。"""
-
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
-
-
-class Health(Model):
-    twscrape_version: str
+from .protocol import Health
 
 
 def create_app() -> FastAPI:

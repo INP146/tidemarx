@@ -1,0 +1,8 @@
+{
+  "$comment": "GET /health 的响应（worker → Node）。",
+  "valid": [{ "twscrapeVersion": "0.21.1" }],
+  "invalid": [
+    { "why": "缺字段", "value": {} },
+    { "why": "版本不是字符串", "value": { "twscrapeVersion": 21 } }
+  ]
+}

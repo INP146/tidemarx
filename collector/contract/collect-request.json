@@ -1,0 +1,29 @@
+{
+  "$comment": "POST /collect 的请求体（Node → worker）。不允许多余字段。",
+  "valid": [
+    {
+      "accountId": "1234567890123456789"
+    }
+  ],
+  "invalid": [
+    {
+      "why": "ID 是数字",
+      "value": {
+        "accountId": 900
+      }
+    },
+    {
+      "why": "ID 以 0 开头",
+      "value": {
+        "accountId": "0900"
+      }
+    },
+    {
+      "why": "多了字段",
+      "value": {
+        "accountId": "900",
+        "limit": 10
+      }
+    }
+  ]
+}

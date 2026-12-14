@@ -146,12 +146,14 @@ Python worker（常驻，只监听 127.0.0.1，只由 Node 访问）
 - **worker 不碰业务库**：比对、写事件、写完核对都在 `store.ts` 的一个事务里，表结构只在 `schema.sql` 定义、由 `db.ts` 管版本。Python 直接写表，就要再实现一遍比对和核对，表结构变了它也发现不了。
 - **对 X 的请求只从一个进程发出**：定时采集和按需查资料共用同一个 worker，请求节奏只有一个管理者。各账号池各自控制节奏，worker 里另有一个全局上限（所有池都从同一个出口 IP 发请求）。
 - **worker 不存业务状态**：要追踪哪些账号、哪些 ID 缺资料，都由 Node 在任务里给出。worker 只存 twscrape 的账号库。
-- worker 放在本仓库 `collector/` 下，自带 `pyproject.toml` 和 `uv.lock`（Python 3.13，用 uv 管理）。HTTP 层用 FastAPI + uvicorn，只监听 127.0.0.1，端口由 `X_FOLLOWER_WORKER_PORT` 指定（默认 8788）。协议以 `src/server/worker.ts` 的 zod schema 为准，Python 端用 pydantic 写对应的模型（字段 camelCase），并用同一份 JSON 样例做契约测试，两边都必须能通过校验。
+- worker 放在本仓库 `collector/` 下，自带 `pyproject.toml` 和 `uv.lock`（Python 3.13，用 uv 管理）。HTTP 层用 FastAPI + uvicorn，只监听 127.0.0.1，端口由 `X_FOLLOWER_WORKER_PORT` 指定（默认 8788）。协议以 `src/server/worker.ts` 的 zod schema 为准，Python 端在 `collector/src/x_follower_worker/protocol.py` 用 pydantic 写对应的模型（JSON 里是 camelCase）。
+- **契约测试**：`collector/contract/` 里每条消息一份 JSON 样例，分合法（`valid`）和非法（`invalid`，每条写明原因）。`src/server/workerContract.test.ts`（zod）和 `collector/tests/test_contract.py`（pydantic）都必须接受全部合法样例、拒绝全部非法样例；两边都核对“每个样例文件都有对应的 schema”，加消息时漏了哪边就失败。worker 发出去的消息另外做往返检查：pydantic 读进来再输出必须和样例逐字一致。
+- **两边的严格程度**：pydantic 用 strict（不把 `"3"` 当整数、不把时间戳当时间）且不允许多余字段，正则用默认的 Rust 引擎（`$` 和 JS 一样只匹配末尾）。Node 的请求体用 `z.strictObject`，发出前按协议重新组装再校验（cookie 只取两项）；Node 读响应时忽略多余字段，worker 以后加字段不会让 Node 失败。唯一有意的不一致是登录状态：Node 把不认识的状态当作失效（`worker.test.ts` 覆盖），这条不放进契约样例。
 - 进程由 launchd 或 systemd 托管，和 Node 进程一样。worker 没起来时网页照常可用，只是不能采集、不能查资料。
 
 ### Node 这边的实现
 
-- **worker 协议**只在 `src/server/worker.ts` 定义（`/health`、`/logins`、`/collect`），worker 的响应都用 zod 校验。不认识的登录状态当作失效，不让整个列表解析失败。`POST /collect` 同步返回整份列表，超时给到 1 小时。地址由 `X_FOLLOWER_WORKER` 指定，默认 `http://127.0.0.1:8788`。
+- **worker 协议**只在 `src/server/worker.ts` 定义（`/health`、`/logins`、`/collect`），请求和响应都用 zod 校验，和 worker 的一致性靠契约测试（见上）。不认识的登录状态当作失效，不让整个列表解析失败。`POST /collect` 同步返回整份列表，超时给到 1 小时。地址由 `X_FOLLOWER_WORKER` 指定，默认 `http://127.0.0.1:8788`。
 - **采集账号只存在 worker 里**，Node 不存：用途由它属于哪个池决定，self 池的账号就是它要采集的账号（`role.accountId = userId`）。删掉一个被追踪账号自己的登录，它的自动采集一起关掉。
 - **自动采集的状态存在 `auto_collect` 和 `collect_runs`**（`schema.sql`）：
   - `auto_collect`：每个账号的间隔、阶段（off / trial / on）、下次采集时间。没有这一行就是关闭。
