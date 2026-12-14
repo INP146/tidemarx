@@ -34,7 +34,8 @@
   - `userId.ts`：X 用户 ID 的校验（字符串，超过 2^53）。
   - `collector.ts`：采集相关接口的请求体 schema、响应类型，以及粘贴 cookie 的解析（`parseXCookies`）。
 - `collector/`：Python worker（twscrape + FastAPI），只监听 127.0.0.1，只由 Node 访问（设计见 `docs/architecture.md`“以后的数据源”）。用 uv 管理，`pyproject.toml` 写明了版本固定的理由。
-  - `src/x_follower_worker/app.py`：HTTP 接口；`protocol.py`：协议的 pydantic 模型（照 `src/server/worker.ts` 写）；`__main__.py`：入口；`__init__.py`：导入 twscrape 之前关掉它的遥测。
+  - `src/x_follower_worker/app.py`：HTTP 接口；`protocol.py`：协议的 pydantic 模型（照 `src/server/worker.ts` 写）；`__main__.py`：入口（读 `X_FOLLOWER_WORKER_PORT`、`X_FOLLOWER_WORKER_DATA`）；`__init__.py`：导入 twscrape 之前关掉它的遥测。
+  - `logins.py`：采集账号（twscrape 账号池 + `worker.db` 里的登记）；`users.py`：用一份 cookie 查一个用户（添加、更新 cookie 时用，测试里换成假的）；`errors.py`：给 Node 的错误。
   - `contract/`：协议的 JSON 样例，Node（`src/server/workerContract.test.ts`）和 worker（`tests/test_contract.py`）各校验一遍（见 `docs/architecture.md`“进程划分”）。改协议时先改样例。
   - `tests/`：pytest。
 - 测试文件 `*.test.ts` 放在被测文件旁边。
@@ -67,6 +68,7 @@ npm run test:worker                       # 只跑 worker
 ```
 
 - 端口被占（本机常开着一个 `npm run dev`）时不要按端口杀进程，换端口单独起：`PORT=8797 X_FOLLOWER_WORKER=http://127.0.0.1:8798 npx tsx src/server/main.ts` 和 `X_FOLLOWER_WORKER_PORT=8798 npm run worker`，结束时只杀自己起的进程。
+- worker 的数据目录（含 cookie）默认是 `data/worker`；试验时用 `X_FOLLOWER_WORKER_DATA=.local/try/...`。用假 cookie 调添加接口也会真的请求 X，别随手试。
 - 不开浏览器也能验证 API：后台运行 `npm run dev`，用 `curl localhost:5173/api/...` 调用，验证完结束进程。试验时用 `X_FOLLOWER_DB=.local/try/dev.sqlite` 指定一个临时数据库，不要动 `data/` 里的真实数据。
 - 真实归档样例在 `.local/twitter-archive-example/`（已脱敏，只留了几条），不提交。测试用合成数据。用 `npx tsx .local/scripts/read-dir.ts <解压后的目录>` 可以直接解析一个解压后的归档目录，看结果对不对。
 - 前端读 zip 的部分没有自动测试覆盖到浏览器环境（zip.js 在 Node 里的测试关了 Web Worker）。改了 `src/web/` 或 `zip.ts` 后，在浏览器里用 `npm run dev` 选一个真实 zip 走一遍。

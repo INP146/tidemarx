@@ -120,7 +120,7 @@
 
 - 真实的归档和含他人 ID 的数据只放在 `.local/`，测试用合成数据。
 
-## 以后的数据源：twscrape 采集器（Node 这边已做，worker 在做：现在只有 `/health`）
+## 以后的数据源：twscrape 采集器（Node 这边已做，worker 在做：`/health` 和 `/logins` 已做，`/collect` 还没做）
 
 - **导入接口与数据源无关**：后端只接收“账号 + 快照时间 + 按顺序排好的 follower 和 following ID 列表”。比对和存储只有一份实现，加数据源不改后端。
 - **直接用 twscrape，不重写**。依据：用户的另一个项目用 twscrape 每 6 小时扫几百个账号，跑了几个月没出问题；自己拼请求的 Swift 下载器用了一段时间后，账号发帖被 shadowban。不照着它用 TS 重写，原因有三：
@@ -145,7 +145,7 @@ Python worker（常驻，只监听 127.0.0.1，只由 Node 访问）
 
 - **worker 不碰业务库**：比对、写事件、写完核对都在 `store.ts` 的一个事务里，表结构只在 `schema.sql` 定义、由 `db.ts` 管版本。Python 直接写表，就要再实现一遍比对和核对，表结构变了它也发现不了。
 - **对 X 的请求只从一个进程发出**：定时采集和按需查资料共用同一个 worker，请求节奏只有一个管理者。各账号池各自控制节奏，worker 里另有一个全局上限（所有池都从同一个出口 IP 发请求）。
-- **worker 不存业务状态**：要追踪哪些账号、哪些 ID 缺资料，都由 Node 在任务里给出。worker 只存 twscrape 的账号库。
+- **worker 不存业务状态**：要追踪哪些账号、哪些 ID 缺资料，都由 Node 在任务里给出。worker 只存 twscrape 的账号库，和一张登记采集账号的表（见“采集账号与分工”）。
 - worker 放在本仓库 `collector/` 下，自带 `pyproject.toml` 和 `uv.lock`（Python 3.13，用 uv 管理）。HTTP 层用 FastAPI + uvicorn，只监听 127.0.0.1，端口由 `X_FOLLOWER_WORKER_PORT` 指定（默认 8788）。协议以 `src/server/worker.ts` 的 zod schema 为准，Python 端在 `collector/src/x_follower_worker/protocol.py` 用 pydantic 写对应的模型（JSON 里是 camelCase）。
 - **契约测试**：`collector/contract/` 里每条消息一份 JSON 样例，分合法（`valid`）和非法（`invalid`，每条写明原因）。`src/server/workerContract.test.ts`（zod）和 `collector/tests/test_contract.py`（pydantic）都必须接受全部合法样例、拒绝全部非法样例；两边都核对“每个样例文件都有对应的 schema”，加消息时漏了哪边就失败。worker 发出去的消息另外做往返检查：pydantic 读进来再输出必须和样例逐字一致。
 - **两边的严格程度**：pydantic 用 strict（不把 `"3"` 当整数、不把时间戳当时间）且不允许多余字段，正则用默认的 Rust 引擎（`$` 和 JS 一样只匹配末尾）。Node 的请求体用 `z.strictObject`，发出前按协议重新组装再校验（cookie 只取两项）；Node 读响应时忽略多余字段，worker 以后加字段不会让 Node 失败。唯一有意的不一致是登录状态：Node 把不认识的状态当作失效（`worker.test.ts` 覆盖），这条不放进契约样例。
@@ -173,13 +173,22 @@ Python worker（常驻，只监听 127.0.0.1，只由 Node 访问）
 - **查资料池**（`accounts-lookup.db`）：只放真小号，只用来查用户资料（`users_by_ids`、`user_by_id`）。
 - **self 池**（每个被追踪的账号一个，`accounts-self-<id>.db`）：里面只有这个账号自己，只用来拉它自己的 follower 和 following。池里的账号 ID 就是要采集的账号 ID（cookie 是否真属于它无法核实，见下面“添加”）。
   - 用自己的号拉自己的列表，可能比别人看到的更全，锁推账号的列表也只有本人或关注者能看到。代价是这个号要经过非官方接口，有被限制的风险。所以 **self 采集是每个账号单独的开关，默认关闭**，不开就只靠归档导入，这个号不会通过 twscrape 发出任何请求。
-- **接口约定**在 `src/shared/collector.ts`（`GET /api/collector`，`/api/collector/logins…`，`/api/collector/accounts/:id/auto` 和 `…/trial`）。前端设置页和 Node 的路由（`src/server/collector.ts`）已经做好；Python worker 现在只有 `/health`，其余接口还没做。
+- **接口约定**在 `src/shared/collector.ts`（`GET /api/collector`，`/api/collector/logins…`，`/api/collector/accounts/:id/auto` 和 `…/trial`）。前端设置页和 Node 的路由（`src/server/collector.ts`）已经做好；Python worker 已有 `/health` 和 `/logins`，`/collect` 还没做。
 - **全部在网页上管理**（“采集账号”设置页），不需要登录机器敲命令：
   - 添加：粘贴 `auth_token` 和 `ct0`，或者浏览器扩展导出的整段 cookie（Cookie 请求头、Cookie-Editor 的 JSON、cookies.txt 都认）。前端用 `parseXCookies` 解析，只上传这两项；后端用同一份 `xCookiesSchema` 校验。worker 存进对应的池。不做账号密码登录：X 的登录流程经常要额外验证，cookie 更稳。
   - 选用途：查资料，或者采集某个被追踪的账号。
   - **cookie 属于谁由用户说明**：twscrape 没有“当前登录的是谁”的查询，我们又不自己拼请求（`viewer` 之类），也不额外上传 `twid` cookie。查资料的小号在页面上手填 handle，worker 用 `user_by_login` 查出 ID 和名字；self 采集不用填，worker 用 `user_by_id(被追踪账号 ID)` 查出现在的 handle（归档里的 handle 可能已经改过）。代价：填错了发现不了。self 采集填错的话，请求会由别的号发出，但拉的仍是目标账号的列表，数据本身没错。页面上提示用户确认。
   - 状态：可用、被限流（到几点）、cookie 失效、最近一次使用。失效了可以重新粘贴，也可以删除。
-  - **cookie 只写不读**：只存在 worker 的账号库里，Node 不保存，任何接口都不把它返回给前端，日志里打码。
+  - **cookie 只写不读**：只存在 worker 的账号库里，Node 不保存，任何接口都不把它返回给前端。worker 的错误信息不回显请求内容；twscrape 的日志只写账号的主键（用户 ID），不写 cookie。
+
+### worker 里的采集账号（`collector/src/x_follower_worker/logins.py`）
+
+- **存储**：数据目录（`X_FOLLOWER_WORKER_DATA`，默认 `data/worker`，权限 700）里每个池一个 twscrape 账号库（`accounts-lookup.db`、`accounts-self-<ID>.db`），另有 `worker.db` 的 `logins` 表登记每个采集账号的池、handle、名字和添加时间（twscrape 的库里没有地方放这些）。一个 X 账号只能登记一次，所以一个号不会同时在两个池里。
+- **twscrape 账号的主键填用户 ID**：twscrape 以 `username` 为主键，但这个字段只用来区分账号和写日志，不发给 X。填 ID，对方改了 handle 也不用动池子。
+- **添加和更新 cookie 都先试一次**：建一个只有这份 cookie 的临时池，查一次用户（查资料号按 handle，self 按 ID，更新 cookie 时按已登记的 ID），查到了才写进正式的池，更新时顺便刷新 handle 和名字。这样请求一定是用这份 cookie 发的，失败也不会弄脏正式的池。临时池以 `raise_when_no_account=True`、`wait_timeout=0` 创建：cookie 失效时 twscrape 会把账号标成 inactive，默认返回 `None`（和“查无此人”分不清），这样改成抛错，再看账号是否 inactive，区分“cookie 登录不上”（400，带上 X 的错误）和“被限流”（429）。
+- **cookie 交给 twscrape 时编码成 base64(JSON)**：它的 `parse_cookies` 先试着按 base64 解码，普通的 `a=b; c=d` 可能被解成乱码。
+- **状态**从 twscrape 的账号算：inactive 是失效；有还没到期的锁是被限流，`limitedUntil` 取最晚的那个。twscrape 取账号时也会先锁 15 分钟、用完解开，所以开始用正式的池发请求（`/collect`）以后，要把“正在用”的锁排除掉。
+- **写入顺序**：添加时先在 `worker.db` 里开事务登记，再写池子，最后提交；删除时先删池子里的账号（self 池整个文件删掉），再删登记。中途失败不会留下一个没登记、却还能被拿去发请求的 cookie。
   - 网页本身在 Cloudflare Access 后面。所有写操作的接口加 Hono 的 CSRF 中间件。
 
 ### 开始追踪一个账号

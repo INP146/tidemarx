@@ -1,0 +1,142 @@
+"""采集账号：登录到 worker 里、用来发请求的 X 账号。设计见 docs/architecture.md“采集账号与分工”。
+
+- 每个用途一个 twscrape 账号池（一个 sqlite 文件）：查资料池 accounts-lookup.db，
+  每个被追踪账号一个 self 池 accounts-self-<ID>.db（里面只有它自己）。
+- twscrape 的账号以 username 为主键，但这个字段只用来区分账号和写日志，不会发给 X。
+  我们填用户 ID：对方改了 handle 也不用动池子。
+- handle、名字、添加时间存在 worker.db 的 logins 表（twscrape 的库里没有地方放）。
+  这是 worker 自己的账号登记，不是业务数据；业务数据只在 Node 的库里。
+- cookie 只写不读：存在 twscrape 的池里，任何响应都不带它。
+"""
+
+import asyncio
+import sqlite3
+from datetime import UTC, datetime
+from pathlib import Path
+
+from twscrape import AccountsPool
+
+from .errors import WorkerError
+from .protocol import AddLoginRequest, AddLookupLogin, Cookies, Login
+from .users import UserLookup, XUser, twscrape_cookies
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS logins (
+  user_id      TEXT PRIMARY KEY,
+  pool         TEXT NOT NULL CHECK (pool IN ('lookup', 'self')),
+  username     TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  added_at     TEXT NOT NULL
+)
+"""
+
+POOL_LABEL = {"lookup": "查资料", "self": "采集自己"}
+
+
+class Logins:
+    def __init__(self, data_dir: Path, users: UserLookup):
+        data_dir.mkdir(parents=True, exist_ok=True)
+        # 目录里有 cookie，只让本用户访问。
+        data_dir.chmod(0o700)
+        self._dir = data_dir
+        self._users = users
+        # 只在事件循环里用，但它不一定和创建时同一个线程（测试的 TestClient 就不是）。
+        # 写操作都经过 self._write，不会有两个事务交错。
+        self._db = sqlite3.connect(data_dir / "worker.db", isolation_level=None, check_same_thread=False)
+        self._write = asyncio.Lock()
+        self._db.row_factory = sqlite3.Row
+        self._db.execute(_SCHEMA)
+
+    def pool_file(self, pool: str, user_id: str) -> Path:
+        return self._dir / ("accounts-lookup.db" if pool == "lookup" else f"accounts-self-{user_id}.db")
+
+    def accounts_pool(self, pool: str, user_id: str) -> AccountsPool:
+        return AccountsPool(str(self.pool_file(pool, user_id)))
+
+    async def list(self) -> list[Login]:
+        rows = self._db.execute("SELECT * FROM logins ORDER BY added_at, user_id").fetchall()
+        return [await self._to_login(r) for r in rows]
+
+    async def get(self, user_id: str) -> Login:
+        return await self._to_login(self._row(user_id))
+
+    async def add(self, req: AddLoginRequest) -> Login:
+        if isinstance(req, AddLookupLogin):
+            user = await self._users.by_handle(req.cookies, req.username)
+            if user is None:
+                raise WorkerError(404, f"X 上找不到 @{req.username}。")
+        else:
+            user = await self._users.by_id(req.cookies, req.user_id)
+            if user is None:
+                raise WorkerError(404, f"X 上找不到 ID 为 {req.user_id} 的账号，可能已经注销或被封。")
+        async with self._write:
+            existing = self._db.execute("SELECT pool FROM logins WHERE user_id = ?", (user.id,)).fetchone()
+            if existing:
+                raise WorkerError(409, f"@{user.username} 已经添加过了（用途：{POOL_LABEL[existing['pool']]}）。要换 cookie 请用“更新 cookie”。")
+            # 先登记、再写池子、最后提交：写池子失败就不留登记；登记失败也不会在池子里留下一个没人管的账号。
+            self._db.execute("BEGIN")
+            try:
+                self._db.execute(
+                    "INSERT INTO logins (user_id, pool, username, display_name, added_at) VALUES (?, ?, ?, ?, ?)",
+                    (user.id, req.pool, user.username, user.display_name, datetime.now(UTC).isoformat()),
+                )
+                await self.accounts_pool(req.pool, user.id).add_account_cookies(user.id, twscrape_cookies(req.cookies))
+                self._db.execute("COMMIT")
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                raise
+        return await self.get(user.id)
+
+    async def replace_cookies(self, user_id: str, cookies: Cookies) -> Login:
+        """cookie 失效后换一份。先用新 cookie 查一次自己，确认能用，顺便刷新 handle 和名字。
+        和添加时一样，确认不了 cookie 真的属于这个号（twscrape 没有“当前登录的是谁”的查询）。"""
+        row = self._row(user_id)
+        user: XUser | None = await self._users.by_id(cookies, user_id)
+        if user is None:
+            raise WorkerError(404, f"X 上找不到 @{row['username']}（ID {user_id}），可能已经注销或被封。")
+        async with self._write:
+            row = self._row(user_id)  # 查询期间可能被删了
+            # add_account_cookies 遇到已有账号时只换 cookie，并重新设为可用、清掉错误。
+            await self.accounts_pool(row["pool"], user_id).add_account_cookies(user_id, twscrape_cookies(cookies))
+            self._db.execute("UPDATE logins SET username = ?, display_name = ? WHERE user_id = ?", (user.username, user.display_name, user_id))
+        return await self.get(user_id)
+
+    async def delete(self, user_id: str) -> None:
+        async with self._write:
+            row = self._row(user_id)
+            # 先删池子里的账号（连同 cookie），再删登记：中途失败最多留下一条显示为失效的登记，不会留下还能用的 cookie。
+            if row["pool"] == "self":
+                for suffix in ("", "-wal", "-shm", "-journal"):
+                    Path(f"{self.pool_file('self', user_id)}{suffix}").unlink(missing_ok=True)
+            else:
+                await self.accounts_pool("lookup", user_id).delete_accounts(user_id)
+            self._db.execute("DELETE FROM logins WHERE user_id = ?", (user_id,))
+
+    def _row(self, user_id: str) -> sqlite3.Row:
+        row = self._db.execute("SELECT * FROM logins WHERE user_id = ?", (user_id,)).fetchone()
+        if row is None:
+            raise WorkerError(404, "没有这个采集账号。")
+        return row
+
+    async def _to_login(self, row: sqlite3.Row) -> Login:
+        acc = await self.accounts_pool(row["pool"], row["user_id"]).get_account(row["user_id"])
+        now = datetime.now(UTC)
+        limited_until = max((t for t in acc.locks.values() if t > now), default=None) if acc else None
+        # twscrape 用同一个 locks 字段记两件事：限流到什么时候，和“正在用”（取账号时先锁 15 分钟，用完解开）。
+        # 现在 worker 还不用正式的池发请求，未来的锁都是限流；开始采集后要把“正在用”的排除掉。
+        if acc is None or not acc.active:
+            status = "invalid"
+        elif limited_until is not None:
+            status = "rate_limited"
+        else:
+            status = "active"
+        return Login(
+            user_id=row["user_id"],
+            username=row["username"],
+            display_name=row["display_name"],
+            pool=row["pool"],
+            status=status,
+            limited_until=limited_until if status == "rate_limited" else None,
+            last_used_at=acc.last_used if acc else None,
+            added_at=datetime.fromisoformat(row["added_at"]),
+        )

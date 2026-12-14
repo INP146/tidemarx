@@ -1,17 +1,55 @@
 """HTTP 接口。协议以 src/server/worker.ts 为准，模型在 protocol.py；出错时返回 4xx/5xx 和 {message}（给用户看的中文）。"""
 
 from importlib.metadata import version
+from typing import Annotated
 
-from fastapi import FastAPI
+from fastapi import Body, FastAPI, Path, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
-from .protocol import Health
+from .errors import WorkerError
+from .logins import Logins
+from .protocol import AddLoginRequest, ErrorBody, Health, Login, ReplaceCookiesRequest
+
+UserIdPath = Annotated[str, Path(pattern=r"^[1-9][0-9]{0,19}$")]
 
 
-def create_app() -> FastAPI:
+def _error(status: int, message: str) -> JSONResponse:
+    return JSONResponse(ErrorBody(message=message).model_dump(mode="json"), status_code=status)
+
+
+def create_app(logins: Logins) -> FastAPI:
     app = FastAPI(title="x-follower worker", docs_url=None, redoc_url=None, openapi_url=None)
 
-    @app.get("/health", response_model=Health, response_model_by_alias=True)
+    @app.exception_handler(WorkerError)
+    async def worker_error(_: Request, e: WorkerError) -> JSONResponse:
+        return _error(e.status, e.message)
+
+    @app.exception_handler(RequestValidationError)
+    async def bad_request(_: Request, e: RequestValidationError) -> JSONResponse:
+        # 请求由 Node 按协议组装并校验过，走到这里说明两边的协议对不上。不回显输入（里面可能有 cookie）。
+        where = "; ".join(".".join(str(p) for p in err["loc"]) + f"：{err['msg']}" for err in e.errors())
+        return _error(400, f"采集服务收到的请求格式不对（{where}）。")
+
+    @app.get("/health")
     def health() -> Health:
         return Health(twscrape_version=version("twscrape"))
+
+    @app.get("/logins")
+    async def list_logins() -> list[Login]:
+        return await logins.list()
+
+    @app.post("/logins")
+    async def add_login(req: Annotated[AddLoginRequest, Body()]) -> Login:
+        return await logins.add(req)
+
+    @app.put("/logins/{user_id}/cookies")
+    async def replace_cookies(user_id: UserIdPath, req: ReplaceCookiesRequest) -> Login:
+        return await logins.replace_cookies(user_id, req.cookies)
+
+    @app.delete("/logins/{user_id}")
+    async def delete_login(user_id: UserIdPath) -> dict:
+        await logins.delete(user_id)
+        return {}
 
     return app
