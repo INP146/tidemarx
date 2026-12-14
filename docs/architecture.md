@@ -30,7 +30,16 @@
   - **按关注时间倒序排列（越往下越早）**，已用真实归档确认。
 - 原始文件虽然是 `.js` 后缀，但 `=` 后面是严格的 JSON（已对照原 zip 确认）。解析时去掉 `=` 前面的部分，直接用 `JSON.parse`，失败就报格式错误。不用 `eval`，也不兼容 JSON5 这类宽松格式。
 - ID 超过 2^53，全程按字符串处理，不转成数字。
-- 解析导入数据时，按 manifest 里的 `count` 核对条数，对不上就拒绝导入。
+- 解析导入数据时，按 manifest 里的 `count` 核对条数，对不上就拒绝导入。同一个列表里有重复 ID 也拒绝。
+- 多个 part 按 manifest 里列出的顺序首尾相接（假设 part0 最新）。手上的真实归档只有一个 part，这一点还没验证过。
+- `isPartialArchive` 为 true 的归档暂时拒绝导入：还不清楚部分归档里会缺哪些数据。
+- 有些工具重新打包时会多套一层目录（如 `twitter-xxx/data/...`），所以以 `data/manifest.js` 所在的位置作为归档根目录。
+
+### 代码里怎么读
+
+- `src/archive/snapshot.ts` 的 `readSnapshot(files)` 产出 `Snapshot`：`{ account, takenAt, followers[], following[] }`，列表越靠前越晚关注。以后的数据源（API、GraphQL）也产出同样的结构，后端只认它。
+- `files` 是 `ArchiveFiles`，只有一个 `readText(归档内路径)` 方法。zip（`zip.ts`，用 zip.js，只解压被读到的条目）、解压后的目录、测试用的合成归档（`testing/fakeArchive.ts`）各自实现它，解析逻辑不关心文件从哪来。
+- 结构校验用 zod，只校验用到的字段。错误统一抛 `ArchiveError`，`message` 是给用户看的中文，写明哪个文件、哪里不对。
 
 ## 导入链路
 
@@ -88,4 +97,5 @@
 - `typescript` 7.0.2（原生版 tsc），只负责类型检查，构建不经过它。
 - `hono` 停在 4.x：5.0 发布还不到两周。
 - Node：`engines` 要求 >= 22.12（better-sqlite3 13 要求 22 以上）。
-- `@zip.js/zip.js` 2.25.0：用于在浏览器里流式读取归档。
+- `@zip.js/zip.js` 2.25.0：读取归档 zip，浏览器和 Node（测试）都能用。升级后跑 `npm test`，并在浏览器里选一个真实 zip 走一遍。
+- `zod` 4.6.7：校验归档结构，以后也用来校验 API 的请求体。升级后跑 `npm test`。

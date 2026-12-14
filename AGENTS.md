@@ -13,7 +13,12 @@
   - `main.ts`：进程入口，读环境变量（`X_FOLLOWER_DB`、`PORT`、`HOST`）、打开数据库、启动 HTTP 服务；生产模式下同时提供 `dist/web` 的页面。
   - `app.ts`：所有 `/api` 路由，数据库从外面传进来，测试时传内存数据库。
   - `db.ts`：打开 SQLite，并在启动时执行 `migrations/` 里没跑过的迁移（版本、备份、拒绝降级的规则见 `docs/architecture.md`“数据库版本”）。
-- `src/archive/`：前后端共用的纯逻辑和类型（归档格式、ID），不依赖 DOM，也不依赖 Node。
+- `src/archive/`：前后端共用的归档解析，不依赖 DOM，也不依赖 Node（读法见 `docs/architecture.md`“代码里怎么读”）。
+  - `snapshot.ts`：入口 `readSnapshot`，以及 `Snapshot`、`ArchiveFiles` 两个类型。
+  - `manifest.ts`、`relationList.ts`、`assignment.ts`：分别解析 manifest、follower/following 的 part，以及 `window.xxx = <JSON>` 这种文件格式。
+  - `zip.ts`：从 zip 读取（zip.js）。没有放进 `index.ts`，免得只需要类型的地方也打包进 zip.js。
+  - `userId.ts`、`errors.ts`：ID 校验，`ArchiveError`。
+  - `testing/fakeArchive.ts`：按真实格式生成合成归档，给测试用。
 - 测试文件 `*.test.ts` 放在被测文件旁边。
 - `migrations/`：表结构，`NNNN_名字.sql`，编号从 1 开始连续。
 - `data/`：默认的数据库位置（已被 git 忽略）。
@@ -43,7 +48,8 @@ npx vitest run src/archive/userId.test.ts # 只跑单个文件
 ```
 
 - 不开浏览器也能验证 API：后台运行 `npm run dev`，用 `curl localhost:5173/api/...` 调用，验证完结束进程。试验时用 `X_FOLLOWER_DB=.local/try/dev.sqlite` 指定一个临时数据库，不要动 `data/` 里的真实数据。
-- 真实归档样例在 `.local/twitter-archive-example/`（已脱敏，只留了几条），不提交。测试用合成数据。
+- 真实归档样例在 `.local/twitter-archive-example/`（已脱敏，只留了几条），不提交。测试用合成数据。用 `npx tsx .local/scripts/read-dir.ts <解压后的目录>` 可以直接解析一个解压后的归档目录，看结果对不对。
+- 前端读 zip 的部分没有自动测试覆盖到浏览器环境（zip.js 在 Node 里的测试关了 Web Worker）。改了 `src/web/` 或 `zip.ts` 后，在浏览器里用 `npm run dev` 选一个真实 zip 走一遍。
 
 ## 约定
 
