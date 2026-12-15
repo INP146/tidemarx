@@ -194,5 +194,10 @@ export function ErrorBox({ message }: { message: string }) {
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <div className="x-state">{children}</div>;
+  // 包一层：.x-state 是 grid，直接放文字和链接会被拆成几个格子、各占一行。
+  return (
+    <div className="x-state">
+      <div>{children}</div>
+    </div>
+  );
 }
