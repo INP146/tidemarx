@@ -2,7 +2,7 @@
 
 追踪自己能登录的 X 账号的 follower / following 变化：导入 X 官方的账号数据归档（zip），按导入记录新增、取关和“取关后又关注”。Web App，前端 React，后端 Node（Hono）+ SQLite，跑在用户自己的一台常开机器上，远程访问走 Cloudflare Tunnel，网页自己有密码登录，只给自己用。
 
-功能边界与设计决定见 `docs/` 下的各份文档，已知缺口和暂缓的改进见 `docs/TODO.md`。
+功能边界与设计决定见 `docs/` 下的各份文档（安装与运行的设计见 `docs/install.md`），已知缺口和暂缓的改进见 `docs/TODO.md`。
 
 ## 结构
 
@@ -50,6 +50,8 @@
 
 ## 构建与测试
 
+下面是现在的做法。开发环境以后会改成和安装形态一致（固定版本的运行时、`.dev/home` 家目录、Node 带起 worker），设计见 `docs/install.md`“开发环境”；改完以后照那里的写法更新本节。
+
 ```sh
 # 安装依赖（用 npm 11，原因见“已知坑”）；worker 要有 uv（macOS：brew install uv），依赖在第一次 uv run 时按 uv.lock 装好
 npx npm@11.6.2 ci
@@ -93,6 +95,21 @@ npm run test:worker                       # 只跑 worker
 - 可以直接做、不用先问：安装依赖，跑开发服务器，在 `.local/` 下建临时数据库做试验。
 - 必须由用户决定：动 `data/` 或常开机器上的真实数据库，在常开机器上部署或重启服务，改 Cloudflare Tunnel 或 Access 的设置，提交和推送。
 
+## 平台与运行环境
+
+安装和运行、以及开发环境的设计见 `docs/install.md`（还没实现，进度见 `docs/TODO.md`）。写代码时：
+
+- **只支持 macOS 和 Linux**：可以直接用 POSIX 的东西（Unix socket、信号、文件权限、符号链接），不为 Windows 写分支、兼容代码或测试。
+- **运行时版本由我们固定，开发和安装用同一份**：Node、uv 的版本和哈希只在 `runtime.json`，Python 的版本只在 `collector/.python-version`。开发环境由 `scripts/dev-setup.sh` 按它们准备在 `.dev/tools/`，不用开发者自己装的 Node、Python、uv，也不用 nvm、mise 这类版本管理器（它们会成为第二个版本来源）。
+- **开发环境和安装后是同一套**：同样的家目录布局（开发用 `.dev/home/`）、同样由 Node 带起 worker 并走 Unix socket、同样的 `x-follower` 命令。不加“开发时例外”的分支；确实需要区别的（热重载、拒绝 `service`/`update`）集中在开发模式的一处判断里。
+- **路径只在一处算**：数据库、worker 数据、socket、日志的位置都从同一个地方得出（现在是 `src/server/main.ts` 和 worker 的 `__main__.py` 读环境变量，以后是 `paths` 模块），别处不自己拼 `data/...`。
+- **加依赖先想安装**：
+  - 原生模块（Node）和带编译扩展的包（Python）要有 macOS（arm64、x64）和 Linux（x64、arm64）的预编译包，没有就要在用户机器上编译，加之前先说明。
+  - 不加需要系统级安装的依赖（数据库服务、系统包）。用户机器上的前提只有 `curl` 和 `tar`。
+- **不要求 root**：安装、运行、常驻都以当前用户身份完成。
+- **worker 只由 Node 访问**：协议只在 `src/server/worker.ts` 和 `collector/contract/`；worker 不对外监听（以后只听家目录里的 Unix socket，开发时也一样）。
+- 改了运行时版本、家目录布局、命令、服务配置、发布物内容或开发环境的准备方式，同一个提交里改 `docs/install.md`，并跑安装测试（见该文档“开发环境 → 测试”）。
+
 ## 流程
 
 - **一次改动的收尾顺序**：先跑与改动范围对应的测试，再（若是实质改动）装到开发环境，最后在用户要求时提交。测试失败就如实报告，不要跳过。
@@ -116,6 +133,7 @@ npm run test:worker                       # 只跑 worker
   - 第一版发布前：直接改 `schema.sql`，开发用的数据库删掉重建（删 `data/` 里的库由用户决定）。不要写编号迁移、不要加“兼容旧开发库”的代码，开发期的数据不保留是有意的。
   - 第一版发布后：照 `.local/examples` 的 Readling 做迁移链（数据版本 = 应用版本，开发中的一步叫 `next`），已发布版本的结构和步骤冻结。
   - 兜底：`db.ts` 拒绝打开结构哈希对不上、或者版本不认识的库；`src/server/db.test.ts` 覆盖这些情况。
+- **家目录的布局、`config.env` 的键、`x-follower` 的命令**（见 `docs/install.md`）：第一版发布后，老用户的家目录要能被新版本的 `update` 接着用，改动时要带迁移，和数据库格式同样对待。
 - **还没发布过任何版本**：没有版本号、发布脚本和 CI，第一次发布前按 `docs/release.md` 补齐（见 `docs/TODO.md`）。
 
 ## 设计原则（教训）

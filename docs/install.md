@@ -1,0 +1,143 @@
+# 安装与运行（设计，还没实现）
+
+别人怎么把 x-follower 装到自己的机器上、怎么常驻和更新，以及开发环境怎么和它对应。现在只有开发方式（克隆仓库、`npm run dev`），本文是第一版发布前要做到的样子。整体架构见 `docs/architecture.md`，发布流程见 `docs/release.md`。
+
+参考的成熟做法是 Hermes Agent（NousResearch/hermes-agent）：同样是“常驻服务 + 依赖 Python 环境 + 以后可能有桌面端”。它的安装脚本 `scripts/install.sh`：一个家目录 `~/.hermes` 装下代码、数据和工具；下载固定版本的 uv 并核对哈希，只用自己下载的那份；用 uv 准备 Python，依赖按 `uv.lock` 带哈希安装；命令放进 `~/.local/bin`；后台服务由 `hermes gateway install` 生成（macOS 用 launchd，Linux 用 systemd 用户服务）；桌面端是 Electron 外壳，第一次打开时调用同一个安装脚本。下面和它不同的地方都写明了理由。
+
+## 目标与边界
+
+- 用户机器上唯一的前提是 `curl` 和 `tar`（macOS 和常见 Linux 自带）。不要求预先装 Node、Python 或 uv，也不使用、不修改用户已有的这些环境。
+- 每个用户跑的是同一套运行时（Node、Python 的确切版本由我们固定），出了问题能复现。
+- 只支持 macOS 和 Linux，**不支持 Windows，以后也不打算支持**。代码可以直接依赖 POSIX（Unix socket、信号、文件权限、符号链接），常驻依赖 launchd / systemd。开发规范见 `AGENTS.md`“平台与运行环境”。
+- 开发环境和安装后的形态是同一套：同样固定版本的运行时、同样的家目录布局、同样由 Node 带起 worker 并走 socket，只是代码来自仓库、带热重载（见“开发环境”）。不留“开发时例外”，免得开发时好好的、装出来才出问题。
+
+## 安装渠道
+
+- **唯一的正式渠道是 curl 安装脚本**：`curl -fsSL <地址>/install.sh | sh`。更新用 `x-follower update`，重跑安装脚本也一样（两者走同一段代码，照 Hermes）。
+- **不做 npm、brew**：`npm i -g` 的前提是用户已有 Node，装上的东西默认用用户的 Node 跑，和“运行时由我们固定”矛盾；brew 的规矩是用它自己的 Node 和 Python。要兼得只能让它们变成“下载并运行安装脚本”的薄入口，多维护一个渠道却没有额外收益。以后真有人要，再按这种薄入口做。
+- **不做 Docker**（至少第一版）：作者自己不想用，宿主机安装已经覆盖了“装到服务器上”。以后有用户要再加，底层的家目录布局和命令可以照搬进镜像。
+- **桌面端（dmg 等）以后再说**：做法照 Hermes，Electron 窗口加载本地服务，第一次打开时调用同一个安装脚本，不另写后端。还要考虑 Apple 的签名和公证。
+
+## 家目录
+
+所有东西都在一个目录里，默认 `~/.x-follower`，可以用 `X_FOLLOWER_HOME` 改。不用各平台的惯例位置（`~/Library/Application Support`、XDG）：一个目录跨平台一致，备份、迁移、卸载都只涉及它（Hermes 同样如此）。
+
+```
+~/.x-follower/                 权限 700
+  bin/x-follower               命令（一个 sh 启动器），安装时链接到 ~/.local/bin
+  versions/<版本>/              一个发布版本的全部代码：web/、server/、collector/、node_modules/、venv/
+  current -> versions/<版本>    当前使用的版本；更新时原子地换这个链接
+  tools/
+    node-v<版本>-<平台>/         固定版本的 Node
+    uv-<版本>-<平台>/            固定版本的 uv
+    python/                    uv 下载的固定版本 Python（UV_PYTHON_INSTALL_DIR）
+  cache/                       uv 的缓存（UV_CACHE_DIR），卸载时一起删，不留在 ~/.cache
+  data/                        x-follower.sqlite、worker/（采集账号的 cookie 库）
+  run/worker.sock              worker 的 socket
+  logs/                        服务日志
+  config.env                   端口等配置，权限 600
+```
+
+- 数据只在 `data/`，代码只在 `versions/`：升级、回退只动 `current`，不碰数据。
+- 现在分散的环境变量（`X_FOLLOWER_DB`、`X_FOLLOWER_WORKER_DATA`、`X_FOLLOWER_WORKER` 等）都从家目录推出，路径只在一处算（新的 `paths` 模块）。开发时的家目录是仓库里的 `.dev/home/`（见“开发环境”），不再有单独的 `data/`。
+- Unix socket 的路径有长度上限（macOS 104 字节、Linux 108 字节），`X_FOLLOWER_HOME` 很深时启动直接报错说明，不静默截断。
+
+## 运行时：固定版本、核对哈希、只给自己用
+
+- **运行时清单**：Node、uv 的确切版本和各平台安装包的 SHA-256，只记在仓库根目录的 `runtime.json` 一处，安装脚本和开发环境的准备脚本都读它。Python 的版本只记在 `collector/.python-version`（uv 原生就读它，再抄一份进 `runtime.json` 就成了两个事实来源），Python 安装包的哈希由 uv 自己核对。平台只有四种：macOS arm64/x64、Linux x64/arm64（glibc）。
+- **Node**：清单里记确切版本和 nodejs.org 官方安装包（`node-v<版本>-<平台>.tar.gz`）的 SHA-256。安装脚本下载、核对、解压到 `tools/`。better-sqlite3 等原生模块用这个 Node 安装，版本永远匹配，用户升级自己的 Node 也不受影响。版本选当时的 Active LTS，开发环境用的也是它（见“开发环境”）。版本核对只读 `runtime.json`；`package.json` 的 `engines` 去掉，免得成为第二个版本来源。
+- **uv**：同样固定版本、记录哈希、从 GitHub Releases 下载到 `tools/`，不用用户已有的 uv，也不运行 uv 官方的 `curl | sh`（照 Hermes）。
+- **Python**：worker 的 `.python-version` 写确切版本，`python-preference = "only-managed"`，只用 uv 下载的 Python（来自 python-build-standalone）。**不借用系统 Python**：Hermes 会先找系统里同一小版本的 Python，但只用来启动它自己的包管理器，应用依赖从不装进去；我们没有这一步，借用只能省一次下载，却让运行环境随用户的 Homebrew 等变化（开发环境现在就跑在 Homebrew 的 3.13.12 上）。
+- **worker 依赖**：安装时 `uv sync --frozen` 装进 `versions/<版本>/venv/`（按 `uv.lock` 带哈希）。运行时直接用这个 venv 的 Python 启动 worker，不经过 uv，也不联网。
+
+## 发布物
+
+- 发布时构建好一个与平台无关的 tarball：构建好的前端（`web/`）、编译好的后端 JS（运行时不再需要 tsx）、worker 源码和 `uv.lock`、`package.json` 和锁文件。附 `SHA256SUMS`，和 `docs/release.md` 的 `build` 一致（同一份代码构建两次逐字节相同）。
+- 放在 GitHub Releases。安装脚本取最新的正式版本（或 `--version` 指定），先核对 `SHA256SUMS` 再解压，然后用固定的 Node 执行 `npm ci --omit=dev` 装运行时依赖（better-sqlite3 下载预编译包；常见平台都有，没有时需要编译工具链，安装脚本给出提示）。
+- 不像 Hermes 那样克隆 git 仓库再在用户机器上构建：那样要装全部开发依赖、在用户机器上跑构建，出错的地方更多。
+
+## 统一的命令 `x-follower`
+
+```sh
+x-follower start              # 前台运行服务（网页 + API，带起 worker）
+x-follower password           # 设置或重设登录密码（现在的 npm run password）
+x-follower status             # 是否在运行、版本、家目录、数据库大小
+x-follower service install    # 装成后台服务并启动；uninstall 卸掉
+x-follower update             # 更新到最新版本
+x-follower uninstall          # 卸掉服务和代码；数据默认保留，--purge 才删
+```
+
+- **一个服务，Node 带起 worker**：Node 启动时把 worker 作为子进程启动（venv 的 Python），worker 监听 `run/worker.sock`，Node 等 socket 就绪后才开始定时采集。开发时一样（见“开发环境”）。worker 退出就按退避重启；Node 退出时 worker 跟着退出。用户和服务管理器只看到一个服务。
+- **worker 改用 Unix socket**：目录只有本用户能进，所以本机其他用户的程序连不上 worker，不需要另加共享密钥，也不占端口。开发时也用 socket，不再留 TCP 端口：调试直接 `curl --unix-socket <家目录>/run/worker.sock http://worker/health`。Node 侧用 undici 的 `socketPath`，worker 侧用 uvicorn 的 `--uds`。
+- **后台服务**：`service install` 生成并加载服务配置，都以当前用户身份运行，不需要 root。
+  - macOS：`~/Library/LaunchAgents/` 下的 LaunchAgent。它只在该用户登录后运行，常开的 Mac 要打开自动登录；要开机就跑、不登录，需要 LaunchDaemon（要 root），第一版不做。
+  - Linux：systemd 用户服务（`~/.config/systemd/user/`）。要在不登录时也运行，需要 `loginctl enable-linger <用户>`，`service install` 检查并提示。
+  - 日志写到 `logs/`，`status` 里给出位置。
+- **网页只监听 127.0.0.1**（`config.env` 里可改端口）。远程访问走 Cloudflare Tunnel，或公网服务器上前面放负责 HTTPS 的反向代理（Caddy 等）；生产模式的登录 cookie 带 Secure，只能经 HTTPS 用（见 `docs/architecture.md`“登录”）。安装完成时提示先执行 `x-follower password`。
+
+## 开发环境
+
+开发环境是安装形态的一个变体：运行时、家目录布局、进程结构都一样，区别只在代码来自仓库（前端走 Vite、后端 `tsx watch` 热重载）、家目录在仓库里。
+
+### 准备
+
+```sh
+git clone … && cd x-follower
+scripts/dev-setup.sh        # 按 runtime.json 下载 Node、uv、Python 到 .dev/tools/（核对哈希），再装 npm 和 worker 的依赖
+source scripts/dev-env.sh   # 把 .dev/tools 里的 node、npm、uv 放到 PATH 最前面（像 Python venv 的 activate）
+```
+
+- `dev-setup.sh` 和 `install.sh` 共用下载、核对运行时的那段代码，不各写一份。版本或哈希变了，重跑它就更新到新版本。
+- 不想每次手动 `source`：仓库附一个 `.envrc`，装了 direnv 的人进目录自动生效（可选，不强制）。不用 mise、nvm、fnm 这类版本管理器：它们各自有一份版本声明，和 `runtime.json` 成了两个事实来源，而且不核对我们记的哈希。
+- **用错了运行时直接报错**：`npm run dev`、`npm run check` 等脚本开头先核对 `process.version` 和 `runtime.json` 一致，不一致就退出并提示 `source scripts/dev-env.sh`，不带着别的版本继续跑（原生模块是按固定的 Node 编译的，换个版本轻则加载失败，重则行为不同）。worker 一侧由 `python-preference = "only-managed"` 和确切的 `.python-version` 保证。
+- `.dev/` 整个被 git 忽略。删掉它再跑 `dev-setup.sh` 就是一个全新的开发环境。
+- `collector/.venv` 仍放在 `collector/` 里（编辑器按惯例在这里找），但由 `.dev/tools` 里的 uv 和 Python 建出来。
+
+### 家目录和数据
+
+- 开发用的家目录是 `.dev/home/`，布局和 `~/.x-follower` 一样（`data/`、`run/`、`logs/`、`config.env`），没有 `versions/` 和 `current`（代码就是仓库本身）。
+- 做试验换一个临时家目录，不动 `.dev/home`：`X_FOLLOWER_HOME=.local/try/<名字> npm run dev`。取代现在分别指定数据库、worker 数据目录的做法。
+- 测试不碰任何家目录：内存数据库、临时目录、假 worker，照现在的做法。
+
+### 跑起来
+
+- `npm run dev` = Vite（前端，5173）+ `x-follower start` 的开发模式（`tsx watch`，监听 8787）。worker 由 Node 带起、走 `.dev/home/run/worker.sock`，和安装后一样；不再由 `concurrently` 另起一个 worker 进程。改了 worker 的 Python 代码，Node 重启时带起的就是新代码（开发模式下 Node 监视 `collector/src` 的变化，重启 worker）。
+- 命令也和安装后一样，通过 `npm run x-follower -- <子命令>` 调用：`password`、`status` 等。现在零散的 `npm run password` 并进去。`service`、`update`、`uninstall` 在开发环境里拒绝执行（开发环境不装成后台服务、不自更新）。
+- 端口被占时换端口：`config.env` 或 `PORT=8797`，配一个临时家目录，就不会和常开的 `npm run dev` 抢 socket 和数据库。
+
+### 测试
+
+- `npm run check`：类型检查 + 全部测试（含 worker 的 pytest），现在的范围不变。
+- **安装测试**（`scripts/test-install.sh`）：在干净环境里，用本地构建的发布物从零 `install.sh` → `x-follower password` → `start` 并请求一次 `/api/auth/session` → `update` 到另一个本地构建 → `uninstall`，确认家目录、服务配置、PATH 里的命令都按预期出现和消失。本地在 `.local/` 下的临时 `HOME` 里跑；CI 上用 GitHub Actions 的 Ubuntu 和 macOS 机器各跑一遍。改了 `runtime.json`、家目录布局、安装或更新的代码、`x-follower` 的命令时必须跑；发布前必须通过。
+- `service install` 要真的注册 launchd / systemd，只在 CI 的一次性机器上测，本地测试跳过它，并在输出里写明“跳过了”，不当成通过。
+
+### 升级运行时
+
+1. 改 `runtime.json` 的版本（Python 改 `collector/.python-version`），填上新安装包的 SHA-256：从 nodejs.org 的 `SHASUMS256.txt`（先用 Node 发布者的 GPG 公钥验签）和 uv Release 附带的 `.sha256` 取，不自己下载后现算。
+2. `scripts/dev-setup.sh` 重建开发环境（依赖要按新 Node 重新编译或下载预编译包）。
+3. `npm run check` 和安装测试都通过，再提交。提交说明写升级的理由。
+
+## 更新与回退
+
+- `update`：下载新版本到 `versions/<新版本>/`，装好依赖，停服务，换 `current`，启动。启动时按 `docs/data-versioning.md` 升级数据库。新版本起不来就把 `current` 换回去。
+- 保留上一个版本的目录用于回退，更早的删掉。
+- 数据库只升不降：`db.ts` 拒绝打开更新版本写过的库，所以数据库升级后不能简单回退到旧版本，`update` 在升级前先备份数据库文件（`data/backups/`）。
+
+## 实现顺序
+
+大改动，分步做，每步都跑完整测试。1–5 是开发环境和进程结构，先做，做完开发环境就是最终的样子（记在 `docs/TODO.md`）；6–8 是安装方式，在它们之后：
+
+1. 运行时清单和开发环境：`runtime.json`、`scripts/dev-setup.sh`、`scripts/dev-env.sh`、脚本开头的版本核对；worker 只用 uv 下载的固定版本 Python。
+2. worker 改用 Unix socket，Node 的 `httpWorker` 连 socket，契约测试跟着改。
+3. 统一路径：家目录和 `paths` 模块，开发用 `.dev/home/`，替换分散的环境变量和 `data/`。
+4. Node 启动、监视 worker 子进程；`npm run dev` 不再另起 worker。
+5. `x-follower` 命令的骨架：start、password、status（`npm run password` 并进来）。
+6. 生产构建：后端编译成 JS，构建发布 tarball 和 `SHA256SUMS`（和发布脚本一起，见 `docs/release.md`）。
+7. `install.sh`，以及 `x-follower` 的 service、update、uninstall。
+8. 安装测试脚本和 CI（Ubuntu、macOS），并在一台干净的 macOS 和一台干净的 Linux 上手动从零装一遍、更新一遍、卸载一遍。
+
+## 还没定的
+
+- Node 用哪个大版本（当时的 Active LTS）。
+- 安装脚本本身从哪个地址下载（仓库 main 上的文件，还是每个 Release 附带一份）。
+- Linux 上要不要提供系统级服务（`--system`，开机即启、不依赖登录），照 Hermes 的做法。

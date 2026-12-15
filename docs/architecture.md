@@ -9,6 +9,7 @@
 - **为什么不用 Cloudflare Workers + D1**（最初选的就是它，骨架搭好后又换掉了）：选 Workers 是看中它一直在线、能可靠地接收 webhook。后来想清楚了，名字、头像这些资料，以及以后的 GraphQL 数据源，都要从一台常开的机器上发请求（走 WARP，见“以后的数据源”）。既然整个系统反正离不开这台机器，Workers 的在线优势就只剩接收官方 webhook 一项。它带来的代价却一直在：采集器要先问 Worker 要待查的 ID、查完再推回去，绕一圈；D1 有写入额度；wrangler 和 Workers 测试环境也要维护。换成 Node 后，采集、存储、接口都在同一台机器上。代价是机器关着的时候看不到数据，webhook 也收不到。
 - 前后端代码分目录（`src/web`、`src/server`、共用的 `src/archive`），但放在同一个 npm 包里，用两份 tsconfig 隔开类型（前端没有 Node 类型，后端没有 DOM 类型）。生产环境下由同一个进程提供页面，前端请求 `/api` 是同源请求，不用配 CORS。
 - 开发时 Vite 提供前端并把 `/api` 转发给 `tsx watch` 跑的 Node 服务，`npm run dev` 一条命令同时启动两边。
+- **别人怎么安装、常驻和更新**（curl 安装脚本、家目录 `~/.x-follower`、固定版本的 Node/uv/Python、`x-follower` 命令、Node 带起 worker 并用 Unix socket 通信）见 `docs/install.md`。还没实现。
 - 只存变化（事件），不另存每次的完整列表。事件本身就能算出当前列表（见“数据模型”）。
 
 ### 数据库版本
