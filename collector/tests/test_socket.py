@@ -1,8 +1,11 @@
-"""worker 的入口：家目录（resolve_home），只听 Unix socket：启动前的检查（prepare_socket），以及经 socket 真的能请求到。设计见 __main__.py。"""
+"""worker 的入口：命令行参数，只听 Unix socket：启动前的检查（prepare_socket），以及经 socket 真的能请求到。设计见 __main__.py。"""
 
 import os
 import shutil
+import signal
 import socket
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -12,7 +15,7 @@ import httpx
 import pytest
 import uvicorn
 
-from x_follower_worker.__main__ import MAX_SOCKET_PATH, StartupError, prepare_socket, resolve_home
+from x_follower_worker.__main__ import MAX_SOCKET_PATH, StartupError, parse_args, prepare_socket
 from x_follower_worker.app import create_app
 
 
@@ -24,14 +27,15 @@ def short_dir():
     shutil.rmtree(d, ignore_errors=True)
 
 
-def test_home_defaults_to_dot_x_follower():
-    assert resolve_home({}) == Path.home() / ".x-follower"
-    assert resolve_home({"X_FOLLOWER_HOME": ""}) == Path.home() / ".x-follower"
+def test_paths_come_from_the_command_line():
+    args = parse_args(["--socket", "run/worker.sock", "--data", "/srv/xf/data/worker"])
+    assert args.socket == Path.cwd() / "run/worker.sock"
+    assert args.data == Path("/srv/xf/data/worker")
 
 
-def test_relative_home_is_resolved_against_the_current_directory():
-    assert resolve_home({"X_FOLLOWER_HOME": ".local/try/a"}) == Path.cwd() / ".local/try/a"
-    assert resolve_home({"X_FOLLOWER_HOME": "/srv/xf"}) == Path("/srv/xf")
+def test_both_paths_are_required(capsys):
+    with pytest.raises(SystemExit):
+        parse_args(["--socket", "/tmp/x.sock"])
 
 
 def test_creates_a_private_directory(short_dir):
@@ -110,3 +114,27 @@ def test_serves_requests_over_the_socket(short_dir, logins, jobs, lookup_service
     finally:
         server.should_exit = True
         thread.join(timeout=5)
+
+
+def test_exits_when_node_goes_away(short_dir):
+    """Node 退出（包括被 kill -9）时管道断开，worker 自己退出并清掉 socket，不留下没人管的进程。"""
+    path = short_dir / "run" / "worker.sock"
+    proc = subprocess.Popen(
+        [sys.executable, "-I", "-m", "x_follower_worker", "--socket", str(path), "--data", str(short_dir / "data")],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        for _ in range(200):
+            if path.exists():
+                break
+            time.sleep(0.05)
+        assert path.exists()
+        proc.stdin.close()
+        # uvicorn 正常收尾后会把收到的 SIGTERM 重新抛给自己，所以退出状态是“被 SIGTERM 结束”。
+        assert proc.wait(timeout=10) == -signal.SIGTERM
+        assert not path.exists()
+    finally:
+        if proc.poll() is None:
+            proc.kill()

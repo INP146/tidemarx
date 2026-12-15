@@ -25,7 +25,7 @@
 ```
 ~/.x-follower/                 权限 700
   bin/x-follower               命令（一个 sh 启动器），安装时链接到 ~/.local/bin
-  versions/<版本>/              一个发布版本的全部代码：web/、server/、collector/、node_modules/、venv/
+  versions/<版本>/              一个发布版本的全部代码：web/、server/、collector/（含 .venv/）、node_modules/
   current -> versions/<版本>    当前使用的版本；更新时原子地换这个链接
   tools/
     node-v<版本>-<平台>/         固定版本的 Node
@@ -49,7 +49,7 @@
 - **不往用户的 PATH 里放 `node`**：只放 `x-follower` 一个命令。Hermes 把它的 Node 链接进了 `~/.local/bin`，会悄悄改掉用户在终端里用到的 `node`（作者的机器上就是这样）。
 - **uv**：同样固定版本、记录哈希、从 GitHub Releases 下载到 `tools/`，不用用户已有的 uv，也不运行 uv 官方的 `curl | sh`（照 Hermes）。
 - **Python**：worker 的 `.python-version` 写确切版本（现在是 3.14.10：3.13 已转为只修安全问题；3.15 才发布两个月，先不用），`python-preference = "only-managed"`，只用 uv 下载的 Python（来自 python-build-standalone）。**不借用系统 Python**：Hermes 会先找系统里同一小版本的 Python，但只用来启动它自己的包管理器，应用依赖从不装进去；我们没有这一步，借用只能省一次下载，却让运行环境随用户的 Homebrew 等变化（改之前开发环境就跑在 Homebrew 的 3.13.12 上）。
-- **worker 依赖**：安装时 `uv sync --frozen` 装进 `versions/<版本>/venv/`（按 `uv.lock` 带哈希）。运行时直接用这个 venv 的 Python 启动 worker，不经过 uv，也不联网。
+- **worker 依赖**：安装时 `uv sync --frozen` 装进 `versions/<版本>/collector/.venv/`（按 `uv.lock` 带哈希；和开发时同一个相对位置，Node 按代码目录找它，见 `src/server/paths.ts`）。运行时直接用这个 venv 的 Python 启动 worker，不经过 uv，也不联网。
 
 ## 发布物
 
@@ -68,7 +68,13 @@ x-follower update             # 更新到最新版本
 x-follower uninstall          # 卸掉服务和代码；数据默认保留，--purge 才删
 ```
 
-- **一个服务，Node 带起 worker**：Node 启动时把 worker 作为子进程启动（venv 的 Python），worker 监听 `run/worker.sock`，Node 等 socket 就绪后才开始定时采集。开发时一样（见“开发环境”）。worker 退出就按退避重启；Node 退出时 worker 跟着退出。用户和服务管理器只看到一个服务。
+- **一个服务，Node 带起 worker**（`src/server/workerProcess.ts`）：用户和服务管理器只看到一个服务。开发时一样（见“开发环境”）。
+  - Node 启动时以 `collector/.venv/bin/python -I -m x_follower_worker --socket <家目录>/run/worker.sock --data <家目录>/data/worker` 启动 worker。路径由 Node 算好传进去，worker 不读 `X_FOLLOWER_HOME`；命令行参数是两者之间的内部约定，不是给用户的配置。`-I` 让 `PYTHONPATH`、当前目录影响不到加载哪份代码。
+  - 健康检查通过才算就绪；定时采集只在就绪时进行（刚启动、正在重启时跳过，不白白用掉一次排期）。
+  - worker 退出就按退避重启（1 秒起每次翻倍，最多 60 秒；稳定跑满 60 秒后从头算）；60 秒内没就绪就结束它重来。启动检查没通过（如同一个 socket 上已有 worker）也走同样的重启，日志里有原因。
+  - Node 退出时先给 worker SIGTERM，5 秒内没退出就 SIGKILL。worker 在自己的进程组里，终端的 Ctrl-C 只打到 Node，由 Node 收尾。
+  - Node 被 `kill -9` 来不及收尾：worker 的标准输入是和 Node 之间的管道，Node 一死管道就断，worker 读到结尾自己正常退出（清掉 socket）。不靠轮询父进程 PID。
+  - worker 中途重启时，进行中的采集任务（只在 worker 内存里）没了，Node 查进度查到 404，按现有逻辑记为失败。
 - **worker 改用 Unix socket**：目录只有本用户能进，所以本机其他用户的程序连不上 worker，不需要另加共享密钥，也不占端口。开发时也用 socket，不再留 TCP 端口：调试直接 `curl --unix-socket <家目录>/run/worker.sock http://worker/health`。Node 侧用自带 `node:http` 的 `socketPath`，worker 侧用 uvicorn 的 `uds`。
 - **后台服务**：`service install` 生成并加载服务配置，都以当前用户身份运行，不需要 root。
   - macOS：`~/Library/LaunchAgents/` 下的 LaunchAgent。它只在该用户登录后运行，常开的 Mac 要打开自动登录；要开机就跑、不登录，需要 LaunchDaemon（要 root），第一版不做。
@@ -102,7 +108,9 @@ source scripts/dev-env.sh   # 把 .dev/tools 里的 node、npm、uv 放到 PATH 
 
 ### 跑起来
 
-- `npm run dev` = Vite（前端，5173）+ `x-follower start` 的开发模式（`tsx watch`，监听 8787）。worker 由 Node 带起、走 `.dev/home/run/worker.sock`，和安装后一样；不再由 `concurrently` 另起一个 worker 进程。改了 worker 的 Python 代码，Node 重启时带起的就是新代码（开发模式下 Node 监视 `collector/src` 的变化，重启 worker）。
+- `npm run dev` = Vite（前端，5173）+ 后端（`tsx watch`，监听 8787）。worker 由 Node 带起、走 `.dev/home/run/worker.sock`，和安装后一样，没有另起的 worker 进程。`tsx watch --include 'collector/src/**/*.py'` 让改了 worker 的 Python 代码时也重启 Node，worker 跟着换成新代码；Node 里没有开发模式的分支。
+- worker 用 `collector/.venv` 的 Python 直接启动，不经过 `uv run`（和安装后一样）；`npm run dev`、`server`、`start` 开头先 `uv sync --frozen`，`uv.lock` 变了也不会带着旧依赖跑。
+- 在终端按 Ctrl-C 时，`concurrently` 会再给后端补一个 SIGTERM，`tsx watch` 收到第二个信号就直接 SIGKILL 掉 Node（日志里有 “Force killing”）。这时 worker 靠标准输入的管道断开自己退出，不会留下。
 - 命令也和安装后一样，通过 `npm run x-follower -- <子命令>` 调用：`password`、`status` 等。现在零散的 `npm run password` 并进去。`service`、`update`、`uninstall` 在开发环境里拒绝执行（开发环境不装成后台服务、不自更新）。
 - 端口被占时换端口：`config.env` 或 `PORT=8797`，配一个临时家目录，就不会和常开的 `npm run dev` 抢 socket 和数据库。
 

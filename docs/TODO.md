@@ -15,12 +15,9 @@
   - 加 MIT 的 `LICENSE`；外壳样式搬自 ArchiveX（MIT），保留它的版权声明。
   - 写 `README`（只用中文）：功能、安装、截图，以及风险说明：自动采集走非官方接口（twscrape），可能让 X 账号受限；cookie 等于账号权限；默认只用官方归档。
   - 公开前再扫一遍 git 历史，确认没有从真实数据里复制来的 ID（规则见 `AGENTS.md`“构建与测试”）。
-- **开发环境和 worker 的进程结构（安装方式的前置）**：运行时已经固定（`runtime.env`、`scripts/dev-setup.sh`，Python 3.14 由 uv 下载），worker 只听 Unix socket。路径都由家目录（`X_FOLLOWER_HOME`，开发时是 `.dev/home/`）推出。还没做的：worker 要另外启动；家目录的布局在 `src/server/paths.ts` 和 worker 的 `__main__.py` 里各写了一份。目标是开发环境和安装后是同一套，设计见 `docs/install.md`“开发环境”，按其“实现顺序”的 4–5 做：
-  4. Node 启动和监视 worker 子进程，由 Node 用命令行参数把 socket 和数据目录传给 worker（worker 不再读 `X_FOLLOWER_HOME`、不再自己算布局）（等 socket 就绪、退出就退避重启、Node 退出时一起退出，开发模式下 worker 代码变了就重启它），worker 挂掉时进行中的采集按现有逻辑记为失败；`npm run dev` 不再另起 worker。
-  5. `x-follower` 命令的骨架（start、password、status），`npm run password` 并进来。
-  每一步做完都更新 `AGENTS.md`“构建与测试”里对应的说明。
+- **`x-follower` 命令（安装方式的前置）**：开发环境的运行时、家目录、由 Node 带起 worker 都已经和安装后一样。还差 `docs/install.md`“实现顺序”的第 5 步：`x-follower` 命令的骨架（start、password、status），`npm run password` 并进来。做完更新 `AGENTS.md`“构建与测试”。
 - **还没在 Linux 上准备过开发环境**：`scripts/dev-setup.sh` 只在 macOS arm64 上跑过。Linux x64、arm64 的 Node、uv 哈希照官方校验文件记了，但没实际下载、解压、跑过 `npm run check`。有一台 Linux（或 CI）时跑一遍，再删掉这一项。
-- **还没有安装方式**：现在只能克隆仓库用开发方式跑。设计见 `docs/install.md`（curl 安装脚本、家目录、固定版本的运行时、`x-follower` 命令和后台服务）。等上一项做完，再按其中“实现顺序”的 6–8 做，“还没定的”几项在动手前定下来。作者自己的部署（哪台机器、Cloudflare Tunnel 怎么配、要不要再挡一层 Access、数据库怎么备份）在这之后由作者决定。
+- **还没有安装方式**：现在只能克隆仓库用开发方式跑。设计见 `docs/install.md`（curl 安装脚本、家目录、固定版本的运行时、`x-follower` 命令和后台服务）。等 `x-follower` 命令那一项做完，再按其中“实现顺序”的 6–8 做，“还没定的”几项在动手前定下来。作者自己的部署（哪台机器、Cloudflare Tunnel 怎么配、要不要再挡一层 Access、数据库怎么备份）在这之后由作者决定。
 
 ## 暂缓的改进
 

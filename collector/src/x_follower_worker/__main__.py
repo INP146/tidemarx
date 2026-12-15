@@ -1,19 +1,22 @@
-"""入口：python -m x_follower_worker。
+"""入口：python -m x_follower_worker --socket <路径> --data <目录>。
 
-- 路径都由家目录推出：X_FOLLOWER_HOME，没设时是 ~/.x-follower（开发环境由 scripts/dev-env.sh 设成 .dev/home）。
-  布局照 src/server/paths.ts，暂时两边各写一份；等 Node 带起 worker、用命令行参数把路径传进来，这里就不再自己算（见 docs/TODO.md）。
-- 只监听一个 Unix socket（<家目录>/run/worker.sock），不监听任何 TCP 端口。
+- 由 Node 启动和监视（src/server/workerProcess.ts），不单独运行。命令行参数是两者之间的内部约定：
+  路径由 Node 按家目录算好传进来（src/server/paths.ts），这里不自己推布局。
+- 只监听一个 Unix socket（--socket），不监听任何 TCP 端口。
 - 谁能连上 socket 由它所在的目录决定：uvicorn 会把 socket 文件本身设成 0666，所以目录必须只有本用户能进，
   启动前检查（prepare_socket），不满足就拒绝启动。设计见 docs/install.md“统一的命令”。
-- 数据目录 <家目录>/data/worker：twscrape 的账号池（含 cookie）和 worker.db 都在这里。
+- 数据目录（--data）：twscrape 的账号池（含 cookie）和 worker.db 都在这里。
+- 标准输入是和 Node 之间的管道：读到结尾（Node 退出了，包括被 kill -9）就自己退出，不留下没人管的 worker。
 - 调试：curl --unix-socket "$X_FOLLOWER_HOME/run/worker.sock" http://worker/health
 """
 
+import argparse
 import os
+import signal
 import socket
 import stat
 import sys
-from collections.abc import Mapping
+import threading
 from pathlib import Path
 
 import uvicorn
@@ -62,24 +65,44 @@ def prepare_socket(path: Path) -> None:
             probe.close()
 
 
-def resolve_home(env: Mapping[str, str] = os.environ) -> Path:
-    """和 src/server/paths.ts 的 resolveHome 一样：相对路径按当前目录算，没设或为空时是 ~/.x-follower。"""
-    return Path(env.get("X_FOLLOWER_HOME") or Path.home() / ".x-follower").absolute()
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="x_follower_worker", description="x-follower 的采集服务，由 Node 启动。")
+    parser.add_argument("--socket", required=True, type=Path, help="监听的 Unix socket")
+    parser.add_argument("--data", required=True, type=Path, help="数据目录（账号池、worker.db）")
+    args = parser.parse_args(argv)
+    args.socket = args.socket.absolute()
+    args.data = args.data.absolute()
+    return args
 
 
-def main() -> None:
-    home = resolve_home()
-    socket_path = home / "run" / "worker.sock"
-    data_dir = home / "data" / "worker"
+def exit_when_stdin_closes() -> None:
+    """后台线程读标准输入，读到结尾就给自己发 SIGTERM，走 uvicorn 正常的退出流程（停止接受请求、删掉 socket 文件）。"""
+
+    def watch() -> None:
+        while sys.stdin.buffer.read(4096):
+            pass
+        os.kill(os.getpid(), signal.SIGTERM)
+
+    threading.Thread(target=watch, name="stdin-watch", daemon=True).start()
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = parse_args(argv)
     # worker 写下的文件（账号池里有 cookie）只给本用户读写。
     os.umask(0o077)
     try:
-        prepare_socket(socket_path)
+        prepare_socket(args.socket)
     except StartupError as e:
         print(f"采集服务没有启动：{e}", file=sys.stderr)
         sys.exit(1)
-    logins = Logins(data_dir, TwscrapeUserLookup(data_dir))
-    uvicorn.run(create_app(logins, Jobs(Collector(logins)), Lookup(logins)), uds=str(socket_path))
+    exit_when_stdin_closes()
+    logins = Logins(args.data, TwscrapeUserLookup(args.data))
+    # 退出时进行中的请求最多等 3 秒：Node 等 worker 退出有上限（workerProcess.ts），开发时 tsx watch 重启也在等。
+    uvicorn.run(
+        create_app(logins, Jobs(Collector(logins)), Lookup(logins)),
+        uds=str(args.socket),
+        timeout_graceful_shutdown=3,
+    )
 
 
 if __name__ == "__main__":

@@ -3,8 +3,7 @@ import path from "node:path";
 
 // 家目录和其中各个文件的位置，只在这里算（设计见 docs/install.md“家目录”）。
 // 对外只有一个设置：X_FOLLOWER_HOME，没设时是 ~/.x-follower。开发环境由 scripts/dev-env.sh 设成仓库里的 .dev/home。
-// worker 在由 Node 带起之前也按同样的布局自己算 socket 和数据目录（collector/src/x_follower_worker/__main__.py），
-// 等 Node 带起 worker、把路径传给它以后，布局就只剩这一处（见 docs/TODO.md）。
+// worker 不自己算，由 Node 启动时用命令行参数传给它（workerProcess.ts）。
 
 export interface Paths {
   home: string;
@@ -16,6 +15,12 @@ export interface Paths {
   workerSocket: string;
   logs: string;
 }
+
+/** 代码的根目录：开发时是仓库，安装后是 versions/<版本>/。和家目录无关。 */
+export const CODE_ROOT = path.resolve(import.meta.dirname, "../..");
+
+/** worker 用的 Python：worker 依赖装在 collector/.venv（开发时 scripts/dev-setup.sh，安装时安装脚本用 uv sync 建）。 */
+export const WORKER_PYTHON = path.join(CODE_ROOT, "collector", ".venv", "bin", "python");
 
 /** 家目录：X_FOLLOWER_HOME（相对路径按当前目录算），没设或为空时是 ~/.x-follower。 */
 export function resolveHome(env: NodeJS.ProcessEnv = process.env): string {

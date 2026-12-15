@@ -166,7 +166,7 @@ Node 后端（唯一写业务库的进程；调度、任务状态、设置都在
   └─ 采集账号设置页   → worker 的账号管理接口
                 │
                 ▼
-Python worker（常驻，只监听本用户才能访问的 Unix socket，只由 Node 访问）
+Python worker（Node 的子进程，由 Node 启动和重启；只监听本用户才能访问的 Unix socket，只由 Node 访问）
   twscrape + 它自己的账号库；所有对 X 的请求都从这一个进程发出
 ```
 
