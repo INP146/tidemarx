@@ -6,13 +6,12 @@ import { Link } from "wouter";
 import type { AccountSummary, SnapshotChanges } from "../../shared/api";
 import type { RelationKind } from "../../shared/snapshot";
 import { useApi } from "../api";
-import { changeRows } from "../changes";
+import { recentChanges } from "../changes";
 import { ChangeBars, ChangeLegend, TrendChart, type TrendStyle } from "../charts";
 import { ChangeList, Deltas, Empty, ErrorBox, FilterPills, Header, KIND_LABEL, Loading, Section } from "../components";
 import { formatCount, formatDate, formatSigned, formatTime, formatWindow } from "../format";
 import { downloadSnapshots, presetRange, snapshotDay, type DateRange } from "../overviewData";
 
-const RECENT = 10;
 const KINDS = ["follower", "following"] as const;
 const METRICS = KINDS.map((value) => ({ value, label: `${KIND_LABEL[value]} 人数` }));
 const CHART_STYLES = [
@@ -83,7 +82,7 @@ function Overview({ account, snapshots }: { account: AccountSummary; snapshots: 
   const oldest = chartSnapshots.at(-1);
   const intervals = chartSnapshots.slice(0, -1);
   const period = latest && oldest && intervals.length > 0 ? formatWindow(oldest.takenAt, latest.takenAt) : null;
-  const recent = changeRows(snapshots).slice(0, RECENT);
+  const recent = recentChanges(snapshots);
   const secondary = kind === "follower" ? "following" : "follower";
 
   return (
@@ -207,20 +206,22 @@ function Overview({ account, snapshots }: { account: AccountSummary; snapshots: 
         </dl>
       </section>
 
-      <Section
-        title="最近变化"
-        aside={
-          <Link href={`/accounts/${account.id}/changes`} className="x-more-link">
-            全部变化
-          </Link>
-        }
-      >
-        {recent.length > 0 ? <ChangeList rows={recent} accountId={account.id} /> : <Empty>目前没有关注或取关记录。</Empty>}
-      </Section>
-
-      <Section title="快照历史">
-        <SnapshotList snapshots={snapshots} />
-      </Section>
+      {/* 宽屏时最近变化和快照历史在右栏（src/web/aside.tsx），右栏收起时才放在这里。 */}
+      <div className="x-narrow-only">
+        <Section
+          title="最近变化"
+          aside={
+            <Link href={`/accounts/${account.id}/changes`} className="x-more-link">
+              全部变化
+            </Link>
+          }
+        >
+          {recent.length > 0 ? <ChangeList rows={recent} accountId={account.id} /> : <Empty>目前没有关注或取关记录。</Empty>}
+        </Section>
+        <Section title="快照历史">
+          <SnapshotList snapshots={snapshots} />
+        </Section>
+      </div>
     </>
   );
 }

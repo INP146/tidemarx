@@ -102,7 +102,7 @@ export function ChangeStatus({ type, pill }: { type: ChangeType; pill?: boolean 
  * 资料还没查到时先显示 ID。整行点进去看他和账号之间的历史；右边放这一行的状态，
  * 悬停时出现 ↗ 到 X 上看（按 ID 打开，对方改了 handle 也打得开）。
  */
-export function UserCell(props: { accountId: string; userId: string; meta?: ReactNode; aside?: ReactNode }) {
+export function UserCell(props: { accountId: string; userId: string; meta?: ReactNode; aside?: ReactNode; compact?: boolean }) {
   const { accountId, userId } = props;
   const profile = useProfile(userId);
   const name = profileName(profile);
@@ -133,14 +133,14 @@ export function UserCell(props: { accountId: string; userId: string; meta?: Reac
           </div>
         </div>
         {props.meta && <div className="x-user-cell-meta">{props.meta}</div>}
-        {profile?.description && <ProfileBio profile={profile} />}
+        {!props.compact && profile?.description && <ProfileBio profile={profile} />}
       </div>
     </div>
   );
 }
 
-/** 变化列表：概览里的“最近变化”和变化页共用。 */
-export function ChangeList({ rows, accountId }: { rows: readonly ChangeRow[]; accountId: string }) {
+/** 变化列表：变化页、右栏的“最近变化”（compact：不显示简介，同 X 的“推荐关注”）共用。 */
+export function ChangeList({ rows, accountId, compact }: { rows: readonly ChangeRow[]; accountId: string; compact?: boolean }) {
   return (
     <div className="x-user-list">
       {rows.map((r) => (
@@ -148,6 +148,7 @@ export function ChangeList({ rows, accountId }: { rows: readonly ChangeRow[]; ac
           key={`${r.snapshotId}/${r.kind}/${r.type}/${r.userId}`}
           accountId={accountId}
           userId={r.userId}
+          compact={compact}
           aside={<ChangeStatus type={r.type} pill />}
           meta={
             <>

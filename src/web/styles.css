@@ -1,7 +1,8 @@
 /*
  * 视觉照 X 官方网页版，外壳和列表页的样式搬自 ArchiveX 的前端（它的“任务中心”宽版页面）：
- * - 两栏：左边导航 275px，右边内容最宽 980px、横向内边距 16px，内容列独立滚动。
- *   窄一点时左栏收成 88px 的图标栏；手机上换成顶栏 + 底部导航 + 抽屉。
+ * - 账号页三栏，照 X 网页版首页：左边导航 275px，主栏 600px，右栏 350px（左边隔 30px）；任务、设置两栏，主区一样宽（990px）。
+ *   各栏独立滚动，主栏横向内边距 16px。1280px 以下左栏收成 88px 图标栏、右栏 290px，1024px 以下右栏收起，
+ *   手机上换成顶栏 + 底部导航 + 抽屉。主栏里按自己的宽度排版的地方用容器查询（container: content）。
  * - 概览的图表和指标用 X Analytics 风格的卡片，列表区块以一像素线分隔。
  * - 颜色取 X 的两套配色，跟随系统切换亮暗。颜色只在 :root 定义，图表也从这里读（src/web/charts.tsx）。
  */
@@ -142,16 +143,25 @@ p {
 /* ---- 外壳 ---- */
 
 .x-shell {
-  --content-width: 980px;
+  --rail-width: 275px;
+  --content-width: 990px;
+  --main-width: 600px;
+  --aside-width: 350px;
+  --aside-gap: 30px;
   display: grid;
-  grid-template-columns: 275px minmax(0, var(--content-width));
+  grid-template-columns: var(--rail-width) minmax(0, var(--content-width));
   justify-content: center;
   height: 100vh;
   overflow: hidden;
 }
 
+.x-shell.has-aside {
+  grid-template-columns: var(--rail-width) minmax(0, var(--main-width)) calc(var(--aside-gap) + var(--aside-width) + 10px);
+}
+
 .x-content {
   --content-gutter: 16px;
+  container: content / inline-size;
   min-width: 0;
   height: 100vh;
   overflow-x: hidden;
@@ -163,6 +173,73 @@ p {
 }
 
 .x-content::-webkit-scrollbar {
+  display: none;
+}
+
+/* ---- 右栏（照 X 首页右栏的卡片） ---- */
+
+.x-right-rail {
+  --content-gutter: 16px;
+  height: 100vh;
+  padding: 12px 10px 64px var(--aside-gap);
+  overflow-y: auto;
+  overscroll-behavior: none;
+  scrollbar-width: none;
+}
+
+.x-right-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.x-card {
+  margin-bottom: 16px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+
+.x-card-title {
+  padding: 12px 16px;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 24px;
+}
+
+.x-card .x-user-cell {
+  border-bottom: 0;
+}
+
+.x-card-snapshot {
+  padding: 12px 16px;
+}
+
+.x-card-snapshot-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  margin-top: 2px;
+  font-size: 14px;
+}
+
+.x-card-more {
+  display: block;
+  width: 100%;
+  padding: 16px;
+  text-align: left;
+  color: var(--accent);
+  transition: background 0.15s ease;
+}
+
+.x-card-more:hover {
+  background: var(--hover);
+}
+
+.x-card-empty {
+  padding: 0 16px 16px;
+  color: var(--muted);
+}
+
+.x-narrow-only {
   display: none;
 }
 
@@ -894,19 +971,19 @@ p {
   }
 }
 
-@media (min-width: 1024px) {
+@container content (min-width: 900px) {
   .x-overview-changes {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@media (min-width: 768px) {
+@container content (min-width: 768px) {
   .x-overview-changes .x-overview-chart {
     height: 200px;
   }
 }
 
-@media (max-width: 767px) {
+@container content (max-width: 767px) {
   .x-overview-toolbar {
     flex-direction: column;
   }
@@ -1608,7 +1685,8 @@ p {
 
 @media (max-width: 1279px) {
   .x-shell {
-    grid-template-columns: 88px minmax(0, var(--content-width));
+    --rail-width: 88px;
+    --aside-width: 290px;
   }
 
   .x-sidebar {
@@ -1661,7 +1739,21 @@ p {
   }
 }
 
-@media (max-width: 860px) {
+@media (max-width: 1023px) {
+  .x-shell.has-aside {
+    grid-template-columns: var(--rail-width) minmax(0, var(--content-width));
+  }
+
+  .x-right-rail {
+    display: none;
+  }
+
+  .x-narrow-only {
+    display: block;
+  }
+}
+
+@container content (max-width: 700px) {
   .x-split {
     grid-template-columns: minmax(0, 1fr);
   }

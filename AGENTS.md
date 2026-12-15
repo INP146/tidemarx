@@ -10,9 +10,10 @@
 
 - `src/web/`：前端（React），只在浏览器里跑。类型检查用 `tsconfig.web.json`（有 DOM，没有 Node 类型）。
   - `App.tsx`：外壳（照 X 网页版：左边导航、导入按钮和账号切换，手机上的顶栏、底部导航和抽屉，导入提示）和路由（wouter）。外壳样式搬自 ArchiveX 的前端，见 `docs/architecture.md`“前端”。
-  - `pages/`：`Overview`（指标、趋势图、最近变化、快照历史）、`Changes`（全部变化，可筛选）、`Relations`（当前 follower/following 列表）、`User`（某个人的关注、取关记录）、`Welcome`（还没有数据时）、`Settings`（自动采集开关和采集账号，见 `docs/architecture.md`“以后的数据源”）、`Tasks`（任务中心：每次采集的进度和结果）。
+  - `pages/`：`Overview`（指标、趋势图；最近变化、快照历史在右栏，右栏收起时才放在这里）、`Changes`（全部变化，可筛选）、`Relations`（当前 follower/following 列表）、`User`（某个人的关注、取关记录）、`Welcome`（还没有数据时）、`Settings`（自动采集开关和采集账号，见 `docs/architecture.md`“以后的数据源”）、`Tasks`（任务中心：每次采集的进度和结果）。
+  - `aside.tsx`：账号页的右栏（最近变化、快照历史两张卡片），布局见 `docs/architecture.md`“前端”。
   - `profiles.tsx`：资料（名字、头像、简介、认证标记）的前端缓存和 `useProfile`、`UserAvatar`、`ProfileBio`，见 `docs/architecture.md`“名字、头像等资料”。
-  - `charts.tsx`：图表（recharts）；`changes.ts`：把每次快照的变化摊平成列表的行；`components.tsx`：共用组件（标题栏、指标格、区块、筛选按钮、X 风格的用户行 `UserCell` 和变化列表、分页等）。
+  - `charts.tsx`：图表（recharts）；`changes.ts`：把每次快照的变化摊平成列表的行，以及“最近变化”取哪几条；`components.tsx`：共用组件（标题栏、指标格、区块、筛选按钮、X 风格的用户行 `UserCell` 和变化列表、分页等）。
   - `api.ts`：访问 `/api` 的唯一入口和 `useApi`；`format.ts`：时间区间和数字的显示。
   - `styles.css`：全部样式，颜色只在 `:root` 定义，图表也从这里读（风格见 `docs/architecture.md`“前端”）。
 - `src/server/`：后端。类型检查用 `tsconfig.server.json`（有 Node 类型，没有 DOM）。

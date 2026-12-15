@@ -38,3 +38,7 @@ export function changeRows(snapshots: readonly SnapshotChanges[]): ChangeRow[] {
   }
   return rows;
 }
+
+/** “最近变化”（右栏卡片和窄屏时概览里的同一份）：最新的这么多条。 */
+export const RECENT_CHANGES = 5;
+export const recentChanges = (snapshots: readonly SnapshotChanges[]) => changeRows(snapshots).slice(0, RECENT_CHANGES);

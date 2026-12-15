@@ -5,6 +5,7 @@ import { readSnapshot } from "../archive";
 import { openZipArchive } from "../archive/zip";
 import type { AccountSummary, SnapshotChanges } from "../shared/api";
 import type { Snapshot } from "../shared/snapshot";
+import { RightRail } from "./aside";
 import { DataVersion, errorMessage, type Loaded, StartImport, uploadSnapshot, useApi } from "./api";
 import { Avatar, Deltas, ErrorBox, Loading } from "./components";
 import { formatCount } from "./format";
@@ -60,6 +61,8 @@ function Shell({ onImported }: { onImported: () => void }) {
       ? (list.find((a) => a.id === lastId.current) ?? list[0])
       : undefined;
 
+  const aside = currentId ? current : undefined;
+
   // 内容区自己滚动，换页时回到顶部。
   useEffect(() => {
     content.current?.scrollTo({ top: 0 });
@@ -86,7 +89,8 @@ function Shell({ onImported }: { onImported: () => void }) {
   return (
     <Accounts.Provider value={accounts}>
       <StartImport.Provider value={pickFile}>
-        <div className="x-shell">
+        {/* 账号相关的页面是三栏（右栏见 aside.tsx），任务、设置等是两栏；两种主区总宽一样，换页时主栏不跳。 */}
+        <div className={aside ? "x-shell has-aside" : "x-shell"}>
           <Sidebar accounts={list} current={current} importing={importing} onImport={pickFile} />
           <MobileBars accounts={list} current={current} importing={importing} onImport={pickFile} />
           <main className="x-content" ref={content}>
@@ -107,6 +111,7 @@ function Shell({ onImported }: { onImported: () => void }) {
               </Route>
             </Switch>
           </main>
+          {aside && <RightRail account={aside} onChangesPage={/^\/accounts\/[^/]+\/changes$/.test(location)} />}
         </div>
         <input
           ref={fileInput}
