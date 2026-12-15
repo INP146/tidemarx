@@ -222,11 +222,26 @@ if [ "$link" = 1 ]; then
     fi
 fi
 
+# ---- 9. 装成了后台服务的，重启它用上新版本（没装就什么也不做）----
+service_restarted=0
+if [ -n "$running_root" ] && [ "$(basename "$running_root")" != "$version" ]; then
+    if "$home/bin/x-follower" service restart --if-installed >"$tmp/service.log" 2>&1; then
+        grep -q "后台服务" "$tmp/service.log" && service_restarted=1
+    else
+        say "提示：重启后台服务没有成功，可以稍后执行 x-follower service restart："
+        cat "$tmp/service.log" >&2
+    fi
+fi
+
 say ""
 if [ -n "$previous" ] && [ "$previous" != "versions/$version" ]; then
     say "已更新到 x-follower $version（家目录 $home）。"
-    [ -z "$running_root" ] || say "正在运行的服务还是更新前的版本，重启后才用上 $version。"
+    if [ "$service_restarted" = 1 ]; then
+        say "后台服务已重启，用上了 $version。"
+    elif [ -n "$running_root" ]; then
+        say "正在运行的服务还是更新前的版本，重启后才用上 $version。"
+    fi
 else
     say "已安装 x-follower $version（家目录 $home）。"
-    say "下一步：x-follower password 设置网页的登录密码，再 x-follower start 运行。"
+    say "下一步：x-follower password 设置网页的登录密码，再 x-follower service install 装成后台服务（或者 x-follower start 在前台运行）。"
 fi

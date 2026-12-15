@@ -19,7 +19,7 @@
 - `src/server/`：后端。类型检查用 `tsconfig.server.json`（有 Node 类型，没有 DOM）。
   - `cli.ts`：`x-follower` 命令的入口，分发子命令（start、password、status），由家目录得出路径后交给各命令（见 `docs/install.md`“统一的命令”）。
   - `start.ts`：`x-follower start`，读环境变量（`PORT`、`HOST`）、占住控制 socket、打开数据库、带起 worker、启动 HTTP 服务和每分钟一次的定时采集（worker 就绪时才采）；生产模式下同时提供 `dist/web` 的页面。
-  - `control.ts`：服务的控制 socket（`run/server.sock`）：同一个家目录只能运行一个服务，`status` 和安装脚本经它问运行中的服务（版本、代码目录等）。`status.ts`：`x-follower status`。`update.ts`：`x-follower update`（下载并运行那个版本的安装脚本）。`releaseInfo.ts`：读发布物里的 `release.json`，也是“是不是开发环境”的唯一判断（开发环境拒绝 `update` 等）。`unixHttp.ts`：经 Unix socket 发 HTTP 请求（worker 和控制 socket 共用）。
+  - `control.ts`：服务的控制 socket（`run/server.sock`）：同一个家目录只能运行一个服务，`status` 和安装脚本经它问运行中的服务（版本、代码目录等）。`status.ts`：`x-follower status`。`update.ts`：`x-follower update`（下载并运行那个版本的安装脚本）。`releaseInfo.ts`：读发布物里的 `release.json`，也是“是不是开发环境”的唯一判断（开发环境拒绝 `update`、`service`）。`service.ts`：`x-follower service install/uninstall/restart`（launchd、systemd 用户服务）。`config.ts`：家目录的 `config.env`（`PORT`、`HOST`）。`unixHttp.ts`：经 Unix socket 发 HTTP 请求（worker 和控制 socket 共用）。
   - `app.ts`：所有 `/api` 路由（除登录接口外都要先登录；导入和读取，列表见 `docs/architecture.md`“读取接口”；采集见“以后的数据源”），数据库和采集服务从外面传进来，测试时传内存数据库和假 worker。写请求经过 Hono 的 CSRF 中间件。
   - `store.ts`：读写事件：`currentList`（从事件算出当前列表）、`importSnapshot`（比对、写入、核对，在一个事务里完成），以及读取接口用的查询（快照时间线、账号汇总、单人历史）。`previewSnapshot` 是只比对不写入的导入（试跑用，同一条代码路径，算完回滚）。
   - `paths.ts`：家目录（`X_FOLLOWER_HOME`，默认 `~/.x-follower`）和其中数据库、worker 数据、socket、日志的位置，只在这里算（见 `docs/install.md`“家目录”）；还有代码的根目录和 worker 用的 Python。
@@ -176,3 +176,5 @@ npm run test:worker                       # 只跑 worker
 ## 已知坑
 
 <!-- 平台或库的反直觉行为。每条写：现象、实测环境（系统/版本）、怎么绕开或怎么排查。 -->
+
+- **`launchctl bootout` 返回后服务还会在 launchd 里留几百毫秒**（macOS 26，Apple Silicon）。这时立刻 `bootstrap` 会失败，而 `launchctl print` 看到的“已加载”是正在卸掉的旧实例，等它卸完就什么都不剩了（重启后台服务时实际发生过）。`service.ts` 在 bootout 之后轮询 `print`，确认不见了再 bootstrap。

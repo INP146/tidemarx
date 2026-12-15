@@ -16,6 +16,12 @@ export interface Paths {
   /** 服务的控制 socket：单实例锁，x-follower status 经它问运行中的服务（control.ts）。 */
   serverSocket: string;
   logs: string;
+  /** 后台服务的输出（launchd、systemd 都写到这里）。 */
+  serviceLog: string;
+  /** 配置：端口、监听地址（config.ts）。 */
+  config: string;
+  /** 安装脚本生成的命令（后台服务运行它的 start）；开发环境没有。 */
+  launcher: string;
 }
 
 /**
@@ -50,5 +56,8 @@ export function homePaths(home: string): Paths {
     workerSocket: path.join(home, "run", "worker.sock"),
     serverSocket: path.join(home, "run", "server.sock"),
     logs: path.join(home, "logs"),
+    serviceLog: path.join(home, "logs", "server.log"),
+    config: path.join(home, "config.env"),
+    launcher: path.join(home, "bin", "x-follower"),
   };
 }

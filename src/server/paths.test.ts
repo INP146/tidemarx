@@ -24,5 +24,8 @@ it("puts everything under the home directory", () => {
     workerSocket: "/srv/xf/run/worker.sock",
     serverSocket: "/srv/xf/run/server.sock",
     logs: "/srv/xf/logs",
+    serviceLog: "/srv/xf/logs/server.log",
+    config: "/srv/xf/config.env",
+    launcher: "/srv/xf/bin/x-follower",
   });
 });

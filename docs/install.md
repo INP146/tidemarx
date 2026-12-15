@@ -88,10 +88,15 @@ x-follower uninstall          # 卸掉服务和代码；数据默认保留，--p
   - Node 被 `kill -9` 来不及收尾：worker 的标准输入是和 Node 之间的管道，Node 一死管道就断，worker 读到结尾自己正常退出（清掉 socket）。不靠轮询父进程 PID。
   - worker 中途重启时，进行中的采集任务（只在 worker 内存里）没了，Node 查进度查到 404，按现有逻辑记为失败。
 - **worker 改用 Unix socket**：目录只有本用户能进，所以本机其他用户的程序连不上 worker，不需要另加共享密钥，也不占端口。开发时也用 socket，不再留 TCP 端口：调试直接 `curl --unix-socket <家目录>/run/worker.sock http://worker/health`。Node 侧用自带 `node:http` 的 `socketPath`，worker 侧用 uvicorn 的 `uds`。
-- **后台服务**：`service install` 生成并加载服务配置，都以当前用户身份运行，不需要 root。
-  - macOS：`~/Library/LaunchAgents/` 下的 LaunchAgent。它只在该用户登录后运行，常开的 Mac 要打开自动登录；要开机就跑、不登录，需要 LaunchDaemon（要 root），第一版不做。
-  - Linux：systemd 用户服务（`~/.config/systemd/user/`）。要在不登录时也运行，需要 `loginctl enable-linger <用户>`，`service install` 检查并提示。
-  - 日志写到 `logs/`，`status` 里给出位置。
+- **后台服务**（`src/server/service.ts`）：`x-follower service install | uninstall | restart`，生成并加载服务配置，都以当前用户身份运行，不需要 root。开发环境里拒绝执行。
+  - 服务运行家目录里的 `bin/x-follower start`，输出写到 `logs/server.log`。停止时只给 Node 发 SIGTERM，由 Node 停掉 worker。
+  - 服务名：默认家目录是 `x-follower`；别的家目录是 `x-follower-<路径的短哈希>`，几份安装互不冲突。“默认家目录”按 `HOME` 算，所以换了 `HOME` 试装时也是 `x-follower`。
+  - macOS：`~/Library/LaunchAgents/<服务名>.plist`，`launchctl bootstrap gui/<uid>` 加载；`RunAtLoad`，非正常退出才重启（`KeepAlive` 的 `SuccessfulExit=false`）。它只在该用户登录后运行，常开的 Mac 要打开自动登录；要开机就跑、不登录，需要 LaunchDaemon（要 root），第一版不做。只用 SSH 登录时没有 `gui/<uid>` 域，加载会失败并提示。
+  - Linux：systemd 用户服务（`$XDG_CONFIG_HOME/systemd/user/`，默认 `~/.config/systemd/user/`），`enable` 再 `restart`；`Restart=on-failure`，`KillMode=mixed`（只给 Node 发 SIGTERM，超时再结束其余进程）。要在不登录时也运行要开 linger：`service install` 检查，没开就执行 `loginctl enable-linger <用户>`，失败（要授权）就提示用 sudo 开。家目录路径里有空白、引号、反斜杠或 `%` 时 systemd 的配置写不了，直接报错。
+  - `service install` 时这个家目录的服务正在前台运行，就拒绝（同一个家目录只能运行一个，装上的服务会一直启动失败）。装好或重启后等控制 socket 回答，给出网址和日志位置；20 秒内没起来就提示看日志。
+  - 安装脚本更新完，如果正在运行的服务是后台服务，执行新版本的 `service restart --if-installed` 重启它；前台运行的只提示要重启。
+  - `status` 里有一行“后台服务”：装了没有、哪种、服务名。
+- **配置 `config.env`**（`src/server/config.ts`）：每行一个 `键=值`，只认 `PORT`（默认 8787）和 `HOST`（默认 127.0.0.1），写错的键直接报错，同名环境变量优先。第一次 `start` 时没有这个文件就写一份全是注释的模板。改完重启服务生效。
 - **网页只监听 127.0.0.1**（`config.env` 里可改端口）。远程访问走 Cloudflare Tunnel，或公网服务器上前面放负责 HTTPS 的反向代理（Caddy 等）；生产模式的登录 cookie 带 Secure，只能经 HTTPS 用（见 `docs/architecture.md`“登录”）。安装完成时提示先执行 `x-follower password`。
 
 ## 开发环境

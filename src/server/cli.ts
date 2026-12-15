@@ -10,16 +10,23 @@ export const HELP = `用法：x-follower <命令>
   start      在前台运行服务（网页和 API，带起采集服务），按 Ctrl-C 停止
   password   设置或重设网页的登录密码（已有的登录全部失效）
   status     服务是否在运行、版本、家目录、数据库大小（在运行时退出码 0，没运行时 3）
+  service install | uninstall | restart
+             装成当前用户的后台服务（开机或登录后自动运行，macOS 用 launchd，Linux 用 systemd 用户服务）、卸掉、重启
   update [--version X.Y.Z]
-             更新到最新的正式版（或指定的版本）；正在运行的服务要重启后才用上新版本
+             更新到最新的正式版（或指定的版本）；装成后台服务的会自动重启，前台运行的要自己重启
   help       显示这段说明
 
 家目录由环境变量 X_FOLLOWER_HOME 指定，没设时是 ~/.x-follower。`;
 
-export const COMMANDS = ["start", "password", "status", "update"] as const;
+export const COMMANDS = ["start", "password", "status", "service", "update"] as const;
 export type Command = (typeof COMMANDS)[number];
 
-export type Parsed = { command: Command; version?: string } | { help: true } | { error: string };
+export type ServiceAction = "install" | "uninstall" | "restart";
+export type Parsed =
+  | { command: Exclude<Command, "service">; version?: string }
+  | { command: "service"; action: ServiceAction; ifInstalled: boolean }
+  | { help: true }
+  | { error: string };
 
 export function parseCommand(argv: string[]): Parsed {
   const [first, ...rest] = argv;
@@ -30,22 +37,32 @@ export function parseCommand(argv: string[]): Parsed {
     if (rest.length !== 2 || !/^\d+\.\d+\.\d+$/.test(rest[1]!)) return { error: "--version 后面要跟一个版本号，如 1.2.3" };
     return { command: "update", version: rest[1] };
   }
+  if (first === "service") {
+    const [action, ...flags] = rest;
+    if (action !== "install" && action !== "uninstall" && action !== "restart") return { error: "service 后面要跟 install、uninstall 或 restart" };
+    // --if-installed 给安装脚本用：更新完如果装成了后台服务就重启它，没装就什么也不做。
+    if (action === "restart" && flags.length === 1 && flags[0] === "--if-installed") return { command: "service", action, ifInstalled: true };
+    if (flags.length > 0) return { error: `service ${action} 不接受参数：${flags.join(" ")}` };
+    return { command: "service", action, ifInstalled: false };
+  }
   if (rest.length > 0) return { error: `${first} 不接受参数：${rest.join(" ")}` };
-  return { command: first as Command };
+  return { command: first as Exclude<Command, "service"> };
 }
 
-async function run(command: Command, version: string | undefined): Promise<number> {
+async function run(parsed: Exclude<Parsed, { help: true } | { error: string }>): Promise<number> {
   const paths = homePaths(resolveHome());
   // 各命令按需加载：status、password 不必加载服务端的全部代码。
-  switch (command) {
+  switch (parsed.command) {
     case "start":
       return (await import("./start")).start(paths);
     case "password":
       return (await import("./password")).password(paths);
     case "status":
       return (await import("./status")).status(paths);
+    case "service":
+      return (await import("./service")).service(paths, parsed.action, { ifInstalled: parsed.ifInstalled });
     case "update":
-      return (await import("./update")).update(paths, version);
+      return (await import("./update")).update(paths, parsed.version);
   }
 }
 
@@ -60,7 +77,7 @@ async function main(): Promise<number> {
     return 2;
   }
   try {
-    return await run(parsed.command, parsed.version);
+    return await run(parsed);
   } catch (e) {
     console.error(e instanceof Error ? e.message : String(e));
     return 1;

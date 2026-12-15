@@ -8,6 +8,7 @@ import { createAuth } from "./auth";
 import { createCollector } from "./collector";
 import { createProfiles } from "./profiles";
 import { openDatabase } from "./db";
+import { type Config, ConfigError, readConfig } from "./config";
 import { AlreadyRunning, ControlError, type ControlServer, listenControl } from "./control";
 import { CODE_ROOT, type Paths, WEB_DIR, WORKER_PYTHON } from "./paths";
 import { readReleaseInfo } from "./releaseInfo";
@@ -16,15 +17,21 @@ import { superviseWorker } from "./workerProcess";
 
 // x-follower start：在前台运行服务（网页和 API，带起采集服务）。设计见 docs/install.md“统一的命令”。
 
-// 端口和监听地址以后放进家目录的 config.env。
-const PORT = Number(process.env.PORT ?? 8787);
-const HOST = process.env.HOST ?? "127.0.0.1"; // 只监听本机；远程访问走 Cloudflare Tunnel
 const TICK_MS = 60_000;
 
 export async function start(paths: Paths): Promise<number> {
   // 家目录里的文件（数据库里有密码哈希和会话）只给本用户读写。
   process.umask(0o077);
   fs.mkdirSync(paths.home, { recursive: true });
+  // 端口和监听地址（家目录的 config.env，同名环境变量优先）。默认只监听本机；远程访问走 Cloudflare Tunnel 或反向代理。
+  let config: Config;
+  try {
+    config = readConfig(paths.config);
+  } catch (e) {
+    if (!(e instanceof ConfigError)) throw e;
+    console.error(`没有启动：${e.message}`);
+    return 1;
+  }
   // 采集服务（twscrape worker）由这个进程带起和监视（workerProcess.ts）。它没就绪时网页照常可用，只是不能采集。
   const worker = httpWorker(paths.workerSocket);
   const supervised = superviseWorker({
@@ -77,8 +84,8 @@ export async function start(paths: Paths): Promise<number> {
     app.get("/*", serveStatic({ path: path.join(webRoot, "index.html") })); // SPA 回落
   }
 
-  const server = serve({ fetch: app.fetch, port: PORT, hostname: HOST }, (info) => {
-    url = `http://${HOST}:${info.port}`;
+  const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
+    url = `http://${config.host}:${info.port}`;
     console.log(`x-follower 在 ${url}，家目录 ${paths.home}`);
     if (!auth.passwordSet()) console.warn("还没有设置登录密码，网页上谁也登录不了。执行 x-follower password 设置。");
   });

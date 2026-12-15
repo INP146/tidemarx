@@ -15,8 +15,10 @@
   - 加 MIT 的 `LICENSE`；外壳样式搬自 ArchiveX（MIT），保留它的版权声明。
   - 写 `README`（只用中文）：功能、安装、截图，以及风险说明：自动采集走非官方接口（twscrape），可能让 X 账号受限；cookie 等于账号权限；默认只用官方归档。
   - 公开前再扫一遍 git 历史，确认没有从真实数据里复制来的 ID（规则见 `AGENTS.md`“构建与测试”）。
+- **systemd 用户服务没实测过**：`service.ts` 的 Linux 部分只有用假 `systemctl`、`loginctl` 的单元测试。有一台 Linux（或第 8 步的 CI）时真装一次：`service install` 后 `systemctl --user status`、更新后自动重启、`kill -9` 后被拉起、开 linger 后重启机器不登录也在运行、`service uninstall` 后没有残留，再删掉这一项。
+- **服务日志不轮转**：后台服务的输出一直追加到 `logs/server.log`。采集时 uvicorn 每次查进度都记一行，长期运行会慢慢变大。要么让 Node 自己写日志并按大小轮转，要么少记 worker 的访问日志；等日志真的变大前做。
 - **还没在 Linux 上准备过开发环境**：`scripts/dev-setup.sh` 只在 macOS arm64 上跑过。Linux x64、arm64 的 Node、uv 哈希照官方校验文件记了，但没实际下载、解压、跑过 `npm run check`。有一台 Linux（或 CI）时跑一遍，再删掉这一项。
-- **还没有安装方式**：现在只能克隆仓库用开发方式跑。设计见 `docs/install.md`（curl 安装脚本、家目录、固定版本的运行时、`x-follower` 命令和后台服务）。开发环境和进程结构、发布物的构建（“实现顺序”的 1–6）已经做完；第 7 步做了 `install.sh` 和 `update`，还差 `service install/uninstall`（launchd、systemd 用户服务，`update` 之后重启服务）和 `uninstall`，然后是第 8 步。作者自己的部署（哪台机器、Cloudflare Tunnel 怎么配、要不要再挡一层 Access、数据库怎么备份）在这之后由作者决定。
+- **还没有安装方式**：现在只能克隆仓库用开发方式跑。设计见 `docs/install.md`（curl 安装脚本、家目录、固定版本的运行时、`x-follower` 命令和后台服务）。开发环境和进程结构、发布物的构建（“实现顺序”的 1–6）已经做完；第 7 步做了 `install.sh`、`update` 和 `service`（launchd 在 macOS 上实测过：安装、更新后自动重启、崩溃后拉起、卸掉），还差 `uninstall`，然后是第 8 步。作者自己的部署（哪台机器、Cloudflare Tunnel 怎么配、要不要再挡一层 Access、数据库怎么备份）在这之后由作者决定。
 
 ## 暂缓的改进
 

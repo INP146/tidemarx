@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { queryStatus, type ServerStatus } from "./control";
 import { CODE_ROOT, type Paths } from "./paths";
 import { readReleaseInfo } from "./releaseInfo";
+import { serviceManager } from "./service";
 
 // x-follower status：服务是否在运行、版本、家目录、数据库大小。不打开数据库（服务没运行时也不建库），
 // 运行中的服务经控制 socket 问（control.ts）。退出码照 LSB 的 status 约定：在运行 0，没运行 3。
@@ -11,6 +12,8 @@ export interface StatusReport {
   version: string | undefined;
   codeRoot: string;
   server: ServerStatus | undefined;
+  /** 后台服务：装了是“launchd：x-follower”这样的描述，没装是 undefined。 */
+  service: string | undefined;
   db: { file: string; bytes: number | undefined };
 }
 
@@ -19,6 +22,15 @@ function databaseBytes(file: string): number | undefined {
   const main = fs.statSync(file, { throwIfNoEntry: false });
   if (!main) return undefined;
   return ["", "-wal", "-shm"].reduce((sum, suffix) => sum + (fs.statSync(file + suffix, { throwIfNoEntry: false })?.size ?? 0), 0);
+}
+
+function installedService(paths: Paths): string | undefined {
+  try {
+    const m = serviceManager(paths);
+    return m.installed() ? `${m.kind}：${m.name}` : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export function formatBytes(bytes: number): string {
@@ -50,6 +62,7 @@ export function formatStatus(r: StatusReport): string {
     `服务    ${server}`,
     ...running,
     `版本    ${r.version ?? `开发版（代码在 ${r.codeRoot}）`}`,
+    `后台服务 ${r.service ? `已安装（${r.service}）` : "没有安装"}`,
     `家目录  ${r.home}`,
     `数据库  ${db}`,
   ].join("\n");
@@ -63,6 +76,7 @@ export async function status(paths: Paths): Promise<number> {
       version: readReleaseInfo()?.version,
       codeRoot: CODE_ROOT,
       server,
+      service: installedService(paths),
       db: { file: paths.db, bytes: databaseBytes(paths.db) },
     }),
   );

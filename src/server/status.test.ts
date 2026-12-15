@@ -19,11 +19,13 @@ it("reports a running server", () => {
     codeRoot: "/srv/xf/versions/1.0.0",
     server: { pid: 42, url: "http://127.0.0.1:8787", home: "/srv/xf", startedAt: "2026-01-01T00:00:00.000Z", workerReady: true, version: "1.0.0", codeRoot: "/srv/xf/versions/1.0.0" },
     db: { file: "/srv/xf/data/x-follower.sqlite", bytes: 2048 },
+    service: "launchd：x-follower",
   });
   expect(text).toBe(
     [
       `服务    运行中（PID 42，http://127.0.0.1:8787，采集服务就绪，启动于 ${formatLocalTime("2026-01-01T00:00:00.000Z")}）`,
       "版本    1.0.0",
+      "后台服务 已安装（launchd：x-follower）",
       "家目录  /srv/xf",
       "数据库  /srv/xf/data/x-follower.sqlite（2.0 KB）",
     ].join("\n"),
@@ -31,10 +33,11 @@ it("reports a running server", () => {
 });
 
 it("reports a stopped development checkout without a database", () => {
-  const text = formatStatus({ home: "/repo/.dev/home", version: undefined, codeRoot: "/repo", server: undefined, db: { file: "/repo/.dev/home/data/x-follower.sqlite", bytes: undefined } });
+  const text = formatStatus({ home: "/repo/.dev/home", version: undefined, codeRoot: "/repo", server: undefined, service: undefined, db: { file: "/repo/.dev/home/data/x-follower.sqlite", bytes: undefined } });
   expect(text).toContain("服务    没有运行");
   expect(text).toContain("版本    开发版（代码在 /repo）");
   expect(text).toContain("（还没有建）");
+  expect(text).toContain("后台服务 没有安装");
 });
 
 it("says when the running server is older than the installed version", () => {
@@ -44,6 +47,7 @@ it("says when the running server is older than the installed version", () => {
     codeRoot: "/srv/xf/versions/1.1.0",
     server: { pid: 42, url: "http://127.0.0.1:8787", home: "/srv/xf", startedAt: "2026-01-01T00:00:00.000Z", workerReady: true, version: "1.0.0", codeRoot: "/srv/xf/versions/1.0.0" },
     db: { file: "/srv/xf/data/x-follower.sqlite", bytes: 2048 },
+    service: undefined,
   });
   expect(text.split("\n")[1]).toBe("        正在运行的是 1.0.0，重启后才用上 1.1.0");
 });
