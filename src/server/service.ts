@@ -8,11 +8,11 @@ import { type Paths, resolveHome } from "./paths";
 import type { ServiceAction } from "./cli";
 import { readReleaseInfo, refuseInDevelopment } from "./releaseInfo";
 
-// x-follower service install|uninstall|restart：把服务装成当前用户的后台服务（设计见 docs/install.md“统一的命令”）。
+// tidemarx service install|uninstall|restart：把服务装成当前用户的后台服务（设计见 docs/install.md“统一的命令”）。
 // 都以当前用户身份运行，不需要 root。
 // - macOS：~/Library/LaunchAgents 下的 LaunchAgent，launchctl bootstrap 到 gui/<uid>。只在该用户登录后运行。
 // - Linux：systemd 用户服务（~/.config/systemd/user），enable --now；开了 linger 才会不登录也开机运行。
-// 服务运行家目录里的 bin/x-follower start，输出写到 logs/server.log。停止时只给 Node 发 SIGTERM，由 Node 收拾 worker。
+// 服务运行家目录里的 bin/tidemarx start，输出写到 logs/server.log。停止时只给 Node 发 SIGTERM，由 Node 收拾 worker。
 // 生成配置文件是纯函数（render*），执行命令经过可替换的 run，测试里换成记录命令的假实现。
 
 export type Run = (cmd: string, args: string[]) => { status: number; stdout: string; stderr: string };
@@ -22,10 +22,10 @@ const realRun: Run = (cmd, args) => {
   return { status: r.status ?? 1, stdout: r.stdout ?? "", stderr: r.stderr ?? (r.error ? String(r.error) : "") };
 };
 
-/** 服务名：默认家目录是 x-follower；别的家目录加上路径的短哈希，几份安装（比如试装）互不冲突。 */
+/** 服务名：默认家目录是 tidemarx；别的家目录加上路径的短哈希，几份安装（比如试装）互不冲突。 */
 export function serviceName(home: string, defaultHome = resolveHome({})): string {
-  if (home === defaultHome) return "x-follower";
-  return `x-follower-${createHash("sha256").update(home).digest("hex").slice(0, 8)}`;
+  if (home === defaultHome) return "tidemarx";
+  return `tidemarx-${createHash("sha256").update(home).digest("hex").slice(0, 8)}`;
 }
 
 const sleepSync = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -35,7 +35,7 @@ const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 export function renderLaunchdPlist(o: { label: string; launcher: string; log: string }): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- x-follower 的后台服务，由 x-follower service install 生成，卸掉用 x-follower service uninstall。 -->
+<!-- tidemarx 的后台服务，由 tidemarx service install 生成，卸掉用 tidemarx service uninstall。 -->
 <plist version="1.0">
 <dict>
   <key>Label</key>
@@ -47,7 +47,7 @@ export function renderLaunchdPlist(o: { label: string; launcher: string; log: st
   </array>
   <key>RunAtLoad</key>
   <true/>
-  <!-- 非正常退出才重启；x-follower 收到 SIGTERM 正常退出时是 0。 -->
+  <!-- 非正常退出才重启；tidemarx 收到 SIGTERM 正常退出时是 0。 -->
   <key>KeepAlive</key>
   <dict>
     <key>SuccessfulExit</key>
@@ -71,9 +71,9 @@ function systemdPath(p: string): string {
 }
 
 export function renderSystemdUnit(o: { name: string; launcher: string; log: string }): string {
-  return `# x-follower 的后台服务，由 x-follower service install 生成，卸掉用 x-follower service uninstall。
+  return `# tidemarx 的后台服务，由 tidemarx service install 生成，卸掉用 tidemarx service uninstall。
 [Unit]
-Description=x-follower (${o.name})
+Description=tidemarx (${o.name})
 After=network-online.target
 
 [Service]
@@ -242,7 +242,7 @@ export async function service(paths: Paths, action: ServiceAction, options: { if
     if (action === "restart") {
       if (!m.installed()) {
         if (options.ifInstalled) return 0;
-        console.error("没有装成后台服务，先执行 x-follower service install。");
+        console.error("没有装成后台服务，先执行 tidemarx service install。");
         return 1;
       }
       m.restart();

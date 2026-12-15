@@ -1,7 +1,7 @@
 from twscrape.accounts_pool import NoAccountError
 from twscrape.queue_client import ApiError
 
-from x_follower_worker.protocol import LookupResult
+from tidemarx_worker.protocol import LookupResult
 
 from .conftest import COOKIES, user
 

@@ -15,14 +15,14 @@ let serviceState: { installed: boolean; uninstalled: number };
 /** 一个装好的家目录：代码、运行时、数据、日志、配置，以及 ~/.local/bin 里的链接。 */
 beforeEach(() => {
   user = fs.mkdtempSync(path.join(os.tmpdir(), "xf-un-"));
-  paths = homePaths(path.join(user, ".x-follower"));
+  paths = homePaths(path.join(user, ".tidemarx"));
   for (const d of ["versions/1.0.0", "bin", "tools/node", "cache", "run", "data/worker", "logs"]) fs.mkdirSync(path.join(paths.home, d), { recursive: true });
   fs.symlinkSync("versions/1.0.0", path.join(paths.home, "current"));
   fs.writeFileSync(paths.launcher, "#!/bin/sh\n");
   fs.writeFileSync(paths.db, "db");
   fs.writeFileSync(paths.config, "PORT=9000\n");
   fs.mkdirSync(path.join(user, ".local", "bin"), { recursive: true });
-  fs.symlinkSync(paths.launcher, path.join(user, ".local", "bin", "x-follower"));
+  fs.symlinkSync(paths.launcher, path.join(user, ".local", "bin", "tidemarx"));
   logs = [];
   serviceState = { installed: false, uninstalled: 0 };
 });
@@ -33,7 +33,7 @@ afterEach(() => {
 function deps(extra: Partial<UninstallDeps> = {}): UninstallDeps {
   const service = (): ServiceManager => ({
     kind: "launchd",
-    name: "x-follower",
+    name: "tidemarx",
     file: "/dev/null",
     installed: () => serviceState.installed,
     install: () => {},
@@ -56,15 +56,15 @@ it("removes the program and keeps data, logs and config", async () => {
   expect(fs.readFileSync(paths.db, "utf8")).toBe("db");
   expect(exists("logs")).toBe(true);
   expect(fs.readFileSync(paths.config, "utf8")).toBe("PORT=9000\n");
-  expect(fs.existsSync(path.join(user, ".local", "bin", "x-follower"))).toBe(false);
+  expect(fs.existsSync(path.join(user, ".local", "bin", "tidemarx"))).toBe(false);
 });
 
-it("leaves a ~/.local/bin/x-follower that belongs to something else", async () => {
-  const link = path.join(user, ".local", "bin", "x-follower");
+it("leaves a ~/.local/bin/tidemarx that belongs to something else", async () => {
+  const link = path.join(user, ".local", "bin", "tidemarx");
   fs.rmSync(link);
-  fs.symlinkSync("/opt/other/x-follower", link);
+  fs.symlinkSync("/opt/other/tidemarx", link);
   await uninstall(paths, { purge: false, yes: false }, deps());
-  expect(fs.readlinkSync(link)).toBe("/opt/other/x-follower");
+  expect(fs.readlinkSync(link)).toBe("/opt/other/tidemarx");
 });
 
 it("purges the whole home only with confirmation", async () => {
@@ -87,7 +87,7 @@ it("refuses while the server runs in the foreground", async () => {
   expect(exists("versions")).toBe(true);
 });
 
-it("refuses a directory that is not an x-follower home, and a development checkout", async () => {
+it("refuses a directory that is not an tidemarx home, and a development checkout", async () => {
   expect(looksLikeHome(user, user)).toBe(false); // 用户主目录
   expect(looksLikeHome("/", user)).toBe(false);
   const other = path.join(user, "documents");

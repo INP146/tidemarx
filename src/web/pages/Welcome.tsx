@@ -6,7 +6,7 @@ export function WelcomePage() {
   const startImport = useStartImport();
   return (
     <>
-      <Header title="X Follower" />
+      <Header title="Tidemarx" />
       <section className="x-welcome">
         <h2>还没有数据</h2>
         <p>导入一份 X 的账号数据归档，作为追踪的起点。</p>

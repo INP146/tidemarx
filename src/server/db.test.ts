@@ -7,7 +7,7 @@ import { DEV_VERSION, openDatabase, readSchema, schemaHash } from "./db";
 let dir: string;
 let file: string;
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), "x-follower-"));
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), "tidemarx-"));
   file = path.join(dir, "db.sqlite");
 });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));

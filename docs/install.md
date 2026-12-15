@@ -1,6 +1,6 @@
 # 安装与运行（设计；开发环境和进程结构已实现，安装方式还没做）
 
-别人怎么把 x-follower 装到自己的机器上、怎么常驻和更新，以及开发环境怎么和它对应。现在只有开发方式（克隆仓库、`npm run dev`），本文是第一版发布前要做到的样子；进度见 `docs/TODO.md`。整体架构见 `docs/architecture.md`，发布流程见 `docs/release.md`。
+别人怎么把 tidemarx 装到自己的机器上、怎么常驻和更新，以及开发环境怎么和它对应。现在只有开发方式（克隆仓库、`npm run dev`），本文是第一版发布前要做到的样子；进度见 `docs/TODO.md`。整体架构见 `docs/architecture.md`，发布流程见 `docs/release.md`。
 
 参考的成熟做法是 Hermes Agent（NousResearch/hermes-agent）：同样是“常驻服务 + 依赖 Python 环境 + 以后可能有桌面端”。它的安装脚本 `scripts/install.sh`：一个家目录 `~/.hermes` 装下代码、数据和工具；下载固定版本的 uv 并核对哈希，只用自己下载的那份；用 uv 准备 Python，依赖按 `uv.lock` 带哈希安装；命令放进 `~/.local/bin`；后台服务由 `hermes gateway install` 生成（macOS 用 launchd，Linux 用 systemd 用户服务）；桌面端是 Electron 外壳，第一次打开时调用同一个安装脚本。下面和它不同的地方都写明了理由。
 
@@ -13,7 +13,7 @@
 
 ## 安装渠道
 
-- **唯一的正式渠道是 curl 安装脚本**：`curl -fsSL https://github.com/<仓库>/releases/latest/download/install.sh | sh`。更新用 `x-follower update`，重跑安装脚本也一样（两者走同一段代码，照 Hermes）。
+- **唯一的正式渠道是 curl 安装脚本**：`curl -fsSL https://github.com/<仓库>/releases/latest/download/install.sh | sh`。更新用 `tidemarx update`，重跑安装脚本也一样（两者走同一段代码，照 Hermes）。
   - **安装脚本是每个 Release 的附件**（`scripts/install.sh` 由 `release build` 填上版本和仓库，和发布物一起记进 `SHA256SUMS`），不从仓库 main 上取：脚本和发布物版本一一对应，main 上改到一半、还没发布的脚本不会被用户拿到。`releases/latest/download/` 始终指向最新的正式版。
   - 脚本只做薄薄一层：下载并核对发布物，解开到 `versions/<版本>/`，再载入发布物自带的 `scripts/runtime.sh`，按它的 `runtime.env` 准备运行时。下载、核对运行时的代码只有 `runtime.sh` 一份，开发环境也用它。
   - 参数：`--version X.Y.Z` 装指定版本；`--from-file <tarball>` 装本地构建的发布物（同目录要有 `SHA256SUMS`，安装测试用）；`--no-link` 不链接进 `~/.local/bin`。
@@ -23,11 +23,11 @@
 
 ## 家目录
 
-所有东西都在一个目录里，默认 `~/.x-follower`，可以用 `X_FOLLOWER_HOME` 改。不用各平台的惯例位置（`~/Library/Application Support`、XDG）：一个目录跨平台一致，备份、迁移、卸载都只涉及它（Hermes 同样如此）。
+所有东西都在一个目录里，默认 `~/.tidemarx`，可以用 `TIDEMARX_HOME` 改。不用各平台的惯例位置（`~/Library/Application Support`、XDG）：一个目录跨平台一致，备份、迁移、卸载都只涉及它（Hermes 同样如此）。
 
 ```
-~/.x-follower/                 权限 700
-  bin/x-follower               命令（安装脚本生成的 sh 启动器，写死了家目录，用 current 的 runtime.env 指定的 Node 运行 current/dist/server/cli.js），链接到 ~/.local/bin
+~/.tidemarx/                 权限 700
+  bin/tidemarx               命令（安装脚本生成的 sh 启动器，写死了家目录，用 current 的 runtime.env 指定的 Node 运行 current/dist/server/cli.js），链接到 ~/.local/bin
   versions/<版本>/              一个发布版本的全部代码（解开的发布物，见“发布物”），加上安装时建的 node_modules/、collector/.venv/
   current -> versions/<版本>    当前使用的版本；更新时原子地换这个链接
   tools/
@@ -35,7 +35,7 @@
     uv-<版本>-<平台>/            固定版本的 uv
     python/                    uv 下载的固定版本 Python（UV_PYTHON_INSTALL_DIR）
   cache/                       uv 的缓存（UV_CACHE_DIR），卸载时一起删，不留在 ~/.cache
-  data/                        x-follower.sqlite、worker/（采集账号的 cookie 库）
+  data/                        tidemarx.sqlite、worker/（采集账号的 cookie 库）
   run/server.sock              服务的控制 socket（单实例锁、status 用）
   run/worker.sock              worker 的 socket
   logs/                        服务日志
@@ -43,62 +43,62 @@
 ```
 
 - 数据只在 `data/`，代码只在 `versions/`：升级、回退只动 `current`，不碰数据。
-- 对外只有 `X_FOLLOWER_HOME` 这一个路径设置，数据库、worker 数据、socket、日志的位置都由它推出，只在一处算（`src/server/paths.ts`）。不给单个文件留环境变量：多一个就多一种“数据库在家目录外面”的布局，`status`、`update` 的备份、`uninstall` 都得跟着考虑。开发时的家目录是仓库里的 `.dev/home/`（见“开发环境”）。
-- Unix socket 的路径有长度上限（macOS 104 字节、Linux 108 字节），`X_FOLLOWER_HOME` 很深时启动直接报错说明，不静默截断。
+- 对外只有 `TIDEMARX_HOME` 这一个路径设置，数据库、worker 数据、socket、日志的位置都由它推出，只在一处算（`src/server/paths.ts`）。不给单个文件留环境变量：多一个就多一种“数据库在家目录外面”的布局，`status`、`update` 的备份、`uninstall` 都得跟着考虑。开发时的家目录是仓库里的 `.dev/home/`（见“开发环境”）。
+- Unix socket 的路径有长度上限（macOS 104 字节、Linux 108 字节），`TIDEMARX_HOME` 很深时启动直接报错说明，不静默截断。
 
 ## 运行时：固定版本、核对哈希、只给自己用
 
 - **运行时清单**：Node、uv 的确切版本和各平台安装包的 SHA-256，只记在仓库根目录的 `runtime.env` 一处，安装脚本和开发环境的准备脚本都读它。格式是每行一个 `键=值`，不用 JSON：安装脚本运行时机器上还没有 Node，sh 解析 JSON 只能靠 awk 硬拆（Hermes 就是这样），`键=值` 用 sh 和 Node 都能简单可靠地按行读（不 `source` 它）。下载、核对的代码在 `scripts/runtime.sh`，开发环境和安装脚本共用。Python 的版本只记在 `collector/.python-version`（uv 原生就读它，再抄一份进 `runtime.env` 就成了两个事实来源），Python 安装包的哈希由 uv 自己核对。平台只有四种：macOS arm64/x64、Linux x64/arm64（glibc）。
 - **Node**：清单里记确切版本和 nodejs.org 官方安装包（`node-v<版本>-<平台>.tar.gz`）的 SHA-256。安装脚本下载、核对、解压到 `tools/`。better-sqlite3 等原生模块用这个 Node 安装，版本永远匹配，用户升级自己的 Node 也不受影响。版本选当时的 Active LTS 里发布满两周的最新版（现在是 26.14.0），开发环境用的也是它（见“开发环境”）。版本核对只读 `runtime.env`；`package.json` 不写 `engines`，免得成为第二个版本来源。
-- **不往用户的 PATH 里放 `node`**：只放 `x-follower` 一个命令。Hermes 把它的 Node 链接进了 `~/.local/bin`，会悄悄改掉用户在终端里用到的 `node`（作者的机器上就是这样）。
+- **不往用户的 PATH 里放 `node`**：只放 `tidemarx` 一个命令。Hermes 把它的 Node 链接进了 `~/.local/bin`，会悄悄改掉用户在终端里用到的 `node`（作者的机器上就是这样）。
 - **uv**：同样固定版本、记录哈希、从 GitHub Releases 下载到 `tools/`，不用用户已有的 uv，也不运行 uv 官方的 `curl | sh`（照 Hermes）。
 - **Python**：worker 的 `.python-version` 写确切版本（现在是 3.14.10：3.13 已转为只修安全问题；3.15 才发布两个月，先不用），`python-preference = "only-managed"`，只用 uv 下载的 Python（来自 python-build-standalone）。**不借用系统 Python**：Hermes 会先找系统里同一小版本的 Python，但只用来启动它自己的包管理器，应用依赖从不装进去；我们没有这一步，借用只能省一次下载，却让运行环境随用户的 Homebrew 等变化（改之前开发环境就跑在 Homebrew 的 3.13.12 上）。
 - **worker 依赖**：安装时 `uv sync --frozen` 装进 `versions/<版本>/collector/.venv/`（按 `uv.lock` 带哈希；和开发时同一个相对位置，Node 按代码目录找它，见 `src/server/paths.ts`）。运行时直接用这个 venv 的 Python 启动 worker，不经过 uv，也不联网。
 
 ## 发布物
 
-- 发布时构建好一个与平台无关的 tarball `x-follower-<版本>.tar.gz`，附 `SHA256SUMS`，由 `npm run release -- build`（`scripts/release.ts`）生成，见 `docs/release.md`。解开后的布局和仓库一样，代码里按代码目录找文件的地方（`src/server/paths.ts` 的 `CODE_ROOT`）开发和安装后算法相同：
+- 发布时构建好一个与平台无关的 tarball `tidemarx-<版本>.tar.gz`，附 `SHA256SUMS`，由 `npm run release -- build`（`scripts/release.ts`）生成，见 `docs/release.md`。解开后的布局和仓库一样，代码里按代码目录找文件的地方（`src/server/paths.ts` 的 `CODE_ROOT`）开发和安装后算法相同：
   - `dist/web/`：构建好的前端；`dist/server/`：打包好的后端 ESM（`vite.server.config.ts`，入口 `dist/server/cli.js`，运行时不再需要 tsx）。npm 包不打进去，靠安装时的 `npm ci`。
   - `collector/` 的源码、`pyproject.toml`、`uv.lock`、`.python-version`；`schema.sql`；`package.json` 和锁文件；`runtime.env` 和 `scripts/runtime.sh`（更新时用新版本的清单准备运行时）。
-  - `release.json`：版本和提交，`x-follower status` 读它；开发时没有这个文件，显示“开发版”。
-  - 文件只取 git 跟踪的和构建输出，不会混进 `.venv`、`__pycache__`、`.DS_Store`；`build` 最后解开检查一遍，并运行一次里面的 `x-follower help`。
+  - `release.json`：版本和提交，`tidemarx status` 读它；开发时没有这个文件，显示“开发版”。
+  - 文件只取 git 跟踪的和构建输出，不会混进 `.venv`、`__pycache__`、`.DS_Store`；`build` 最后解开检查一遍，并运行一次里面的 `tidemarx help`。
 - **可复现**：同一个提交构建两次逐字节相同。条目从内存写入、按路径排序、权限统一、mtime 用提交时间、不写属主（node-tar 的 reproducible 做法）。gzip 的字节还取决于 zlib，构建用的是 `runtime.env` 固定的 Node，所以在哪台机器上构建都一样。工作区有没提交的改动时拒绝构建（本机试验可以 `--allow-dirty`，`release.json` 的提交带 `-dirty`）。
 - 放在 GitHub Releases。安装脚本取最新的正式版本（或 `--version` 指定），先核对 `SHA256SUMS` 再解压，然后用固定的 Node 执行 `npm ci --omit=dev`、用固定的 uv 在 `collector/` 里执行 `uv sync --frozen --no-dev` 装运行时依赖。运行时的 npm 依赖只有服务端用的几个（hono、@hono/node-server、better-sqlite3、zod），前端的库都在 devDependencies，构建时已经打进 `dist/web`。
 - **用户机器上不编译、不跑依赖的安装脚本**：npm 11 默认不运行没批准的安装脚本，`package.json` 的 `allowScripts` 把现有的几个明确设成不运行。better-sqlite3 13 的包里自带四个平台的预编译 N-API 二进制（`prebuilds/`），不跑安装脚本也能加载，跨 Node 主版本通用。加新依赖时如果它有安装脚本，`npm install-scripts ls` 会列出来，先想清楚再在 `allowScripts` 里决定。
 - 不像 Hermes 那样克隆 git 仓库再在用户机器上构建：那样要装全部开发依赖、在用户机器上跑构建，出错的地方更多。
 
-## 统一的命令 `x-follower`
+## 统一的命令 `tidemarx`
 
 ```sh
-x-follower start              # 前台运行服务（网页 + API，带起 worker）
-x-follower password           # 设置或重设登录密码
-x-follower status             # 是否在运行、版本、家目录、数据库大小（在运行时退出码 0，没运行时 3）
-x-follower service install    # 装成后台服务并启动；uninstall 卸掉
-x-follower update             # 更新到最新版本
-x-follower uninstall          # 卸掉服务和代码；数据默认保留，--purge 才删（--yes 不再确认）
+tidemarx start              # 前台运行服务（网页 + API，带起 worker）
+tidemarx password           # 设置或重设登录密码
+tidemarx status             # 是否在运行、版本、家目录、数据库大小（在运行时退出码 0，没运行时 3）
+tidemarx service install    # 装成后台服务并启动；uninstall 卸掉
+tidemarx update             # 更新到最新版本
+tidemarx uninstall          # 卸掉服务和代码；数据默认保留，--purge 才删（--yes 不再确认）
 ```
 
-- **命令的实现**：入口是 `src/server/cli.ts`，start、password、status 已经有（开发时 `npm run x-follower -- <命令>`），service、update、uninstall 在第 7 步加。子命令自己分发，不用 commander 之类的库：命令只有几个，它们的帮助文本是英文的，要汉化得覆盖内部格式。参数错误退出码 2。
+- **命令的实现**：入口是 `src/server/cli.ts`，start、password、status 已经有（开发时 `npm run tidemarx -- <命令>`），service、update、uninstall 在第 7 步加。子命令自己分发，不用 commander 之类的库：命令只有几个，它们的帮助文本是英文的，要汉化得覆盖内部格式。参数错误退出码 2。
 - **同一个家目录只能运行一个服务**：`start` 先占住 `run/server.sock`（控制 socket）再打开数据库、带起 worker。能连上就说明已经有服务在运行，拒绝启动并给出它的 PID 和网址；连不上（上次被 kill -9 留下的）就删掉重来。不用 PID 文件：PID 会被别的进程复用，“文件里的 PID 还活着”不等于服务还在。`status` 经同一个 socket 问运行中的服务（PID、网址、采集服务是否就绪、启动时间），不打开数据库，服务没运行时也不会建库。目录权限的要求和 worker 的 socket 一样。
 - **一个服务，Node 带起 worker**（`src/server/workerProcess.ts`）：用户和服务管理器只看到一个服务。开发时一样（见“开发环境”）。
-  - Node 启动时以 `collector/.venv/bin/python -I -m x_follower_worker --socket <家目录>/run/worker.sock --data <家目录>/data/worker` 启动 worker。路径由 Node 算好传进去，worker 不读 `X_FOLLOWER_HOME`；命令行参数是两者之间的内部约定，不是给用户的配置。`-I` 让 `PYTHONPATH`、当前目录影响不到加载哪份代码。
+  - Node 启动时以 `collector/.venv/bin/python -I -m tidemarx_worker --socket <家目录>/run/worker.sock --data <家目录>/data/worker` 启动 worker。路径由 Node 算好传进去，worker 不读 `TIDEMARX_HOME`；命令行参数是两者之间的内部约定，不是给用户的配置。`-I` 让 `PYTHONPATH`、当前目录影响不到加载哪份代码。
   - 健康检查通过才算就绪；定时采集只在就绪时进行（刚启动、正在重启时跳过，不白白用掉一次排期）。
   - worker 退出就按退避重启（1 秒起每次翻倍，最多 60 秒；稳定跑满 60 秒后从头算）；60 秒内没就绪就结束它重来。启动检查没通过（如同一个 socket 上已有 worker）也走同样的重启，日志里有原因。
   - Node 退出时先给 worker SIGTERM，5 秒内没退出就 SIGKILL。worker 在自己的进程组里，终端的 Ctrl-C 只打到 Node，由 Node 收尾。
   - Node 被 `kill -9` 来不及收尾：worker 的标准输入是和 Node 之间的管道，Node 一死管道就断，worker 读到结尾自己正常退出（清掉 socket）。不靠轮询父进程 PID。
   - worker 中途重启时，进行中的采集任务（只在 worker 内存里）没了，Node 查进度查到 404，按现有逻辑记为失败。
 - **worker 改用 Unix socket**：目录只有本用户能进，所以本机其他用户的程序连不上 worker，不需要另加共享密钥，也不占端口。开发时也用 socket，不再留 TCP 端口：调试直接 `curl --unix-socket <家目录>/run/worker.sock http://worker/health`。Node 侧用自带 `node:http` 的 `socketPath`，worker 侧用 uvicorn 的 `uds`。
-- **后台服务**（`src/server/service.ts`）：`x-follower service install | uninstall | restart`，生成并加载服务配置，都以当前用户身份运行，不需要 root。开发环境里拒绝执行。
-  - 服务运行家目录里的 `bin/x-follower start`，输出写到 `logs/server.log`。停止时只给 Node 发 SIGTERM，由 Node 停掉 worker。
-  - 服务名：默认家目录是 `x-follower`；别的家目录是 `x-follower-<路径的短哈希>`，几份安装互不冲突。“默认家目录”按 `HOME` 算，所以换了 `HOME` 试装时也是 `x-follower`。
+- **后台服务**（`src/server/service.ts`）：`tidemarx service install | uninstall | restart`，生成并加载服务配置，都以当前用户身份运行，不需要 root。开发环境里拒绝执行。
+  - 服务运行家目录里的 `bin/tidemarx start`，输出写到 `logs/server.log`。停止时只给 Node 发 SIGTERM，由 Node 停掉 worker。
+  - 服务名：默认家目录是 `tidemarx`；别的家目录是 `tidemarx-<路径的短哈希>`，几份安装互不冲突。“默认家目录”按 `HOME` 算，所以换了 `HOME` 试装时也是 `tidemarx`。
   - macOS：`~/Library/LaunchAgents/<服务名>.plist`，`launchctl bootstrap gui/<uid>` 加载；`RunAtLoad`，非正常退出才重启（`KeepAlive` 的 `SuccessfulExit=false`）。它只在该用户登录后运行，常开的 Mac 要打开自动登录；要开机就跑、不登录，需要 LaunchDaemon（要 root），第一版不做。只用 SSH 登录时没有 `gui/<uid>` 域，加载会失败并提示。
   - Linux：systemd 用户服务（`$XDG_CONFIG_HOME/systemd/user/`，默认 `~/.config/systemd/user/`），`enable` 再 `restart`；`Restart=on-failure`，`KillMode=mixed`（只给 Node 发 SIGTERM，超时再结束其余进程）。要在不登录时也运行要开 linger：`service install` 检查，没开就执行 `loginctl enable-linger <用户>`，失败（要授权）就提示用 sudo 开。家目录路径里有空白、引号、反斜杠或 `%` 时 systemd 的配置写不了，直接报错。
   - `service install` 时这个家目录的服务正在前台运行，就拒绝（同一个家目录只能运行一个，装上的服务会一直启动失败）。装好或重启后等控制 socket 回答，给出网址和日志位置；20 秒内没起来就提示看日志。
   - 安装脚本更新完，如果正在运行的服务是后台服务，执行新版本的 `service restart --if-installed` 重启它；前台运行的只提示要重启。
   - `status` 里有一行“后台服务”：装了没有、哪种、服务名。
-- **卸载**（`src/server/uninstall.ts`）：`x-follower uninstall` 卸掉后台服务，删掉 `current`、`versions/`、`bin/`、`tools/`、`cache/`、`run/` 和 `~/.local/bin` 里指向这里的链接（指向别处的不动）；`data/`、`logs/`、`config.env` 留着，重新安装接着用，所以不再确认。`--purge` 连家目录整个删掉（包括采集账号的 cookie），终端里要输入 `purge` 确认，不在终端里时必须加 `--yes`。删之前确认这是 x-follower 的家目录（有 `versions/` 或 `bin/x-follower`，并且不是用户主目录或根目录），这个家目录的服务正在前台运行时拒绝。开发环境里拒绝执行。
+- **卸载**（`src/server/uninstall.ts`）：`tidemarx uninstall` 卸掉后台服务，删掉 `current`、`versions/`、`bin/`、`tools/`、`cache/`、`run/` 和 `~/.local/bin` 里指向这里的链接（指向别处的不动）；`data/`、`logs/`、`config.env` 留着，重新安装接着用，所以不再确认。`--purge` 连家目录整个删掉（包括采集账号的 cookie），终端里要输入 `purge` 确认，不在终端里时必须加 `--yes`。删之前确认这是 tidemarx 的家目录（有 `versions/` 或 `bin/tidemarx`，并且不是用户主目录或根目录），这个家目录的服务正在前台运行时拒绝。开发环境里拒绝执行。
 - **配置 `config.env`**（`src/server/config.ts`）：每行一个 `键=值`，只认 `PORT`（默认 8787）和 `HOST`（默认 127.0.0.1），写错的键直接报错，同名环境变量优先。第一次 `start` 时没有这个文件就写一份全是注释的模板。改完重启服务生效。
-- **网页只监听 127.0.0.1**（`config.env` 里可改端口）。远程访问走 Cloudflare Tunnel，或公网服务器上前面放负责 HTTPS 的反向代理（Caddy 等）；生产模式的登录 cookie 带 Secure，只能经 HTTPS 用（见 `docs/architecture.md`“登录”）。安装完成时提示先执行 `x-follower password`。
+- **网页只监听 127.0.0.1**（`config.env` 里可改端口）。远程访问走 Cloudflare Tunnel，或公网服务器上前面放负责 HTTPS 的反向代理（Caddy 等）；生产模式的登录 cookie 带 Secure，只能经 HTTPS 用（见 `docs/architecture.md`“登录”）。安装完成时提示先执行 `tidemarx password`。
 
 ## 开发环境
 
@@ -107,7 +107,7 @@ x-follower uninstall          # 卸掉服务和代码；数据默认保留，--p
 ### 准备
 
 ```sh
-git clone … && cd x-follower
+git clone … && cd tidemarx
 scripts/dev-setup.sh        # 按 runtime.env 下载 Node、uv 到 .dev/tools/（核对哈希），再装 npm 依赖，uv 按 .python-version 下载 Python 并装 worker 的依赖
 source scripts/dev-env.sh   # 把 .dev/tools 里的 node、npm、uv 放到 PATH 最前面（像 Python venv 的 activate）
 ```
@@ -120,8 +120,8 @@ source scripts/dev-env.sh   # 把 .dev/tools 里的 node、npm、uv 放到 PATH 
 
 ### 家目录和数据
 
-- 开发用的家目录是 `.dev/home/`，布局和 `~/.x-follower` 一样（`data/`、`run/`、`logs/`、`config.env`），没有 `versions/` 和 `current`（代码就是仓库本身）。由 `scripts/dev-env.sh` 设 `X_FOLLOWER_HOME` 指过去，和安装后用的是同一个设置、同一份代码，不是代码里的开发分支。它总是覆盖 shell 里已有的 `X_FOLLOWER_HOME`（那可能指向装好的那份）；npm 脚本开头检查它设了没有，没 source 过 `dev-env.sh` 就不会落到 `~/.x-follower`。
-- 做试验换一个临时家目录，不动 `.dev/home`：`X_FOLLOWER_HOME=.local/try/<名字> npm run dev`。
+- 开发用的家目录是 `.dev/home/`，布局和 `~/.tidemarx` 一样（`data/`、`run/`、`logs/`、`config.env`），没有 `versions/` 和 `current`（代码就是仓库本身）。由 `scripts/dev-env.sh` 设 `TIDEMARX_HOME` 指过去，和安装后用的是同一个设置、同一份代码，不是代码里的开发分支。它总是覆盖 shell 里已有的 `TIDEMARX_HOME`（那可能指向装好的那份）；npm 脚本开头检查它设了没有，没 source 过 `dev-env.sh` 就不会落到 `~/.tidemarx`。
+- 做试验换一个临时家目录，不动 `.dev/home`：`TIDEMARX_HOME=.local/try/<名字> npm run dev`。
 - 测试不碰任何家目录：内存数据库、临时目录、假 worker，照现在的做法。
 
 ### 跑起来
@@ -129,7 +129,7 @@ source scripts/dev-env.sh   # 把 .dev/tools 里的 node、npm、uv 放到 PATH 
 - `npm run dev` = Vite（前端，5173）+ 后端（`tsx watch`，监听 8787）。worker 由 Node 带起、走 `.dev/home/run/worker.sock`，和安装后一样，没有另起的 worker 进程。`tsx watch --include 'collector/src/**/*.py'` 让改了 worker 的 Python 代码时也重启 Node，worker 跟着换成新代码；Node 里没有开发模式的分支。
 - worker 用 `collector/.venv` 的 Python 直接启动，不经过 `uv run`（和安装后一样）；`npm run dev`、`server`、`start` 开头先 `uv sync --frozen`，`uv.lock` 变了也不会带着旧依赖跑。
 - 在终端按 Ctrl-C 时，`concurrently` 会再给后端补一个 SIGTERM，`tsx watch` 收到第二个信号就直接 SIGKILL 掉 Node（日志里有 “Force killing”）。这时 worker 靠标准输入的管道断开自己退出，不会留下。
-- 命令也和安装后一样，通过 `npm run x-follower -- <子命令>` 调用：`start`、`password`、`status`（`npm run dev` 里的后端就是 `start`）。以后加的 `service`、`update`、`uninstall` 在开发环境里拒绝执行（开发环境不装成后台服务、不自更新）。
+- 命令也和安装后一样，通过 `npm run tidemarx -- <子命令>` 调用：`start`、`password`、`status`（`npm run dev` 里的后端就是 `start`）。以后加的 `service`、`update`、`uninstall` 在开发环境里拒绝执行（开发环境不装成后台服务、不自更新）。
 - `status` 的“版本”在开发时显示“开发版”和代码目录：版本号来自代码目录的 `package.json`，发布构建时才写进去（见 `docs/release.md`）。
 - 端口被占时换端口：`config.env` 或 `PORT=8797`，配一个临时家目录，就不会和常开的 `npm run dev` 抢 socket 和数据库。
 
@@ -140,7 +140,7 @@ source scripts/dev-env.sh   # 把 .dev/tools 里的 node、npm、uv 放到 PATH 
   - 本地在 `.local/try/test-install/` 下的临时 HOME 里跑，不注册后台服务。网络慢时加 `--seed-tools` 用开发环境里核对过的运行时，省掉下载（卸载后重新安装那一步仍会下载）。跳过的部分在输出里写明，不当成测过。
   - CI（`.github/workflows/validate.yml`）在 Ubuntu 和 macOS 上用 `--service` 跑：用真实的 HOME（systemd 用户服务只认用户自己的 `~/.config`），以后台服务代替前台运行，并验证更新后服务自动重启。Ubuntu 上先 `loginctl enable-linger` 让 systemd 用户实例起来。
   - 保留 locale 是有意的：`env -i` 清掉 locale 时，shell 脚本里 `$变量` 紧跟中文的问题看不出来，而真实用户的终端都是 UTF-8（安装脚本因此在最后一步失败过，见 `AGENTS.md`“已知坑”）。
-  - 改了 `runtime.env`、家目录布局、安装或更新的代码、`x-follower` 的命令时必须跑；发布前 CI 上必须通过。
+  - 改了 `runtime.env`、家目录布局、安装或更新的代码、`tidemarx` 的命令时必须跑；发布前 CI 上必须通过。
 - `service install` 要真的注册 launchd / systemd，只在 CI 的一次性机器上测，本地测试跳过它，并在输出里写明“跳过了”，不当成通过。
 
 ### 升级运行时
@@ -151,7 +151,7 @@ source scripts/dev-env.sh   # 把 .dev/tools 里的 node、npm、uv 放到 PATH 
 
 ## 更新与回退
 
-- `x-follower update [--version X.Y.Z]`：下载那个版本（默认最新的正式版）的 `install.sh` 和 `SHA256SUMS`，核对后运行。新版本装进 `versions/<新版本>/`、依赖装好后才原子地切换 `current`（先建新链接再改名覆盖）。用 curl 下载，和安装时一样认 `https_proxy` 等代理设置。开发环境里拒绝执行（判断只在 `src/server/releaseInfo.ts` 一处：没有 `release.json` 就是开发环境）。
+- `tidemarx update [--version X.Y.Z]`：下载那个版本（默认最新的正式版）的 `install.sh` 和 `SHA256SUMS`，核对后运行。新版本装进 `versions/<新版本>/`、依赖装好后才原子地切换 `current`（先建新链接再改名覆盖）。用 curl 下载，和安装时一样认 `https_proxy` 等代理设置。开发环境里拒绝执行（判断只在 `src/server/releaseInfo.ts` 一处：没有 `release.json` 就是开发环境）。
 - 正在运行的服务继续用旧版本：Node 按真实路径找代码目录，`current` 换了也不影响已经启动的进程，重启后才用上新版本（装成后台服务的，`update` 以后会负责重启，见第 7 步的 service）。
 - 保留当前和上一个版本的目录（回退用）、正在运行的服务用的版本，以及它们用到的 Node、uv；其余的删掉。正在运行的版本经控制 socket 问（它报告自己的代码目录）：连续更新两次而不重启时，服务还在用更早的那个目录，删了它页面和 worker 就会坏掉（实测发生过）。服务回答了却说不出代码目录时这次不清理。`status` 在运行的版本和已安装的不同时会写出来。
 - 数据库只升不降：`db.ts` 拒绝打开更新版本写过的库，所以数据库升级后不能简单回退到旧版本。升级前的备份由新版本在打开数据库、发现要迁移时用 SQLite 的备份接口做（`data/backups/`），不由安装脚本复制文件：服务可能正开着库，直接复制 WAL 模式的库文件不安全。现在还没有迁移链，这件事和版本机制一起做（见 `docs/TODO.md`）。
@@ -164,9 +164,9 @@ source scripts/dev-env.sh   # 把 .dev/tools 里的 node、npm、uv 放到 PATH 
 2. worker 改用 Unix socket，Node 的 `httpWorker` 连 socket，契约测试跟着改。
 3. 统一路径：家目录和 `paths` 模块，开发用 `.dev/home/`，替换分散的环境变量和 `data/`。
 4. Node 启动、监视 worker 子进程；`npm run dev` 不再另起 worker。
-5. `x-follower` 命令的骨架：start、password、status（`npm run password` 并进来）。
+5. `tidemarx` 命令的骨架：start、password、status（`npm run password` 并进来）。
 6. 生产构建：后端编译成 JS，构建发布 tarball 和 `SHA256SUMS`（和发布脚本一起，见 `docs/release.md`）。
-7. `install.sh`，以及 `x-follower` 的 service、update、uninstall。
+7. `install.sh`，以及 `tidemarx` 的 service、update、uninstall。
 8. 安装测试脚本和 CI（Ubuntu、macOS），并在一台干净的 macOS 和一台干净的 Linux 上手动从零装一遍、更新一遍、卸载一遍。
 
 ## 已定的取舍

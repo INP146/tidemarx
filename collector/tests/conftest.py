@@ -3,14 +3,14 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from x_follower_worker.app import create_app
-from x_follower_worker.collect import Collector
-from x_follower_worker.jobs import Jobs
-from x_follower_worker.lookup import Lookup
-from x_follower_worker.errors import WorkerError
-from x_follower_worker.logins import Logins
-from x_follower_worker.protocol import Cookies
-from x_follower_worker.users import XUser
+from tidemarx_worker.app import create_app
+from tidemarx_worker.collect import Collector
+from tidemarx_worker.jobs import Jobs
+from tidemarx_worker.lookup import Lookup
+from tidemarx_worker.errors import WorkerError
+from tidemarx_worker.logins import Logins
+from tidemarx_worker.protocol import Cookies
+from tidemarx_worker.users import XUser
 
 AUTH = "0123456789abcdef0123456789abcdef01234567"
 CT0 = "0123456789abcdef0123456789abcdef"

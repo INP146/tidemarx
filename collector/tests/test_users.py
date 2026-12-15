@@ -9,9 +9,9 @@ from twscrape.accounts_pool import NoAccountError
 from twscrape.queue_client import ApiError
 from twscrape.utils import parse_cookies
 
-from x_follower_worker.errors import WorkerError
-from x_follower_worker.protocol import Cookies
-from x_follower_worker.users import TwscrapeUserLookup, twscrape_cookies
+from tidemarx_worker.errors import WorkerError
+from tidemarx_worker.protocol import Cookies
+from tidemarx_worker.users import TwscrapeUserLookup, twscrape_cookies
 from twscrape.logger import logger
 
 from .conftest import AUTH, CT0

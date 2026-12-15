@@ -15,7 +15,7 @@
 #   这样就没测到下载运行时那一步，输出里同样写明。CI 上不用。
 # --keep：成功后也保留工作目录（失败时总是保留）。
 #
-# 改了 runtime.env、家目录布局、安装或更新的代码、x-follower 的命令时必须跑；发布前必须通过。
+# 改了 runtime.env、家目录布局、安装或更新的代码、tidemarx 的命令时必须跑；发布前必须通过。
 
 set -eu
 
@@ -42,7 +42,7 @@ if [ "${service}" = 1 ]; then
 else
     H="${WORK}/home"
 fi
-XH="${H}/.x-follower"
+XH="${H}/.tidemarx"
 URL="http://127.0.0.1:${PORT}"
 
 step() { printf '\n== %s\n' "$*"; }
@@ -58,7 +58,7 @@ u() {
         ${DBUS_SESSION_BUS_ADDRESS:+DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS}"} \
         "$@"
 }
-xf() { u "${XH}/bin/x-follower" "$@"; }
+xf() { u "${XH}/bin/tidemarx" "$@"; }
 
 
 server_pid=""
@@ -95,7 +95,7 @@ check_web() {
 start_foreground() {
     # 要拿到服务本身的 PID：子 shell 直接 exec env，env 再 exec 启动器（启动器也 exec node），PID 一路不变。
     # 把 u 放到后台的话，$! 是子 shell 的 PID，杀掉它服务还在（这样失败过一次）。
-    (exec env -i HOME="${H}" PATH=/usr/bin:/bin:/usr/sbin:/sbin LANG="${LANG:-C.UTF-8}" "${XH}/bin/x-follower" start) >>"${WORK}/server.log" 2>&1 &
+    (exec env -i HOME="${H}" PATH=/usr/bin:/bin:/usr/sbin:/sbin LANG="${LANG:-C.UTF-8}" "${XH}/bin/tidemarx" start) >>"${WORK}/server.log" 2>&1 &
     server_pid=$!
     wait_status 0
 }
@@ -140,9 +140,9 @@ fi
 
 # ---- 安装 A ----
 step "安装 ${version_a}"
-u sh "${WORK}/a/install.sh" --from-file "${WORK}/a/x-follower-${version_a}.tar.gz" || fail "安装 ${version_a} 失败"
+u sh "${WORK}/a/install.sh" --from-file "${WORK}/a/tidemarx-${version_a}.tar.gz" || fail "安装 ${version_a} 失败"
 [ "$(readlink "${XH}/current")" = "versions/${version_a}" ] || fail "current 没有指向 versions/${version_a}"
-[ "$(readlink "${H}/.local/bin/x-follower")" = "${XH}/bin/x-follower" ] || fail "~/.local/bin/x-follower 没有链接到家目录里的命令"
+[ "$(readlink "${H}/.local/bin/tidemarx")" = "${XH}/bin/tidemarx" ] || fail "~/.local/bin/tidemarx 没有链接到家目录里的命令"
 rc=0
 xf status >/dev/null || rc=$?
 [ "${rc}" = 3 ] || fail "刚装好时 status 的退出码应为 3（没运行），实际 ${rc}"
@@ -161,7 +161,7 @@ check_web
 
 # ---- 更新到 B ----
 step "更新到 ${version_b}"
-u sh "${WORK}/b/install.sh" --from-file "${WORK}/b/x-follower-${version_b}.tar.gz" || fail "更新到 ${version_b} 失败"
+u sh "${WORK}/b/install.sh" --from-file "${WORK}/b/tidemarx-${version_b}.tar.gz" || fail "更新到 ${version_b} 失败"
 [ "$(readlink "${XH}/current")" = "versions/${version_b}" ] || fail "current 没有换到 versions/${version_b}"
 [ -d "${XH}/versions/${version_a}" ] || fail "上一个版本 ${version_a} 应该留着（回退用、服务可能还在用）"
 if [ "${service}" = 1 ]; then
@@ -193,12 +193,12 @@ xf uninstall || fail "uninstall 失败"
 for gone in current versions bin tools cache run; do
     [ ! -e "${XH}/${gone}" ] || fail "uninstall 后 ${gone} 还在"
 done
-[ -f "${XH}/data/x-follower.sqlite" ] || fail "uninstall 把数据库删了"
+[ -f "${XH}/data/tidemarx.sqlite" ] || fail "uninstall 把数据库删了"
 [ -f "${XH}/config.env" ] || fail "uninstall 把 config.env 删了"
-[ ! -e "${H}/.local/bin/x-follower" ] || fail "uninstall 后 ~/.local/bin/x-follower 还在"
+[ ! -e "${H}/.local/bin/tidemarx" ] || fail "uninstall 后 ~/.local/bin/tidemarx 还在"
 
 step "重新安装 ${version_b}（接着用原来的数据）"
-u sh "${WORK}/b/install.sh" --from-file "${WORK}/b/x-follower-${version_b}.tar.gz" || fail "重新安装失败"
+u sh "${WORK}/b/install.sh" --from-file "${WORK}/b/tidemarx-${version_b}.tar.gz" || fail "重新安装失败"
 start_foreground
 check_web
 stop_foreground
@@ -207,7 +207,7 @@ step "uninstall --purge"
 rc=0
 xf uninstall --purge </dev/null || rc=$?
 [ "${rc}" = 1 ] || fail "不在终端里、没有 --yes 时 --purge 应该拒绝"
-[ -f "${XH}/data/x-follower.sqlite" ] || fail "被拒绝的 --purge 删了数据"
+[ -f "${XH}/data/tidemarx.sqlite" ] || fail "被拒绝的 --purge 删了数据"
 xf uninstall --purge --yes || fail "uninstall --purge --yes 失败"
 [ ! -e "${XH}" ] || fail "--purge 后家目录还在"
 

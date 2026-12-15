@@ -46,25 +46,25 @@ function fakeRun(opts: { linger?: string; failLinger?: boolean; lingerAfterBooto
 
 describe("serviceName", () => {
   it("is plain for the default home and hashed for any other", () => {
-    expect(serviceName("/Users/a/.x-follower", "/Users/a/.x-follower")).toBe("x-follower");
-    expect(serviceName("/tmp/try", "/Users/a/.x-follower")).toMatch(/^x-follower-[0-9a-f]{8}$/);
-    expect(serviceName("/tmp/try", "/Users/a/.x-follower")).toBe(serviceName("/tmp/try", "/Users/a/.x-follower"));
+    expect(serviceName("/Users/a/.tidemarx", "/Users/a/.tidemarx")).toBe("tidemarx");
+    expect(serviceName("/tmp/try", "/Users/a/.tidemarx")).toMatch(/^tidemarx-[0-9a-f]{8}$/);
+    expect(serviceName("/tmp/try", "/Users/a/.tidemarx")).toBe(serviceName("/tmp/try", "/Users/a/.tidemarx"));
   });
 });
 
 describe("rendering", () => {
   it("escapes paths in the launchd plist", () => {
-    const plist = renderLaunchdPlist({ label: "x-follower", launcher: "/Users/a&b/.x-follower/bin/x-follower", log: "/l" });
-    expect(plist).toContain("<string>/Users/a&amp;b/.x-follower/bin/x-follower</string>");
+    const plist = renderLaunchdPlist({ label: "tidemarx", launcher: "/Users/a&b/.tidemarx/bin/tidemarx", log: "/l" });
+    expect(plist).toContain("<string>/Users/a&amp;b/.tidemarx/bin/tidemarx</string>");
     expect(plist).toContain("<string>start</string>");
   });
 
   it("refuses paths systemd cannot express", () => {
-    expect(renderSystemdUnit({ name: "x-follower", launcher: "/home/a/.x-follower/bin/x-follower", log: "/home/a/.x-follower/logs/server.log" })).toContain(
-      "ExecStart=/home/a/.x-follower/bin/x-follower start",
+    expect(renderSystemdUnit({ name: "tidemarx", launcher: "/home/a/.tidemarx/bin/tidemarx", log: "/home/a/.tidemarx/logs/server.log" })).toContain(
+      "ExecStart=/home/a/.tidemarx/bin/tidemarx start",
     );
-    expect(() => renderSystemdUnit({ name: "x", launcher: "/home/a b/bin/x-follower", log: "/l" })).toThrow(/空白/);
-    expect(() => renderSystemdUnit({ name: "x", launcher: "/home/100%/bin/x-follower", log: "/l" })).toThrow(/%/);
+    expect(() => renderSystemdUnit({ name: "x", launcher: "/home/a b/bin/tidemarx", log: "/l" })).toThrow(/空白/);
+    expect(() => renderSystemdUnit({ name: "x", launcher: "/home/100%/bin/tidemarx", log: "/l" })).toThrow(/%/);
   });
 });
 
@@ -75,18 +75,18 @@ describe("launchd", () => {
     const m = serviceManager(paths, { platform: "darwin", userHome: dir, uid: 501, run, defaultHome: paths.home });
     expect(m.installed()).toBe(false);
     m.install();
-    expect(m.file).toBe(path.join(dir, "Library", "LaunchAgents", "x-follower.plist"));
+    expect(m.file).toBe(path.join(dir, "Library", "LaunchAgents", "tidemarx.plist"));
     expect(fs.readFileSync(m.file, "utf8")).toContain(`<string>${paths.launcher}</string>`);
     expect(fs.existsSync(paths.logs)).toBe(true);
     expect(calls.filter((c) => !c.includes(" print "))).toEqual([`launchctl bootstrap gui/501 ${m.file}`]);
 
     calls.length = 0;
     m.restart();
-    expect(calls.filter((c) => !c.includes(" print "))).toEqual(["launchctl bootout gui/501/x-follower", `launchctl bootstrap gui/501 ${m.file}`]);
+    expect(calls.filter((c) => !c.includes(" print "))).toEqual(["launchctl bootout gui/501/tidemarx", `launchctl bootstrap gui/501 ${m.file}`]);
 
     calls.length = 0;
     m.uninstall();
-    expect(calls.filter((c) => !c.includes(" print "))).toEqual(["launchctl bootout gui/501/x-follower"]);
+    expect(calls.filter((c) => !c.includes(" print "))).toEqual(["launchctl bootout gui/501/tidemarx"]);
     expect(m.installed()).toBe(false);
   });
 
@@ -99,9 +99,9 @@ describe("launchd", () => {
     m.restart();
     // print（已加载）→ bootout → 三次 print 还在 → 一次 print 不见了 → bootstrap
     expect(calls).toEqual([
-      "launchctl print gui/501/x-follower",
-      "launchctl bootout gui/501/x-follower",
-      ...Array(4).fill("launchctl print gui/501/x-follower"),
+      "launchctl print gui/501/tidemarx",
+      "launchctl bootout gui/501/tidemarx",
+      ...Array(4).fill("launchctl print gui/501/tidemarx"),
       `launchctl bootstrap gui/501 ${m.file}`,
     ]);
   });
@@ -113,7 +113,7 @@ describe("systemd", () => {
     const { run, calls } = fakeRun();
     const m = serviceManager(paths, { platform: "linux", userHome: dir, user: "alice", env: {}, run, defaultHome: "/other" });
     m.install();
-    expect(m.file).toMatch(new RegExp(`${dir}/\\.config/systemd/user/x-follower-[0-9a-f]{8}\\.service$`));
+    expect(m.file).toMatch(new RegExp(`${dir}/\\.config/systemd/user/tidemarx-[0-9a-f]{8}\\.service$`));
     expect(calls).toEqual([
       "systemctl --user daemon-reload",
       `systemctl --user enable ${m.name}.service`,

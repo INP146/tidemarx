@@ -84,7 +84,7 @@ const stripQuotes = (v: string) => (v.length >= 2 && v.startsWith('"') && v.ends
 /**
  * 采集账号的代理（可选）：http、https 或 socks5，可带用户名和密码，必须写端口。
  * 密码里的 @ : / 要按 URL 编码（%40 等）。socks5 由 twscrape 改成 socks5h，域名在代理那边解析。
- * worker 里也有同一个正则（collector/src/x_follower_worker/protocol.py），契约样例保证两边一致。
+ * worker 里也有同一个正则（collector/src/tidemarx_worker/protocol.py），契约样例保证两边一致。
  */
 export const PROXY_PATTERN = /^(http|https|socks5|socks5h):\/\/(?:[^\s:@/]+(?::[^\s@/]*)?@)?(?:[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*|\[[0-9A-Fa-f:.]+\]):[0-9]{1,5}$/;
 export const proxySchema = z.string().regex(PROXY_PATTERN, "代理要写成 socks5://主机:端口 或 http://用户名:密码@主机:端口");

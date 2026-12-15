@@ -4,7 +4,7 @@ import { createAuth, hashPassword, MIN_PASSWORD_LENGTH } from "./auth";
 import { openDatabase } from "./db";
 import type { Paths } from "./paths";
 
-// x-follower password：设置或重设网页的登录密码（设计见 docs/architecture.md「登录」）。
+// tidemarx password：设置或重设网页的登录密码（设计见 docs/architecture.md「登录」）。
 // 只能在服务器上运行，网页上不能设密码。重设后已有的登录全部失效。服务运行着也可以执行。
 // 终端里输入时不回显；不是终端时（管道、脚本）从标准输入读第一行。
 

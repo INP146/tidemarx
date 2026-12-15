@@ -12,7 +12,7 @@
   |---|---|
   | `prepare <版本> [--dry-run]` | 校验新版本号比上一个高，起草发布说明，最后才改版本号，这样起草失败时什么都没变。`--dry-run` 只列出将要修改的文件。 |
   | `check [tag] [--require-notes]` | 核对版本号、迁移链、夹具等一致；传入 tag 时要求它和版本号一致；`--require-notes` 要求发布说明已经填写完、并且没有审阅标记。 |
-  | `build [--allow-dirty]` | 构建发布物 `dist/release/x-follower-<版本>.tar.gz`。同一份代码构建两次，结果逐字节一致，并生成 `SHA256SUMS`。工作区有没提交的改动时拒绝（`--allow-dirty` 只用于本机试验）。 |
+  | `build [--allow-dirty]` | 构建发布物 `dist/release/tidemarx-<版本>.tar.gz`。同一份代码构建两次，结果逐字节一致，并生成 `SHA256SUMS`。工作区有没提交的改动时拒绝（`--allow-dirty` 只用于本机试验）。 |
   | `post-release [tag]` | 在 tag 上运行，做发布后的收尾：冻结该版本的测试夹具，开启下一版的开发阶段。 |
 
 - **发布说明**放在 `docs/releases/<tag>.md`，同时用作 GitHub Release 的正文；发布失败的 tag 也保留它的说明，作为记录。

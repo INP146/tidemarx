@@ -10,8 +10,8 @@ from twscrape.utils import utc
 
 from twscrape.logger import logger
 
-from x_follower_worker.jobs import Jobs
-from x_follower_worker.protocol import CollectJobRunning, CollectResult
+from tidemarx_worker.jobs import Jobs
+from tidemarx_worker.protocol import CollectJobRunning, CollectResult
 
 from .conftest import COOKIES
 
@@ -238,7 +238,7 @@ def test_stops_a_collection_that_makes_no_progress(logins, collector, list_api, 
     """twscrape 连不上时会一直冷却、重试，看门狗把它停掉，并报出它最后的警告。"""
     from fastapi.testclient import TestClient
 
-    from x_follower_worker.app import create_app
+    from tidemarx_worker.app import create_app
 
     jobs = Jobs(collector, stall_s=0.1, check_s=0.02)
 
@@ -268,7 +268,7 @@ def test_hands_over_everyones_profile_once(client, list_api):
 def test_profile_expands_bio_links_and_reads_the_badge():
     from types import SimpleNamespace
 
-    from x_follower_worker.collect import to_profile
+    from tidemarx_worker.collect import to_profile
 
     from .conftest import user
 

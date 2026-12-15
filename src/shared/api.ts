@@ -131,7 +131,7 @@ export type LoginBody = z.input<typeof loginBodySchema>;
 /** GET /api/auth/session：不用登录也能查，登录页据此决定显示什么。 */
 export interface AuthStatus {
   authenticated: boolean;
-  /** 服务器上还没用 `x-follower password` 设过密码时为 false，这时谁也登录不了。 */
+  /** 服务器上还没用 `tidemarx password` 设过密码时为 false，这时谁也登录不了。 */
   passwordSet: boolean;
 }
 

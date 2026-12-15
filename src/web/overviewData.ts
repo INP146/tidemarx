@@ -29,7 +29,7 @@ export function downloadSnapshots(accountId: string, oldest: SnapshotChanges, in
   const url = URL.createObjectURL(new Blob([[header, first, ...rows].join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = `x-follower-${accountId}-snapshots.csv`;
+  link.download = `tidemarx-${accountId}-snapshots.csv`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

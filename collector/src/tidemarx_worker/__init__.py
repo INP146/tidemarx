@@ -1,4 +1,4 @@
-"""x-follower 的采集 worker（twscrape）。"""
+"""tidemarx 的采集 worker（twscrape）。"""
 
 import os
 

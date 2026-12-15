@@ -1,4 +1,4 @@
-"""入口：python -m x_follower_worker --socket <路径> --data <目录>。
+"""入口：python -m tidemarx_worker --socket <路径> --data <目录>。
 
 - 由 Node 启动和监视（src/server/workerProcess.ts），不单独运行。命令行参数是两者之间的内部约定：
   路径由 Node 按家目录算好传进来（src/server/paths.ts），这里不自己推布局。
@@ -7,7 +7,7 @@
   启动前检查（prepare_socket），不满足就拒绝启动。设计见 docs/install.md“统一的命令”。
 - 数据目录（--data）：twscrape 的账号池（含 cookie）和 worker.db 都在这里。
 - 标准输入是和 Node 之间的管道：读到结尾（Node 退出了，包括被 kill -9）就自己退出，不留下没人管的 worker。
-- 调试：curl --unix-socket "$X_FOLLOWER_HOME/run/worker.sock" http://worker/health
+- 调试：curl --unix-socket "$TIDEMARX_HOME/run/worker.sock" http://worker/health
 """
 
 import argparse
@@ -66,7 +66,7 @@ def prepare_socket(path: Path) -> None:
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(prog="x_follower_worker", description="x-follower 的采集服务，由 Node 启动。")
+    parser = argparse.ArgumentParser(prog="tidemarx_worker", description="tidemarx 的采集服务，由 Node 启动。")
     parser.add_argument("--socket", required=True, type=Path, help="监听的 Unix socket")
     parser.add_argument("--data", required=True, type=Path, help="数据目录（账号池、worker.db）")
     args = parser.parse_args(argv)

@@ -6,7 +6,7 @@
 
 _xf_root="${XF_DEV_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 if [ ! -f "$_xf_root/runtime.env" ]; then
-    echo "dev-env.sh：没找到 runtime.env，请在 x-follower 仓库里 source 它。" >&2
+    echo "dev-env.sh：没找到 runtime.env，请在 tidemarx 仓库里 source 它。" >&2
 else
     # 目录名由 runtime.env 和当前平台决定，在子进程里算，免得把 runtime.sh 的函数留在当前 shell。
     _xf_dirs="$(RT_MANIFEST="$_xf_root/runtime.env" RT_TOOLS="$_xf_root/.dev/tools" sh -c '. "$0" && rt_node_dir && rt_uv_dir' "$_xf_root/scripts/runtime.sh")"
@@ -21,9 +21,9 @@ else
     # uv 下载的 Python 和缓存都放在 .dev 里，删掉 .dev 就是全新的环境，也不碰 ~/.local/share/uv、~/.cache/uv。
     export UV_PYTHON_INSTALL_DIR="$_xf_root/.dev/tools/python"
     export UV_CACHE_DIR="$_xf_root/.dev/cache"
-    # 开发用的家目录，布局和安装后的 ~/.x-follower 一样（见 src/server/paths.ts）。总是覆盖：
-    # shell 里留着的 X_FOLLOWER_HOME 可能指向装好的那份，开发时不能碰它。做试验时在命令前面临时改：
-    # X_FOLLOWER_HOME=.local/try/<名字> npm run dev
-    export X_FOLLOWER_HOME="$_xf_root/.dev/home"
+    # 开发用的家目录，布局和安装后的 ~/.tidemarx 一样（见 src/server/paths.ts）。总是覆盖：
+    # shell 里留着的 TIDEMARX_HOME 可能指向装好的那份，开发时不能碰它。做试验时在命令前面临时改：
+    # TIDEMARX_HOME=.local/try/<名字> npm run dev
+    export TIDEMARX_HOME="$_xf_root/.dev/home"
 fi
 unset _xf_root _xf_dirs _xf_node _xf_uv

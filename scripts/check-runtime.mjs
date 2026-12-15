@@ -21,8 +21,8 @@ const uvOut = spawnSync("uv", ["--version"], { encoding: "utf8" });
 const uvVersion = uvOut.status === 0 ? /^uv (\S+)/.exec(uvOut.stdout)?.[1] : undefined;
 if (uvVersion !== uv) problems.push(uvVersion ? `uv 是 ${uvVersion}，应为 ${uv}` : `找不到 uv，应为 ${uv}`);
 
-// 没 source dev-env.sh 时 X_FOLLOWER_HOME 是空的，服务会用 ~/.x-follower（装好的那份），开发时不能碰它。
-if (!process.env.X_FOLLOWER_HOME) problems.push("没有设 X_FOLLOWER_HOME（开发时是仓库里的 .dev/home）");
+// 没 source dev-env.sh 时 TIDEMARX_HOME 是空的，服务会用 ~/.tidemarx（装好的那份），开发时不能碰它。
+if (!process.env.TIDEMARX_HOME) problems.push("没有设 TIDEMARX_HOME（开发时是仓库里的 .dev/home）");
 
 if (problems.length > 0) {
   console.error(["开发环境没准备好：", ...problems.map((p) => `  - ${p}`)].join("\n"));

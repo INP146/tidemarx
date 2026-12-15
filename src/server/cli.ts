@@ -1,10 +1,10 @@
 import { homePaths, resolveHome } from "./paths";
 
-// x-follower 命令的入口（设计见 docs/install.md“统一的命令”）。安装后由家目录里的 bin/x-follower 用固定的 Node 调用，
-// 开发时是 npm run x-follower -- <命令>（npm run dev 用的也是这里的 start）。
+// tidemarx 命令的入口（设计见 docs/install.md“统一的命令”）。安装后由家目录里的 bin/tidemarx 用固定的 Node 调用，
+// 开发时是 npm run tidemarx -- <命令>（npm run dev 用的也是这里的 start）。
 // 子命令自己分发，不用 commander 之类的库：命令只有几个，而它们的帮助文本（Usage、Options）是英文的，要汉化得覆盖内部格式。
 
-export const HELP = `用法：x-follower <命令>
+export const HELP = `用法：tidemarx <命令>
 
 命令：
   start      在前台运行服务（网页和 API，带起采集服务），按 Ctrl-C 停止
@@ -18,7 +18,7 @@ export const HELP = `用法：x-follower <命令>
              更新到最新的正式版（或指定的版本）；装成后台服务的会自动重启，前台运行的要自己重启
   help       显示这段说明
 
-家目录由环境变量 X_FOLLOWER_HOME 指定，没设时是 ~/.x-follower。`;
+家目录由环境变量 TIDEMARX_HOME 指定，没设时是 ~/.tidemarx。`;
 
 export const COMMANDS = ["start", "password", "status", "service", "update", "uninstall"] as const;
 export type Command = (typeof COMMANDS)[number];

@@ -9,7 +9,7 @@
 - **为什么不用 Cloudflare Workers + D1**（最初选的就是它，骨架搭好后又换掉了）：选 Workers 是看中它一直在线、能可靠地接收 webhook。后来想清楚了，名字、头像这些资料，以及以后的 GraphQL 数据源，都要从一台常开的机器上发请求（走 WARP，见“以后的数据源”）。既然整个系统反正离不开这台机器，Workers 的在线优势就只剩接收官方 webhook 一项。它带来的代价却一直在：采集器要先问 Worker 要待查的 ID、查完再推回去，绕一圈；D1 有写入额度；wrangler 和 Workers 测试环境也要维护。换成 Node 后，采集、存储、接口都在同一台机器上。代价是机器关着的时候看不到数据，webhook 也收不到。
 - 前后端代码分目录（`src/web`、`src/server`、共用的 `src/archive`），但放在同一个 npm 包里，用两份 tsconfig 隔开类型（前端没有 Node 类型，后端没有 DOM 类型）。生产环境下由同一个进程提供页面，前端请求 `/api` 是同源请求，不用配 CORS。
 - 开发时 Vite 提供前端并把 `/api` 转发给 `tsx watch` 跑的 Node 服务，`npm run dev` 一条命令同时启动两边。
-- **别人怎么安装、常驻和更新**（curl 安装脚本、家目录 `~/.x-follower`、固定版本的 Node/uv/Python、`x-follower` 命令、Node 带起 worker 并用 Unix socket 通信）见 `docs/install.md`。还没实现。
+- **别人怎么安装、常驻和更新**（curl 安装脚本、家目录 `~/.tidemarx`、固定版本的 Node/uv/Python、`tidemarx` 命令、Node 带起 worker 并用 Unix socket 通信）见 `docs/install.md`。还没实现。
 - 只存变化（事件），不另存每次的完整列表。事件本身就能算出当前列表（见“数据模型”）。
 
 ### 数据库版本
@@ -29,7 +29,7 @@
 只有一个用户、一个密码，没有注册和用户名。实现在 `src/server/auth.ts`，登录页是 `src/web/pages/Login.tsx`。
 
 - **为什么自己做，不只靠 Cloudflare Access**：Access 只在走 Cloudflare 时才有，Node 也分不出请求有没有经过它（cloudflared 同样从本机连进来），Tunnel 的 hostname 漏配了 Access 策略，整个站就敞开了。要能部署到公网服务器、直接走公网出口，网页就得自己挡住。代价：在 Access 后面时要登录两次。
-- **密码只能在服务器上设**：`x-follower password`（`src/server/password.ts`；开发时 `npm run x-follower -- password`）。终端里输入两次、不回显；不是终端时从标准输入读第一行，至少 8 个字符。网页上不能设密码，也不能改：部署到公网后，“第一个打开页面的人设密码”会被别人抢先。没设密码时谁也登录不了，后端启动时打一条警告，登录页提示去执行这条命令。服务运行着也可以执行。
+- **密码只能在服务器上设**：`tidemarx password`（`src/server/password.ts`；开发时 `npm run tidemarx -- password`）。终端里输入两次、不回显；不是终端时从标准输入读第一行，至少 8 个字符。网页上不能设密码，也不能改：部署到公网后，“第一个打开页面的人设密码”会被别人抢先。没设密码时谁也登录不了，后端启动时打一条警告，登录页提示去执行这条命令。服务运行着也可以执行。
 - **密码哈希**用 Node 自带的 scrypt，参数取 OWASP Password Storage Cheat Sheet 的下限（N=2^17、r=8、p=1，每次约 128MB 内存、几百毫秒）。哈希写成 `scrypt$N$r$p$salt$hash`，参数跟着哈希走，以后调高参数时旧哈希照样能验证。不引入 argon2：它是原生模块，部署时多一个要编译的东西，scrypt 在 OWASP 的推荐里排第二，对单用户足够。
 - **会话**照 OWASP Session Management 和 Lucia 的会话指南：登录成功后发一个 32 字节的随机令牌，放在 HttpOnly、SameSite=Lax 的 cookie 里；库里（`auth_sessions`）只存令牌的 SHA-256，库泄露了也拿不到能用的令牌。30 天不用就过期；剩余有效期不到一半时，用一次就延回 30 天（不必每个请求都写库）。改密码时删掉全部会话，所有设备都要重新登录。退出只删当前这个会话。
   - 生产环境（`NODE_ENV=production`）cookie 带 Secure，名字用 `__Host-` 前缀（只能由本站以 HTTPS 设置，不能带 Domain）。所以生产模式必须经 HTTPS 访问（Tunnel 或反向代理）；开发时是 http://localhost，不带 Secure。
@@ -155,7 +155,7 @@
   - 它发请求的 TLS 指纹、HTTP/2 帧顺序、头部顺序由它选的 HTTP 库决定（0.21 起默认用 curl_cffi 模拟 Chrome，`TWS_HTTP_BACKEND=httpx` 可换回 httpx），Node（undici）的指纹不同，代码层面再 1:1 也对不上。我们照上游默认，不设这个变量：上游换默认的原因是 Cloudflare 按 TLS 指纹拦了 httpx 的部分请求，正好包括 worker 要用的 `user_by_id`（twscrape issue #337、PR #363），维护者还讨论过以后彻底去掉 httpx。
   - query ID、`x-client-transaction-id` 算法 X 经常改，重写等于永远维护一个分叉。
   - twscrape 固定到确切版本（现在是 0.21.1，`collector/uv.lock` 带哈希），跟着上游 release 主动升级。v0.18.0 修了“遇到空页就停止翻页”导致列表只拿到一小部分的问题（issue #247），v0.21.0 加了跨页去重，所以不低于 v0.21.0。
-  - **关掉它的遥测**：twscrape 带 PostHog 遥测，作为库使用时只在内存里计数，上报只发生在它的 CLI 里。这个进程拿着用户的 cookie，所以 worker 包在导入 twscrape 之前就设 `TWS_TELEMETRY=0`、`DO_NOT_TRACK=1`（`collector/src/x_follower_worker/__init__.py`，`tests/test_privacy.py` 守着）。升级 twscrape 时重新看一眼 `telemetry.py`。
+  - **关掉它的遥测**：twscrape 带 PostHog 遥测，作为库使用时只在内存里计数，上报只发生在它的 CLI 里。这个进程拿着用户的 cookie，所以 worker 包在导入 twscrape 之前就设 `TWS_TELEMETRY=0`、`DO_NOT_TRACK=1`（`collector/src/tidemarx_worker/__init__.py`，`tests/test_privacy.py` 守着）。升级 twscrape 时重新看一眼 `telemetry.py`。
 
 ### 进程划分
 
@@ -176,7 +176,7 @@ Python worker（Node 的子进程，由 Node 启动和重启；只监听本用�
 - worker 放在本仓库 `collector/` 下，自带 `pyproject.toml` 和 `uv.lock`（Python 版本见 `collector/.python-version`，用 uv 管理）。HTTP 层用 FastAPI + uvicorn，只监听一个 Unix socket，不开 TCP 端口，位置是家目录里的 `run/worker.sock`（家目录见 `docs/install.md`“家目录”）。
   - **为什么是 socket**：TCP 的 127.0.0.1 本机任何用户的程序都能连，worker 又不认证，别人就能借采集账号发请求、换掉 cookie。Unix socket 的访问由文件权限决定，不用另做认证。uvicorn 会把 socket 文件设成 0666，所以真正起作用的是所在目录：worker 启动前检查目录属于当前用户、权限不含组和其他人（新建时设成 700，已有的目录不替用户改，只报错），并把 umask 设成 077。
   - 同一个 socket 上已经有 worker 在听就拒绝启动；上次没清掉的 socket 文件（连不上）直接删掉。路径超过系统上限（macOS 103 字节、Linux 107 字节）时启动报错。
-  - Node 用自带的 `node:http`（`socketPath`）发请求，不用全局 `fetch`：它要连 socket 得另装 undici，和 Node 内置的那份版本不一定一致。协议以 `src/server/worker.ts` 的 zod schema 为准，Python 端在 `collector/src/x_follower_worker/protocol.py` 用 pydantic 写对应的模型（JSON 里是 camelCase）。
+  - Node 用自带的 `node:http`（`socketPath`）发请求，不用全局 `fetch`：它要连 socket 得另装 undici，和 Node 内置的那份版本不一定一致。协议以 `src/server/worker.ts` 的 zod schema 为准，Python 端在 `collector/src/tidemarx_worker/protocol.py` 用 pydantic 写对应的模型（JSON 里是 camelCase）。
 - **契约测试**：`collector/contract/` 里每条消息一份 JSON 样例，分合法（`valid`）和非法（`invalid`，每条写明原因）。`src/server/workerContract.test.ts`（zod）和 `collector/tests/test_contract.py`（pydantic）都必须接受全部合法样例、拒绝全部非法样例；两边都核对“每个样例文件都有对应的 schema”，加消息时漏了哪边就失败。worker 发出去的消息另外做往返检查：pydantic 读进来再输出必须和样例逐字一致。
 - **两边的严格程度**：pydantic 用 strict（不把 `"3"` 当整数、不把时间戳当时间）且不允许多余字段，正则用默认的 Rust 引擎（`$` 和 JS 一样只匹配末尾）。Node 的请求体用 `z.strictObject`，发出前按协议重新组装再校验（cookie 只取两项）；Node 读响应时忽略多余字段，worker 以后加字段不会让 Node 失败。唯一有意的不一致是登录状态：Node 把不认识的状态当作失效（`worker.test.ts` 覆盖），这条不放进契约样例。
 - 进程由 launchd 或 systemd 托管，和 Node 进程一样。worker 没起来时网页照常可用，只是不能采集、不能查资料。
@@ -213,7 +213,7 @@ Python worker（Node 的子进程，由 Node 启动和重启；只监听本用�
   - **cookie 只写不读**：只存在 worker 的账号库里，Node 不保存，任何接口都不把它返回给前端。worker 的错误信息不回显请求内容；twscrape 的日志只写账号的主键（用户 ID），不写 cookie。
   - **代理（可选）**：每个采集账号可以填一个 http、https 或 socks5 代理（可带用户名密码，必须写端口；格式在 `src/shared/collector.ts` 的 `PROXY_PATTERN`，worker 里有同一个正则，契约样例保证一致）。添加时填，或者在菜单“设置代理”里换、清掉。这个号的所有请求都走它，包括添加、更新 cookie、换代理前试连的那一次查询；不填就从本机网络发出（走 WARP）。代理的密码和 cookie 一样只写不读，接口返回的代理把密码换成 `***`，错误信息里夹带的地址也遮住。
 
-### worker 里的采集账号（`collector/src/x_follower_worker/logins.py`）
+### worker 里的采集账号（`collector/src/tidemarx_worker/logins.py`）
 
 - **存储**：数据目录（家目录里的 `data/worker`，权限 700）里每个池一个 twscrape 账号库（`accounts-lookup.db`、`accounts-self-<ID>.db`），另有 `worker.db` 的 `logins` 表登记每个采集账号的池、handle、名字和添加时间（twscrape 的库里没有地方放这些）。一个 X 账号只能登记一次，所以一个号不会同时在两个池里。
 - **twscrape 账号的主键填用户 ID**：twscrape 以 `username` 为主键，但这个字段只用来区分账号和写日志，不发给 X。填 ID，对方改了 handle 也不用动池子。
@@ -253,7 +253,7 @@ Python worker（Node 的子进程，由 Node 启动和重启；只监听本用�
 
 - **大部分来自采集**：列表接口本来就返回每个人的完整用户对象，worker 把每人一份资料（handle、名字、头像、简介、认证标记、是否锁推）随列表交给 Node（`CollectResult.profiles`），collector 拿到就存，即使这次的列表因为人数对不上没有写入。`Snapshot` 仍然只有 ID，比对只看 ID。
 - **存在 `profiles` 表**：以用户 ID 为主键，存最近一次看到的资料、看到的时间（`seen_at`）和最近一次看到或查过的时间（`checked_at`），直接覆盖，不参与比对，不记历史（见 TODO）。
-- **缺的逐个查**：只靠归档导入的账号、取关之后不在列表里的人，资料要单独查。twscrape 0.21 没有批量按 ID 查的接口（`UsersByRestIds`），按项目原则不自己补，所以 worker 用查资料池的 `user_by_id` 逐个查（`collector/src/x_follower_worker/lookup.py`）：
+- **缺的逐个查**：只靠归档导入的账号、取关之后不在列表里的人，资料要单独查。twscrape 0.21 没有批量按 ID 查的接口（`UsersByRestIds`），按项目原则不自己补，所以 worker 用查资料池的 `user_by_id` 逐个查（`collector/src/tidemarx_worker/lookup.py`）：
   - 前端 `POST /api/profiles {ids}`（最多 500 个）拿库里有的资料；没有的、或者 `checked_at` 超过 30 天的，Node 去重后排队（`src/server/profiles.ts`），一批 10 个交给 worker，同一时间只有一批在查。响应里的 `pending` 是还在排队的 ID，前端过几秒再要。
   - worker 的池子以 `wait_timeout=0` 创建：所有查资料账号都被限流或失效（或者根本没有查资料账号）时立刻停下，没查的标成 deferred；Node 把这一批和队列里剩下的都放 10 分钟，期间再有人来要也不排队，翻页再快也不会变成连串请求。worker 没运行时同样处理。
   - 查资料期间 twscrape 给用到的账号加“正在用”的锁，worker 把查资料池的账号标成正在用，设置页不显示成限流。
@@ -275,7 +275,7 @@ Python worker（Node 的子进程，由 Node 启动和重启；只监听本用�
 - `vitest` 4.1.12：升级后跑 `npm test`。
 - `better-sqlite3` 13.2.0：原生模块，升级 Node 主版本后要重新安装依赖。它自带的 SQLite 版本（现在是 3.54.1）随包变化，升级后跑 `npm test`。类型定义 `@types/better-sqlite3` 9.6.0 落后于主版本，但 API 没变，以 `npm run typecheck` 能通过为准。
 - `hono` 4.13.23、`@hono/node-server` 2.1.11：一起升级，升级后跑 `npm run check`，并用 `npm start` 访问一次首页和 `/api/health`。
-- `tsx` 4.23.15：开发时直接运行 TS（`npm run dev`、`npm run x-follower`）。生产运行的是打包好的 `dist/server`（`docs/install.md`“发布物”），所以它在 devDependencies 里。
+- `tsx` 4.23.15：开发时直接运行 TS（`npm run dev`、`npm run tidemarx`）。生产运行的是打包好的 `dist/server`（`docs/install.md`“发布物”），所以它在 devDependencies 里。
 - `tar` 8.0.4：`scripts/release.ts` 打可复现的发布物。7.x 有一批解压时的安全问题（8.0.2 起修复），8.x 是重写过的 API（从内存写条目、`portable`）。升级后跑 `npx vitest run scripts`，并把 `npm run release -- build --allow-dirty` 跑两次，确认 `SHA256SUMS` 相同。
 - 依赖分两类：`dependencies` 只放服务端运行时要用的（安装时 `npm ci --omit=dev` 只装这些），前端的库、构建和测试工具都放 `devDependencies`。
 - `concurrently` 10.0.7：只用于 `npm run dev` 同时启动两个进程。

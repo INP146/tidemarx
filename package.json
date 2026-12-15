@@ -1,9 +1,9 @@
 {
-  "name": "x-follower",
+  "name": "tidemarx",
   "version": "0.0.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/INP146/x-follower.git"
+    "url": "https://github.com/INP146/tidemarx.git"
   },
   "private": true,
   "type": "module",
@@ -14,8 +14,8 @@
     "build": "vite build && vite build --config vite.server.config.ts",
     "prestart": "node scripts/check-runtime.mjs && uv sync --project collector --frozen --quiet && npm run build",
     "start": "NODE_ENV=production node dist/server/cli.js start",
-    "prex-follower": "node scripts/check-runtime.mjs && uv sync --project collector --frozen --quiet",
-    "x-follower": "tsx src/server/cli.ts",
+    "pretidemarx": "node scripts/check-runtime.mjs && uv sync --project collector --frozen --quiet",
+    "tidemarx": "tsx src/server/cli.ts",
     "pretypecheck": "node scripts/check-runtime.mjs",
     "typecheck": "tsc -b",
     "pretest": "node scripts/check-runtime.mjs",

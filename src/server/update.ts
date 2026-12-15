@@ -6,7 +6,7 @@ import path from "node:path";
 import type { Paths } from "./paths";
 import { readReleaseInfo, refuseInDevelopment } from "./releaseInfo";
 
-// x-follower update [--version X.Y.Z]：下载那个版本（默认最新的正式版）的安装脚本并运行。更新和重新安装走同一段代码
+// tidemarx update [--version X.Y.Z]：下载那个版本（默认最新的正式版）的安装脚本并运行。更新和重新安装走同一段代码
 // （scripts/install.sh，设计见 docs/install.md“更新与回退”）。用 curl 下载：它默认就认 https_proxy 等代理设置，和安装时一样。
 
 export function releaseAssetUrl(repository: string, asset: string, version?: string): string {
@@ -23,7 +23,7 @@ function curl(url: string, file: string): boolean {
 export async function update(paths: Paths, version?: string): Promise<number> {
   const info = readReleaseInfo();
   if (!info) return refuseInDevelopment("update");
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "x-follower-update-"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "tidemarx-update-"));
   try {
     const script = path.join(tmp, "install.sh");
     const sums = path.join(tmp, "SHA256SUMS");
@@ -40,7 +40,7 @@ export async function update(paths: Paths, version?: string): Promise<number> {
     }
     const r = spawnSync("sh", [script, ...(version ? ["--version", version] : [])], {
       stdio: "inherit",
-      env: { ...process.env, X_FOLLOWER_HOME: paths.home },
+      env: { ...process.env, TIDEMARX_HOME: paths.home },
     });
     return r.status ?? 1;
   } finally {

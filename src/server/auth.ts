@@ -6,7 +6,7 @@ import { type ApiError, type AuthStatus, loginBodySchema, UNAUTHORIZED } from ".
 import type { DB } from "./db";
 
 // 网页登录（设计见 docs/architecture.md「登录」）。只有一个用户、一个密码：
-// - 密码用 scrypt（Node 自带）存哈希，只能在服务器上用 `x-follower password` 设置，网页上不能设，
+// - 密码用 scrypt（Node 自带）存哈希，只能在服务器上用 `tidemarx password` 设置，网页上不能设，
 //   免得部署到公网后被别人抢先设上。
 // - 会话照常见的做法（OWASP Session Management、Lucia 的会话指南）：随机令牌放在 HttpOnly cookie 里，
 //   库里只存令牌的 SHA-256；30 天没用就过期，用着就往后延；改密码时全部作废。
@@ -165,7 +165,7 @@ export function createAuth(db: DB, opts: AuthOptions) {
     queue = run.catch(() => {});
     const result = await run;
     if (result === "no-password") {
-      return fail(c, 409, "no-password", "服务器上还没有设置密码：在运行服务的机器上执行 x-follower password。");
+      return fail(c, 409, "no-password", "服务器上还没有设置密码：在运行服务的机器上执行 tidemarx password。");
     }
     if (result === "wrong") return fail(c, 401, "wrong-password", "密码不对。");
     if (typeof result === "object") {

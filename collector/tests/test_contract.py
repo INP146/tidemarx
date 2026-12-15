@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from x_follower_worker import protocol
+from tidemarx_worker import protocol
 
 CONTRACT_DIR = Path(__file__).parent.parent / "contract"
 

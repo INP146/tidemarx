@@ -1,4 +1,4 @@
-# x-follower
+# tidemarx
 
 追踪自己能登录的 X 账号的 follower / following 变化：导入 X 官方的账号数据归档（zip），按导入记录新增、取关和“取关后又关注”。Web App，前端 React，后端 Node（Hono）+ SQLite，跑在用户自己的一台常开机器上，远程访问走 Cloudflare Tunnel，网页自己有密码登录，只给自己用。
 
@@ -17,14 +17,14 @@
   - `api.ts`：访问 `/api` 的唯一入口和 `useApi`，登录、退出，接口返回“没登录”时通知外壳；`format.ts`：时间区间和数字的显示。
   - `styles.css`：全部样式，颜色只在 `:root` 定义，图表也从这里读（风格见 `docs/architecture.md`“前端”）。
 - `src/server/`：后端。类型检查用 `tsconfig.server.json`（有 Node 类型，没有 DOM）。
-  - `cli.ts`：`x-follower` 命令的入口，分发子命令（start、password、status），由家目录得出路径后交给各命令（见 `docs/install.md`“统一的命令”）。
-  - `start.ts`：`x-follower start`，读环境变量（`PORT`、`HOST`）、占住控制 socket、打开数据库、带起 worker、启动 HTTP 服务和每分钟一次的定时采集（worker 就绪时才采）；生产模式下同时提供 `dist/web` 的页面。
-  - `control.ts`：服务的控制 socket（`run/server.sock`）：同一个家目录只能运行一个服务，`status` 和安装脚本经它问运行中的服务（版本、代码目录等）。`status.ts`：`x-follower status`。`update.ts`：`x-follower update`（下载并运行那个版本的安装脚本）。`releaseInfo.ts`：读发布物里的 `release.json`，也是“是不是开发环境”的唯一判断（开发环境拒绝 `update`、`service`、`uninstall`）。`service.ts`：`x-follower service install/uninstall/restart`（launchd、systemd 用户服务）。`config.ts`：家目录的 `config.env`（`PORT`、`HOST`）。`uninstall.ts`：`x-follower uninstall [--purge]`。`unixHttp.ts`：经 Unix socket 发 HTTP 请求（worker 和控制 socket 共用）。
+  - `cli.ts`：`tidemarx` 命令的入口，分发子命令（start、password、status），由家目录得出路径后交给各命令（见 `docs/install.md`“统一的命令”）。
+  - `start.ts`：`tidemarx start`，读环境变量（`PORT`、`HOST`）、占住控制 socket、打开数据库、带起 worker、启动 HTTP 服务和每分钟一次的定时采集（worker 就绪时才采）；生产模式下同时提供 `dist/web` 的页面。
+  - `control.ts`：服务的控制 socket（`run/server.sock`）：同一个家目录只能运行一个服务，`status` 和安装脚本经它问运行中的服务（版本、代码目录等）。`status.ts`：`tidemarx status`。`update.ts`：`tidemarx update`（下载并运行那个版本的安装脚本）。`releaseInfo.ts`：读发布物里的 `release.json`，也是“是不是开发环境”的唯一判断（开发环境拒绝 `update`、`service`、`uninstall`）。`service.ts`：`tidemarx service install/uninstall/restart`（launchd、systemd 用户服务）。`config.ts`：家目录的 `config.env`（`PORT`、`HOST`）。`uninstall.ts`：`tidemarx uninstall [--purge]`。`unixHttp.ts`：经 Unix socket 发 HTTP 请求（worker 和控制 socket 共用）。
   - `app.ts`：所有 `/api` 路由（除登录接口外都要先登录；导入和读取，列表见 `docs/architecture.md`“读取接口”；采集见“以后的数据源”），数据库和采集服务从外面传进来，测试时传内存数据库和假 worker。写请求经过 Hono 的 CSRF 中间件。
   - `store.ts`：读写事件：`currentList`（从事件算出当前列表）、`importSnapshot`（比对、写入、核对，在一个事务里完成），以及读取接口用的查询（快照时间线、账号汇总、单人历史）。`previewSnapshot` 是只比对不写入的导入（试跑用，同一条代码路径，算完回滚）。
-  - `paths.ts`：家目录（`X_FOLLOWER_HOME`，默认 `~/.x-follower`）和其中数据库、worker 数据、socket、日志的位置，只在这里算（见 `docs/install.md`“家目录”）；还有代码的根目录和 worker 用的 Python。
+  - `paths.ts`：家目录（`TIDEMARX_HOME`，默认 `~/.tidemarx`）和其中数据库、worker 数据、socket、日志的位置，只在这里算（见 `docs/install.md`“家目录”）；还有代码的根目录和 worker 用的 Python。
   - `workerProcess.ts`：启动和监视 worker 子进程：健康检查通过才算就绪、退出就按退避重启、停止时 SIGTERM 再 SIGKILL（见 `docs/install.md`“统一的命令”）。`testing/fakeWorkerProcess.mjs` 是测它用的假 worker 进程。
-  - `auth.ts`：登录：密码哈希（scrypt）、会话、登录失败限速、`/api/auth/*` 路由和其余接口前的检查（见 `docs/architecture.md`“登录”）。`password.ts`：`x-follower password`，在服务器上设置或重设密码。
+  - `auth.ts`：登录：密码哈希（scrypt）、会话、登录失败限速、`/api/auth/*` 路由和其余接口前的检查（见 `docs/architecture.md`“登录”）。`password.ts`：`tidemarx password`，在服务器上设置或重设密码。
   - `profiles.ts`：资料：存采集顺带拿到的资料，缺的排队交给 worker 逐个查（去重、限制重查）。
   - `collector.ts`：自动采集：开关、试跑、确认、定时采集，采集账号的增删（转给 worker）。
   - `worker.ts`：访问 Python worker 的唯一入口和协议（zod 校验请求和响应，和 worker 的一致性见 `collector/contract/`）；`testing/fakeWorker.ts` 是测试用的假 worker。
@@ -42,7 +42,7 @@
   - `userId.ts`：X 用户 ID 的校验（字符串，超过 2^53）。
   - `collector.ts`：采集相关接口的请求体 schema、响应类型，以及粘贴 cookie 的解析（`parseXCookies`）。
 - `collector/`：Python worker（twscrape + FastAPI），由 Node 作为子进程启动，只监听一个 Unix socket（所在目录只有本用户能进），只由 Node 访问（设计见 `docs/architecture.md`“以后的数据源”）。用 uv 管理，`pyproject.toml` 写明了版本固定的理由。
-  - `src/x_follower_worker/app.py`：HTTP 接口；`protocol.py`：协议的 pydantic 模型（照 `src/server/worker.ts` 写）；`__main__.py`：入口（socket 和数据目录由 Node 用 `--socket`、`--data` 传入；启动前检查 socket 所在目录的权限、是否已有 worker 在跑；标准输入读到结尾就退出）；`__init__.py`：导入 twscrape 之前关掉它的遥测、清掉会盖过账号代理的 `TWS_PROXY`。
+  - `src/tidemarx_worker/app.py`：HTTP 接口；`protocol.py`：协议的 pydantic 模型（照 `src/server/worker.ts` 写）；`__main__.py`：入口（socket 和数据目录由 Node 用 `--socket`、`--data` 传入；启动前检查 socket 所在目录的权限、是否已有 worker 在跑；标准输入读到结尾就退出）；`__init__.py`：导入 twscrape 之前关掉它的遥测、清掉会盖过账号代理的 `TWS_PROXY`。
   - `logins.py`：采集账号（twscrape 账号池 + `worker.db` 里的登记）；`users.py`：用一份 cookie 查一个用户（添加、更新 cookie 时用，测试里换成假的）；`collect.py`：拉一个账号的 follower 和 following（twscrape 换成假的就能测）；`jobs.py`：后台采集任务（只在内存里，带看门狗，见 `docs/architecture.md`“worker 里的采集”）；`lookup.py`：用查资料池逐个查资料；`twlog.py`：从 twscrape 的日志里记下每个账号最后一条警告（区分连不上和被限流）；`redact.py`：遮住代理密码；`errors.py`：给 Node 的错误。
   - `contract/`：协议的 JSON 样例，Node（`src/server/workerContract.test.ts`）和 worker（`tests/test_contract.py`）各校验一遍（见 `docs/architecture.md`“进程划分”）。改协议时先改样例。
   - `tests/`：pytest。
@@ -50,33 +50,33 @@
 - `runtime.env`：固定的 Node、uv 版本和各平台安装包的哈希（Python 的版本在 `collector/.python-version`），见 `docs/install.md`“运行时”。
 - `scripts/`：`release.ts`（发布脚本，现在只有 `build`：构建可复现的发布物和填好版本的安装脚本，见 `docs/release.md`）、`install.sh`（安装和更新脚本的原文件，发布时填上版本和仓库，见 `docs/install.md`“安装渠道”）、`runtime.sh`（下载、核对运行时，开发和以后的安装脚本共用）、`dev-setup.sh`（准备开发环境）、`dev-env.sh`（把开发环境的运行时放进 PATH，家目录设成 `.dev/home`）、`check-runtime.mjs`（npm 脚本开头核对版本）。`.envrc` 给 direnv 用。
 - `.dev/`：开发环境的运行时（`tools/`）、uv 缓存和开发用的家目录（`home/`：数据库、worker 数据（含 cookie）、socket），已被 git 忽略。删掉 `tools/` 重跑 `scripts/dev-setup.sh` 就是全新的运行时；删掉 `home/` 就是空的数据。
-- `schema.sql`：当前的表结构，只有这一份。第一版发布前直接改，开发用的数据库（`.dev/home/data/x-follower.sqlite`）删掉重建。
+- `schema.sql`：当前的表结构，只有这一份。第一版发布前直接改，开发用的数据库（`.dev/home/data/tidemarx.sqlite`）删掉重建。
 - 配置：`vite.config.ts` 管前端开发和构建（开发时把 `/api` 转发到 8787 端口）；`vite.server.config.ts` 把后端打包成 `dist/server`（生产运行和发布物用）；`vitest.config.ts` 管测试。
 - `dist/`：构建输出（已被 git 忽略）：`web/` 前端、`server/` 后端、`release/` 发布物。
 - `.local/` 只留在本机的文件（已被 git 忽略）：临时脚本、调试输出、截图、下载的数据等，不提交。
 
 ## 构建与测试
 
-开发环境的设计见 `docs/install.md`“开发环境”。运行时、家目录（`.dev/home`）、由 Node 带起 worker、`x-follower` 命令都和安装后一样；安装方式还没做（见 `docs/TODO.md`）。`x-follower <命令>` 在开发时写成 `npm run x-follower -- <命令>`。
+开发环境的设计见 `docs/install.md`“开发环境”。运行时、家目录（`.dev/home`）、由 Node 带起 worker、`tidemarx` 命令都和安装后一样；安装方式还没做（见 `docs/TODO.md`）。`tidemarx <命令>` 在开发时写成 `npm run tidemarx -- <命令>`。
 
 ```sh
 # 准备开发环境：按 runtime.env 下载 Node、uv（核对哈希）到 .dev/tools，装 npm 依赖，uv 下载固定版本的 Python 并装 worker 依赖。
 # 只需要 curl 和 tar，不用预先装 Node、Python、uv；runtime.env 或 .python-version 变了就重跑
 scripts/dev-setup.sh
 
-# 每个新 shell 先执行一次（装了 direnv 的话进目录自动生效）：运行时放进 PATH，X_FOLLOWER_HOME 设成 .dev/home。
-# 没执行时 npm 脚本会报错退出，不会用错版本，也不会碰到 ~/.x-follower
+# 每个新 shell 先执行一次（装了 direnv 的话进目录自动生效）：运行时放进 PATH，TIDEMARX_HOME 设成 .dev/home。
+# 没执行时 npm 脚本会报错退出，不会用错版本，也不会碰到 ~/.tidemarx
 source scripts/dev-env.sh
 
 # 本地开发：前端（Vite，5173）+ 后端（tsx watch，8787），后端带起 worker（Unix socket .dev/home/run/worker.sock）。
-# 改了 src/server 或 collector/src 的代码，后端连同 worker 一起重启。数据库（.dev/home/data/x-follower.sqlite）不存在时按 `schema.sql` 新建
+# 改了 src/server 或 collector/src 的代码，后端连同 worker 一起重启。数据库（.dev/home/data/tidemarx.sqlite）不存在时按 `schema.sql` 新建
 npm run dev
 
 # 设置或重设网页的登录密码（没设时谁也登录不了）
-npm run x-follower -- password
+npm run tidemarx -- password
 
 # 服务是否在运行（在运行时退出码 0，没运行时 3）、家目录、数据库大小
-npm run x-follower -- status
+npm run tidemarx -- status
 
 # 构建前端（dist/web）和后端（dist/server）
 npm run build
@@ -84,11 +84,11 @@ npm run build
 # 先构建，再以生产模式运行构建好的 dist/server（和安装后一样；同一个进程提供页面和 API；登录 cookie 带 Secure，要经 HTTPS 访问）
 npm start
 
-# 构建发布物 dist/release/x-follower-<版本>.tar.gz、install.sh 和 SHA256SUMS（工作区要干净；本机试验加 --allow-dirty）
+# 构建发布物 dist/release/tidemarx-<版本>.tar.gz、install.sh 和 SHA256SUMS（工作区要干净；本机试验加 --allow-dirty）
 npm run release -- build
 
 # 安装测试：构建两个版本的发布物，在干净的临时 HOME 里装、启动、更新、卸载一遍（--seed-tools 省掉下载运行时）。
-# 改了 runtime.env、家目录布局、安装或更新的代码、x-follower 的命令时必须跑；后台服务的部分只在 CI 上跑（--service）
+# 改了 runtime.env、家目录布局、安装或更新的代码、tidemarx 的命令时必须跑；后台服务的部分只在 CI 上跑（--service）
 npm run test:install -- --seed-tools
 
 # 完整测试（类型检查 + 全部测试，含 worker 的 pytest）
@@ -102,11 +102,11 @@ npm run test:worker                       # 只跑 worker
 ```
 
 - 加 npm 依赖用开发环境里的 npm（`npm i <包>@<确切版本>`），不用 `npx npm@...` 之类别的版本，免得锁文件格式来回变。服务端运行时要用的放 `dependencies`，其余（前端的库、构建和测试工具）放 `devDependencies`；有安装脚本的包要在 `allowScripts` 里明确决定（`npm install-scripts ls`，见 `docs/install.md`“发布物”）。
-- 做试验换一个临时家目录，不动 `.dev/home`（里面可能有真实的 cookie）：`X_FOLLOWER_HOME=.local/try/<名字> npm run dev`，数据库、worker 数据、socket 都跟着换。用假 cookie 调添加接口也会真的请求 X，别随手试。
-- 端口被占（本机常开着一个 `npm run dev`）时不要按端口杀进程，换端口、换家目录单独起：`X_FOLLOWER_HOME=.local/try/<名字> PORT=8797 npm run x-follower -- start`（同样带起 worker；同一个家目录已经有服务在运行时会拒绝启动），结束时只杀自己起的进程（按 PID，不按端口）。不要直接 `npx tsx src/server/cli.ts`：绕过了 npm 脚本开头的检查，没 source 过 `dev-env.sh` 时会用错 Node，并在 `~/.x-follower` 建库（发生过一次）。
-- 直接调 worker：`curl --unix-socket "$X_FOLLOWER_HOME/run/worker.sock" http://worker/health`（主机名随便写，worker 不看）。worker 不单独启动；结束 Node 时 worker 跟着退出（Node 被 `kill -9` 也一样）。
+- 做试验换一个临时家目录，不动 `.dev/home`（里面可能有真实的 cookie）：`TIDEMARX_HOME=.local/try/<名字> npm run dev`，数据库、worker 数据、socket 都跟着换。用假 cookie 调添加接口也会真的请求 X，别随手试。
+- 端口被占（本机常开着一个 `npm run dev`）时不要按端口杀进程，换端口、换家目录单独起：`TIDEMARX_HOME=.local/try/<名字> PORT=8797 npm run tidemarx -- start`（同样带起 worker；同一个家目录已经有服务在运行时会拒绝启动），结束时只杀自己起的进程（按 PID，不按端口）。不要直接 `npx tsx src/server/cli.ts`：绕过了 npm 脚本开头的检查，没 source 过 `dev-env.sh` 时会用错 Node，并在 `~/.tidemarx` 建库（发生过一次）。
+- 直接调 worker：`curl --unix-socket "$TIDEMARX_HOME/run/worker.sock" http://worker/health`（主机名随便写，worker 不看）。worker 不单独启动；结束 Node 时 worker 跟着退出（Node 被 `kill -9` 也一样）。
 - worker 的依赖由 `npm run dev`、`server`、`start` 开头的 `uv sync --frozen` 对齐 `uv.lock`；worker 直接用 `collector/.venv` 的 Python 启动，不经过 `uv run`。
-- 不开浏览器也能验证 API：后台运行 `npm run dev`，用 `curl localhost:5173/api/...` 调用，验证完结束进程。接口要先登录：`echo <密码> | X_FOLLOWER_HOME=... npm run -s x-follower -- password` 设好密码，`curl -c jar -H 'content-type: application/json' -d '{"password":"..."}' .../api/auth/login` 拿到 cookie，之后的请求带 `-b jar`。试验时用临时家目录（见上），不要动 `.dev/home` 里的数据。
+- 不开浏览器也能验证 API：后台运行 `npm run dev`，用 `curl localhost:5173/api/...` 调用，验证完结束进程。接口要先登录：`echo <密码> | TIDEMARX_HOME=... npm run -s tidemarx -- password` 设好密码，`curl -c jar -H 'content-type: application/json' -d '{"password":"..."}' .../api/auth/login` 拿到 cookie，之后的请求带 `-b jar`。试验时用临时家目录（见上），不要动 `.dev/home` 里的数据。
 - 真实归档样例在 `.local/twitter-archive-example/`（已脱敏，只留了几条，ID 也换成了合成的），不提交。**测试和文档里的 ID、handle、名字一律现编，不从任何真实数据（归档、数据库、截图、日志）里复制**，样例看起来已脱敏也不行：仓库会公开，复制进来的 ID 会暴露谁关注了谁，进了 git 历史只能改写历史才能清掉（这件事发生过一次）。编 ID 用一眼能看出是编的数字（如 `1800000000000000001`）。用 `npx tsx .local/scripts/read-dir.ts <解压后的目录>` 可以直接解析一个解压后的归档目录，看结果对不对。
 - 前端读 zip 的部分没有自动测试覆盖到浏览器环境（zip.js 在 Node 里的测试关了 Web Worker）。改了 `src/web/` 或 `zip.ts` 后，在浏览器里用 `npm run dev` 选一个真实 zip 走一遍。
 
@@ -129,8 +129,8 @@ npm run test:worker                       # 只跑 worker
 
 - **只支持 macOS 和 Linux**：可以直接用 POSIX 的东西（Unix socket、信号、文件权限、符号链接），不为 Windows 写分支、兼容代码或测试。
 - **运行时版本由我们固定，开发和安装用同一份**：Node、uv 的版本和哈希只在 `runtime.env`，Python 的版本只在 `collector/.python-version`。开发环境由 `scripts/dev-setup.sh` 按它们准备在 `.dev/tools/`，不用开发者自己装的 Node、Python、uv，也不用 nvm、mise 这类版本管理器（它们会成为第二个版本来源）。
-- **开发环境和安装后是同一套**：同样的家目录布局（开发用 `.dev/home/`）、同样由 Node 带起 worker 并走 Unix socket、同样的 `x-follower` 命令。不加“开发时例外”的分支；确实需要区别的（热重载、拒绝 `service`/`update`）集中在开发模式的一处判断里。
-- **路径只在一处算**：对外只有 `X_FOLLOWER_HOME`，数据库、worker 数据、socket、日志的位置都从 `src/server/paths.ts` 得出，别处不自己拼路径，也不为单个文件加环境变量。worker 不读 `X_FOLLOWER_HOME`，路径由 Node 用命令行参数传给它。
+- **开发环境和安装后是同一套**：同样的家目录布局（开发用 `.dev/home/`）、同样由 Node 带起 worker 并走 Unix socket、同样的 `tidemarx` 命令。不加“开发时例外”的分支；确实需要区别的（热重载、拒绝 `service`/`update`）集中在开发模式的一处判断里。
+- **路径只在一处算**：对外只有 `TIDEMARX_HOME`，数据库、worker 数据、socket、日志的位置都从 `src/server/paths.ts` 得出，别处不自己拼路径，也不为单个文件加环境变量。worker 不读 `TIDEMARX_HOME`，路径由 Node 用命令行参数传给它。
 - **加依赖先想安装**：
   - 原生模块（Node）和带编译扩展的包（Python）要有 macOS（arm64、x64）和 Linux（x64、arm64）的预编译包，没有就要在用户机器上编译，加之前先说明。
   - 不加需要系统级安装的依赖（数据库服务、系统包）。用户机器上的前提只有 `curl` 和 `tar`。
@@ -161,7 +161,7 @@ npm run test:worker                       # 只跑 worker
   - 第一版发布前：直接改 `schema.sql`，开发用的数据库删掉重建（删 `.dev/home` 里的库由用户决定）。不要写编号迁移、不要加“兼容旧开发库”的代码，开发期的数据不保留是有意的。
   - 第一版发布后：照 `.local/examples` 的 Readling 做迁移链（数据版本 = 应用版本，开发中的一步叫 `next`），已发布版本的结构和步骤冻结。
   - 兜底：`db.ts` 拒绝打开结构哈希对不上、或者版本不认识的库；`src/server/db.test.ts` 覆盖这些情况。
-- **家目录的布局、`config.env` 的键、`x-follower` 的命令**（见 `docs/install.md`）：第一版发布后，老用户的家目录要能被新版本的 `update` 接着用，改动时要带迁移，和数据库格式同样对待。
+- **家目录的布局、`config.env` 的键、`tidemarx` 的命令**（见 `docs/install.md`）：第一版发布后，老用户的家目录要能被新版本的 `update` 接着用，改动时要带迁移，和数据库格式同样对待。
 - **还没发布过任何版本**：没有版本号、发布脚本和 CI，第一次发布前按 `docs/release.md` 补齐（见 `docs/TODO.md`）。
 
 ## 设计原则（教训）

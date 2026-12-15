@@ -7,11 +7,11 @@ import type { Paths } from "./paths";
 import { readReleaseInfo, refuseInDevelopment } from "./releaseInfo";
 import { type ServiceManager, serviceManager } from "./service";
 
-// x-follower uninstall [--purge] [--yes]（设计见 docs/install.md“统一的命令”）：
+// tidemarx uninstall [--purge] [--yes]（设计见 docs/install.md“统一的命令”）：
 // - 默认：卸掉后台服务，删掉代码和运行时（versions、current、bin、tools、cache、run）和 ~/.local/bin 里指向这里的链接。
 //   数据（data/）、日志（logs/）、配置（config.env）留着，重新安装会接着用。能用重装恢复，所以不再确认。
 // - --purge：连家目录整个删掉，包括采集账号的 cookie，恢复不了。终端里要输入确认；不是终端时必须加 --yes。
-// 删之前确认这确实是 x-follower 的家目录，免得 X_FOLLOWER_HOME 指错时删掉别的东西。
+// 删之前确认这确实是 tidemarx 的家目录，免得 TIDEMARX_HOME 指错时删掉别的东西。
 
 /** 卸载时删掉的东西（相对家目录）；其余的（data、logs、config.env）是用户的，默认留着。 */
 export const CODE_ENTRIES = ["current", "versions", "bin", "tools", "cache", "run"];
@@ -49,11 +49,11 @@ function readLink(file: string): string | undefined {
   }
 }
 
-/** 看起来是 x-follower 的家目录：有安装脚本建的 versions/ 或命令，并且不是用户主目录、根目录。 */
+/** 看起来是 tidemarx 的家目录：有安装脚本建的 versions/ 或命令，并且不是用户主目录、根目录。 */
 export function looksLikeHome(home: string, userHome: string): boolean {
   const resolved = path.resolve(home);
   if (resolved === path.parse(resolved).root || resolved === path.resolve(userHome)) return false;
-  return fs.existsSync(path.join(resolved, "versions")) || fs.existsSync(path.join(resolved, "bin", "x-follower"));
+  return fs.existsSync(path.join(resolved, "versions")) || fs.existsSync(path.join(resolved, "bin", "tidemarx"));
 }
 
 export async function uninstall(paths: Paths, options: UninstallOptions, deps: UninstallDeps = {}): Promise<number> {
@@ -64,7 +64,7 @@ export async function uninstall(paths: Paths, options: UninstallOptions, deps: U
   const ask = deps.ask ?? askLine;
 
   if (!looksLikeHome(paths.home, userHome)) {
-    console.error(`${paths.home} 看起来不是 x-follower 的家目录（没有 versions/ 和 bin/x-follower），什么也没删。`);
+    console.error(`${paths.home} 看起来不是 tidemarx 的家目录（没有 versions/ 和 bin/tidemarx），什么也没删。`);
     return 1;
   }
   if (options.purge && !options.yes) {
@@ -92,16 +92,16 @@ export async function uninstall(paths: Paths, options: UninstallOptions, deps: U
     log(`已卸掉后台服务 ${m.name}（${m.kind}）。`);
   }
 
-  const link = path.join(userHome, ".local", "bin", "x-follower");
+  const link = path.join(userHome, ".local", "bin", "tidemarx");
   if (readLink(link) === paths.launcher) fs.rmSync(link, { force: true }); // 不是指向这里的（别的安装、用户自己的）不动
 
   if (options.purge) {
     fs.rmSync(paths.home, { recursive: true, force: true });
-    log(`已卸载 x-follower，并删掉了 ${paths.home}。`);
+    log(`已卸载 tidemarx，并删掉了 ${paths.home}。`);
     return 0;
   }
   for (const entry of CODE_ENTRIES) fs.rmSync(path.join(paths.home, entry), { recursive: true, force: true });
-  log(`已卸载 x-follower。数据、日志和配置还在 ${paths.home}（data/、logs/、config.env），重新安装会接着用。`);
+  log(`已卸载 tidemarx。数据、日志和配置还在 ${paths.home}（data/、logs/、config.env），重新安装会接着用。`);
   log(`要彻底删掉，执行 rm -rf ${paths.home}。`);
   return 0;
 }

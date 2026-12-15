@@ -15,8 +15,8 @@ import httpx
 import pytest
 import uvicorn
 
-from x_follower_worker.__main__ import MAX_SOCKET_PATH, StartupError, parse_args, prepare_socket
-from x_follower_worker.app import create_app
+from tidemarx_worker.__main__ import MAX_SOCKET_PATH, StartupError, parse_args, prepare_socket
+from tidemarx_worker.app import create_app
 
 
 @pytest.fixture
@@ -120,7 +120,7 @@ def test_exits_when_node_goes_away(short_dir):
     """Node 退出（包括被 kill -9）时管道断开，worker 自己退出并清掉 socket，不留下没人管的进程。"""
     path = short_dir / "run" / "worker.sock"
     proc = subprocess.Popen(
-        [sys.executable, "-I", "-m", "x_follower_worker", "--socket", str(path), "--data", str(short_dir / "data")],
+        [sys.executable, "-I", "-m", "tidemarx_worker", "--socket", str(path), "--data", str(short_dir / "data")],
         stdin=subprocess.PIPE,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,

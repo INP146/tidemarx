@@ -419,6 +419,33 @@ wheels = [
 ]
 
 [[package]]
+name = "tidemarx-worker"
+version = "0.0.0"
+source = { editable = "." }
+dependencies = [
+    { name = "fastapi" },
+    { name = "pydantic" },
+    { name = "twscrape" },
+    { name = "uvicorn" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", specifier = "==0.165.0" },
+    { name = "pydantic", specifier = "==2.14.4" },
+    { name = "twscrape", specifier = "==0.21.1" },
+    { name = "uvicorn", specifier = "==0.55.0" },
+]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = "==9.2.0" }]
+
+[[package]]
 name = "twscrape"
 version = "0.21.1"
 source = { registry = "https://pypi.org/simple" }
@@ -488,30 +515,3 @@ sdist = { url = "https://files.pythonhosted.org/packages/58/b4/57c8cd9c3a50b0b71
 wheels = [
     { url = "https://files.pythonhosted.org/packages/69/9b/5e05038bfe8e2109b83bfd7237668d5cd26f038380ed9cf4db4b441966d1/winregistry-2.1.5-py3-none-any.whl", hash = "sha256:84e597b8f06c985a6be397e8c75400c2d72797d24134eb740b7b2f3de13089c1", size = 8892, upload-time = "2026-04-02T06:56:58.401Z" },
 ]
-
-[[package]]
-name = "x-follower-worker"
-version = "0.0.0"
-source = { editable = "." }
-dependencies = [
-    { name = "fastapi" },
-    { name = "pydantic" },
-    { name = "twscrape" },
-    { name = "uvicorn" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "fastapi", specifier = "==0.165.0" },
-    { name = "pydantic", specifier = "==2.14.4" },
-    { name = "twscrape", specifier = "==0.21.1" },
-    { name = "uvicorn", specifier = "==0.55.0" },
-]
-
-[package.metadata.requires-dev]
-dev = [{ name = "pytest", specifier = "==9.2.0" }]

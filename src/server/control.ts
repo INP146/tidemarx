@@ -7,7 +7,7 @@ import { sendOverSocket } from "./unixHttp";
 // 服务的控制 socket（家目录里的 run/server.sock），设计见 docs/install.md“统一的命令”。两个用处：
 // - 单实例锁：同一个家目录同时只能有一个服务，否则两个 Node 写同一个库、两个 worker 抢同一个 socket。
 //   启动时 socket 能连上就拒绝启动；连不上（上次没清掉）就删掉重来。
-// - x-follower status 经它问运行中的服务：PID、网址、采集服务是否就绪。
+// - tidemarx status 经它问运行中的服务：PID、网址、采集服务是否就绪。
 // 不用 PID 文件：PID 会被别的进程复用，“文件里的 PID 还活着”不等于服务还在。
 // 和 worker 的 socket 在同一个目录，同样要求目录只有本用户能进（worker 那边也检查，见 __main__.py 的 prepare_socket）。
 
@@ -37,7 +37,7 @@ export class ControlError extends Error {
 /** 同一个家目录里已经有一个服务在运行。 */
 export class AlreadyRunning extends ControlError {
   constructor(readonly status: ServerStatus) {
-    super(`已经有一个 x-follower 在运行（PID ${status.pid}，${status.url}），家目录 ${status.home}。`);
+    super(`已经有一个 tidemarx 在运行（PID ${status.pid}，${status.url}），家目录 ${status.home}。`);
     this.name = "AlreadyRunning";
   }
 }
@@ -54,7 +54,7 @@ export async function queryStatus(socketPath: string, timeoutMs = 5_000): Promis
     throw new ControlError(`${socketPath} 上有服务，但没有正常回答（${(e as Error).message}）。`);
   }
   const parsed = serverStatusSchema.safeParse(res.status === 200 ? JSON.parse(res.text) : undefined);
-  if (!parsed.success) throw new ControlError(`${socketPath} 上的服务回答的不是 x-follower 的状态（HTTP ${res.status}）。`);
+  if (!parsed.success) throw new ControlError(`${socketPath} 上的服务回答的不是 tidemarx 的状态（HTTP ${res.status}）。`);
   return parsed.data;
 }
 
@@ -96,7 +96,7 @@ export async function listenControl(socketPath: string, getStatus: () => ServerS
   await new Promise<void>((resolve, reject) => {
     server.once("error", (e: NodeJS.ErrnoException) =>
       // 检查完到监听之间被另一个同时启动的服务抢先了。
-      reject(e.code === "EADDRINUSE" ? new ControlError(`另一个 x-follower 刚刚在同一个家目录里启动了（${socketPath}）。`) : e),
+      reject(e.code === "EADDRINUSE" ? new ControlError(`另一个 tidemarx 刚刚在同一个家目录里启动了（${socketPath}）。`) : e),
     );
     server.listen(socketPath, resolve);
   });

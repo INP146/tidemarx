@@ -18,7 +18,7 @@
 - **systemd 用户服务还有两件事没测**：CI（Ubuntu 24.04）上真装过：`service install`、更新后自动重启、`service uninstall` 后没有残留都通过了。还没测的是 `kill -9` 后被 systemd 拉起，以及开 linger 后重启机器、不登录也在运行，这两件要一台真的 Linux。测过再删掉这一项。
 - **服务日志不轮转**：后台服务的输出一直追加到 `logs/server.log`。采集时 uvicorn 每次查进度都记一行，长期运行会慢慢变大。要么让 Node 自己写日志并按大小轮转，要么少记 worker 的访问日志；等日志真的变大前做。
 - **开发环境只在 macOS arm64 和 Linux x64 上跑过**：Linux x64 由 CI（Ubuntu 24.04）跑 `scripts/dev-setup.sh` 和 `npm run check`。Linux arm64、macOS x64 的 Node、uv 哈希照官方校验文件记了，但没实际下载、解压、跑过。有机器（或 CI 有对应 runner）时跑一遍，再删掉这一项。
-- **还没有安装方式**：现在只能克隆仓库用开发方式跑。设计见 `docs/install.md`（curl 安装脚本、家目录、固定版本的运行时、`x-follower` 命令和后台服务）。开发环境和进程结构、发布物的构建（“实现顺序”的 1–6）已经做完；第 7 步（`install.sh`、`update`、`service`、`uninstall`）也做完了，在 macOS 上实测过（launchd：安装、更新后自动重启、崩溃后拉起、卸掉）。第 8 步写了安装测试（`scripts/test-install.sh`）和 CI（`.github/workflows/validate.yml`），CI 在 Ubuntu 24.04 和 macOS 15 上带后台服务跑通了；剩下的是在一台干净的 macOS 和一台干净的 Linux 上手动从零装、更新、卸载一遍（不预先装任何东西，走 `curl | sh`，这要等第一个正式 Release）。作者自己的部署（哪台机器、Cloudflare Tunnel 怎么配、要不要再挡一层 Access、数据库怎么备份）在这之后由作者决定。
+- **还没有安装方式**：现在只能克隆仓库用开发方式跑。设计见 `docs/install.md`（curl 安装脚本、家目录、固定版本的运行时、`tidemarx` 命令和后台服务）。开发环境和进程结构、发布物的构建（“实现顺序”的 1–6）已经做完；第 7 步（`install.sh`、`update`、`service`、`uninstall`）也做完了，在 macOS 上实测过（launchd：安装、更新后自动重启、崩溃后拉起、卸掉）。第 8 步写了安装测试（`scripts/test-install.sh`）和 CI（`.github/workflows/validate.yml`），CI 在 Ubuntu 24.04 和 macOS 15 上带后台服务跑通了；剩下的是在一台干净的 macOS 和一台干净的 Linux 上手动从零装、更新、卸载一遍（不预先装任何东西，走 `curl | sh`，这要等第一个正式 Release）。作者自己的部署（哪台机器、Cloudflare Tunnel 怎么配、要不要再挡一层 Access、数据库怎么备份）在这之后由作者决定。
 
 ## 暂缓的改进
 

@@ -13,7 +13,7 @@ export interface Config {
 export const DEFAULT_CONFIG: Config = { port: 8787, host: "127.0.0.1" };
 
 /** 第一次 start 时家目录里还没有 config.env，就写进这个模板（只有注释，都是默认值）。 */
-export const CONFIG_TEMPLATE = `# x-follower 的配置。改完重启服务生效（x-follower service restart，或者重新 start）。
+export const CONFIG_TEMPLATE = `# tidemarx 的配置。改完重启服务生效（tidemarx service restart，或者重新 start）。
 # 同名的环境变量优先。
 
 # 网页的端口

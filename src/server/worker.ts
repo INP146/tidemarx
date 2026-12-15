@@ -4,8 +4,8 @@ import { userIdSchema } from "../shared/userId";
 import { type RawResponse, sendOverSocket } from "./unixHttp";
 
 // Node 访问 Python worker（twscrape）的唯一入口。worker 只监听一个 Unix socket（所在目录只有本用户能进），只由 Node 访问；
-// 不监听 TCP 端口，所以本机别的用户的程序调不到它（见 collector/src/x_follower_worker/__main__.py、docs/install.md）。
-// 协议只在这里定义；worker 那边用 pydantic 写对应的模型（collector/src/x_follower_worker/protocol.py），
+// 不监听 TCP 端口，所以本机别的用户的程序调不到它（见 collector/src/tidemarx_worker/__main__.py、docs/install.md）。
+// 协议只在这里定义；worker 那边用 pydantic 写对应的模型（collector/src/tidemarx_worker/protocol.py），
 // 两边用同一份 JSON 样例（collector/contract/）做契约测试（见 docs/architecture.md「以后的数据源」）。
 // worker 的响应是外部输入，一律用 zod 校验，多出来的字段忽略；请求在发出前也校验，并且不允许多余字段。
 //

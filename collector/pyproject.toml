@@ -1,4 +1,4 @@
-# x-follower 的采集 worker：twscrape + 一个只监听 Unix socket 的 HTTP 服务，只由 Node 后端访问。
+# tidemarx 的采集 worker：twscrape + 一个只监听 Unix socket 的 HTTP 服务，只由 Node 后端访问。
 # 设计见 ../docs/architecture.md“以后的数据源”，协议以 ../src/server/worker.ts 为准。
 #
 # 版本固定（uv.lock 带哈希，一起提交）：
@@ -7,7 +7,7 @@
 # - fastapi、uvicorn、pydantic：升级后跑 `npm run check`，并用 `npm run dev` 打开一次设置页（应显示 twscrape 版本）。
 # - 只用发布满两周的版本：exclude-newer 让传递依赖也按同一个日期解析，升级时把它往后挪。
 [project]
-name = "x-follower-worker"
+name = "tidemarx-worker"
 version = "0.0.0"
 requires-python = "==3.14.*"
 dependencies = [

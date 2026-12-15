@@ -4,7 +4,7 @@ import { CODE_ROOT, type Paths } from "./paths";
 import { readReleaseInfo } from "./releaseInfo";
 import { serviceManager } from "./service";
 
-// x-follower status：服务是否在运行、版本、家目录、数据库大小。不打开数据库（服务没运行时也不建库），
+// tidemarx status：服务是否在运行、版本、家目录、数据库大小。不打开数据库（服务没运行时也不建库），
 // 运行中的服务经控制 socket 问（control.ts）。退出码照 LSB 的 status 约定：在运行 0，没运行 3。
 
 export interface StatusReport {
@@ -12,7 +12,7 @@ export interface StatusReport {
   version: string | undefined;
   codeRoot: string;
   server: ServerStatus | undefined;
-  /** 后台服务：装了是“launchd：x-follower”这样的描述，没装是 undefined。 */
+  /** 后台服务：装了是“launchd：tidemarx”这样的描述，没装是 undefined。 */
   service: string | undefined;
   db: { file: string; bytes: number | undefined };
 }

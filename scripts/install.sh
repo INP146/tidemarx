@@ -1,10 +1,10 @@
 #!/bin/sh
-# x-follower 的安装脚本，也用来更新（x-follower update 下载最新版的这个脚本再运行）。设计见 docs/install.md。
+# tidemarx 的安装脚本，也用来更新（tidemarx update 下载最新版的这个脚本再运行）。设计见 docs/install.md。
 #
 #   curl -fsSL https://github.com/<仓库>/releases/latest/download/install.sh | sh
-#   sh install.sh [--version X.Y.Z] [--from-file <x-follower-X.Y.Z.tar.gz>] [--no-link]
+#   sh install.sh [--version X.Y.Z] [--from-file <tidemarx-X.Y.Z.tar.gz>] [--no-link]
 #
-# - 装到 X_FOLLOWER_HOME（没设时 ~/.x-follower），不需要 root，不碰系统里已有的 Node、Python、uv。
+# - 装到 TIDEMARX_HOME（没设时 ~/.tidemarx），不需要 root，不碰系统里已有的 Node、Python、uv。
 # - 下载发布物和 SHA256SUMS，核对后解开到 versions/<版本>/，再用发布物自带的 scripts/runtime.sh
 #   按它的 runtime.env 准备固定版本的 Node、uv（同样核对哈希），装依赖，最后原子地切换 current。
 # - --from-file 装本地构建的发布物（同目录下要有 SHA256SUMS），安装测试用。
@@ -20,7 +20,7 @@ XF_REPOSITORY="@REPOSITORY@"
 
 say() { printf '%s\n' "$*"; }
 die() {
-    printf 'x-follower 没有装好：%s\n' "$*" >&2
+    printf 'tidemarx 没有装好：%s\n' "$*" >&2
     exit 1
 }
 
@@ -54,7 +54,7 @@ esac
 for tool in curl tar uname; do
     command -v "$tool" >/dev/null 2>&1 || die "需要 ${tool}。"
 done
-[ "$(id -u)" != 0 ] || say "提示：正在以 root 运行。x-follower 不需要 root，通常应该以平时的用户身份安装。"
+[ "$(id -u)" != 0 ] || say "提示：正在以 root 运行。tidemarx 不需要 root，通常应该以平时的用户身份安装。"
 
 sha256_of() {
     if command -v sha256sum >/dev/null 2>&1; then
@@ -64,7 +64,7 @@ sha256_of() {
     fi
 }
 
-home="${X_FOLLOWER_HOME:-$HOME/.x-follower}"
+home="${TIDEMARX_HOME:-$HOME/.tidemarx}"
 case "$home" in
     /*) ;;
     *) home="$PWD/$home" ;;
@@ -80,7 +80,7 @@ trap 'rm -rf "$tmp"' EXIT INT TERM
 if [ -n "$from_file" ]; then
     [ -f "$from_file" ] || die "没有这个文件：$from_file"
     name="$(basename "$from_file")"
-    version="${name#x-follower-}"
+    version="${name#tidemarx-}"
     version="${version%.tar.gz}"
     cp "$from_file" "$tmp/$name"
     cp "$(dirname "$from_file")/SHA256SUMS" "$tmp/SHA256SUMS" || die "$(dirname "$from_file") 下没有 SHA256SUMS"
@@ -88,9 +88,9 @@ else
     case "$version" in
         @*) die "这份安装脚本没有填上版本（是仓库里的原文件），请从 Release 下载，或者用 --from-file。" ;;
     esac
-    name="x-follower-$version.tar.gz"
+    name="tidemarx-$version.tar.gz"
     base="https://github.com/$XF_REPOSITORY/releases/download/v$version"
-    say "下载 x-follower $version …"
+    say "下载 tidemarx $version …"
     curl -fL --retry 3 --proto '=https' --tlsv1.2 -sS -o "$tmp/$name" "$base/$name" || die "下载失败：$base/$name"
     curl -fL --retry 3 --proto '=https' --tlsv1.2 -sS -o "$tmp/SHA256SUMS" "$base/SHA256SUMS" || die "下载失败：$base/SHA256SUMS"
 fi
@@ -108,8 +108,8 @@ else
     mkdir -p "$tmp/x"
     # -m：不还原条目里的时间（发布物为了可复现，目录不带时间），用解开时的时间。
     tar -xzmf "$tmp/$name" -C "$tmp/x"
-    [ -f "$tmp/x/x-follower-$version/release.json" ] || die "$name 里没有 x-follower-$version/release.json，不是 x-follower 的发布物。"
-    mv "$tmp/x/x-follower-$version" "$dest"
+    [ -f "$tmp/x/tidemarx-$version/release.json" ] || die "$name 里没有 tidemarx-$version/release.json，不是 tidemarx 的发布物。"
+    mv "$tmp/x/tidemarx-$version" "$dest"
 
     # ---- 3. 固定版本的 Node、uv（版本和哈希来自这个发布物的 runtime.env）----
     RT_MANIFEST="$dest/runtime.env"
@@ -137,19 +137,19 @@ fi
 
 # ---- 5. 家目录里的命令：固定家目录，用 current 的 runtime.env 指定的 Node 运行 ----
 quoted_home="$(printf '%s' "$home" | sed "s/'/'\\\\''/g")"
-cat >"$tmp/x-follower" <<EOF
+cat >"$tmp/tidemarx" <<EOF
 #!/bin/sh
-# x-follower 的命令。由安装脚本生成，重新安装或更新时会覆盖，不要手改。
-X_FOLLOWER_HOME='$quoted_home'
-export X_FOLLOWER_HOME
-_code="\$X_FOLLOWER_HOME/current"
-_node="\$(RT_MANIFEST="\$_code/runtime.env" RT_TOOLS="\$X_FOLLOWER_HOME/tools" sh -c '. "\$0" && rt_node_dir' "\$_code/scripts/runtime.sh")" || exit 1
+# tidemarx 的命令。由安装脚本生成，重新安装或更新时会覆盖，不要手改。
+TIDEMARX_HOME='$quoted_home'
+export TIDEMARX_HOME
+_code="\$TIDEMARX_HOME/current"
+_node="\$(RT_MANIFEST="\$_code/runtime.env" RT_TOOLS="\$TIDEMARX_HOME/tools" sh -c '. "\$0" && rt_node_dir' "\$_code/scripts/runtime.sh")" || exit 1
 NODE_ENV=production
 export NODE_ENV
 exec "\$_node/bin/node" "\$_code/dist/server/cli.js" "\$@"
 EOF
-chmod 755 "$tmp/x-follower"
-mv -f "$tmp/x-follower" "$home/bin/x-follower"
+chmod 755 "$tmp/tidemarx"
+mv -f "$tmp/tidemarx" "$home/bin/tidemarx"
 
 # ---- 6. 切换 current：先建新链接再改名覆盖，改名是原子的（mv 碰到指向目录的链接会搬进目录里，所以用 Node 的 rename）----
 previous="$(readlink "$home/current" 2>/dev/null || true)"
@@ -210,14 +210,14 @@ done
 # ---- 8. 把命令链接进 ~/.local/bin ----
 if [ "$link" = 1 ]; then
     mkdir -p "$HOME/.local/bin"
-    target="$HOME/.local/bin/x-follower"
-    if [ -e "$target" ] && [ "$(readlink "$target" 2>/dev/null || true)" != "$home/bin/x-follower" ]; then
-        say "提示：$target 已经存在，而且不是这次安装的，没有覆盖。可以直接用 $home/bin/x-follower。"
+    target="$HOME/.local/bin/tidemarx"
+    if [ -e "$target" ] && [ "$(readlink "$target" 2>/dev/null || true)" != "$home/bin/tidemarx" ]; then
+        say "提示：$target 已经存在，而且不是这次安装的，没有覆盖。可以直接用 $home/bin/tidemarx。"
     else
-        ln -sfn "$home/bin/x-follower" "$target"
+        ln -sfn "$home/bin/tidemarx" "$target"
         case ":$PATH:" in
             *":$HOME/.local/bin:"*) ;;
-            *) say "提示：$HOME/.local/bin 不在 PATH 里。把 export PATH=\"\$HOME/.local/bin:\$PATH\" 加进 shell 的配置文件，或者直接用 $home/bin/x-follower。" ;;
+            *) say "提示：$HOME/.local/bin 不在 PATH 里。把 export PATH=\"\$HOME/.local/bin:\$PATH\" 加进 shell 的配置文件，或者直接用 $home/bin/tidemarx。" ;;
         esac
     fi
 fi
@@ -225,23 +225,23 @@ fi
 # ---- 9. 装成了后台服务的，重启它用上新版本（没装就什么也不做）----
 service_restarted=0
 if [ -n "$running_root" ] && [ "$(basename "$running_root")" != "$version" ]; then
-    if "$home/bin/x-follower" service restart --if-installed >"$tmp/service.log" 2>&1; then
+    if "$home/bin/tidemarx" service restart --if-installed >"$tmp/service.log" 2>&1; then
         grep -q "后台服务" "$tmp/service.log" && service_restarted=1
     else
-        say "提示：重启后台服务没有成功，可以稍后执行 x-follower service restart："
+        say "提示：重启后台服务没有成功，可以稍后执行 tidemarx service restart："
         cat "$tmp/service.log" >&2
     fi
 fi
 
 say ""
 if [ -n "$previous" ] && [ "$previous" != "versions/$version" ]; then
-    say "已更新到 x-follower ${version}（家目录 ${home}）。"
+    say "已更新到 tidemarx ${version}（家目录 ${home}）。"
     if [ "$service_restarted" = 1 ]; then
         say "后台服务已重启，用上了 ${version}。"
     elif [ -n "$running_root" ]; then
         say "正在运行的服务还是更新前的版本，重启后才用上 ${version}。"
     fi
 else
-    say "已安装 x-follower ${version}（家目录 ${home}）。"
-    say "下一步：x-follower password 设置网页的登录密码，再 x-follower service install 装成后台服务（或者 x-follower start 在前台运行）。"
+    say "已安装 tidemarx ${version}（家目录 ${home}）。"
+    say "下一步：tidemarx password 设置网页的登录密码，再 tidemarx service install 装成后台服务（或者 tidemarx start 在前台运行）。"
 fi

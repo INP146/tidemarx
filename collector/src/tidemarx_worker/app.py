@@ -34,7 +34,7 @@ def _error(status: int, message: str) -> JSONResponse:
 
 
 def create_app(logins: Logins, jobs: Jobs, lookup: Lookup) -> FastAPI:
-    app = FastAPI(title="x-follower worker", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="tidemarx worker", docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.exception_handler(WorkerError)
     async def worker_error(_: Request, e: WorkerError) -> JSONResponse:

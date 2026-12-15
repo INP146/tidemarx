@@ -15,7 +15,7 @@ import { readReleaseInfo } from "./releaseInfo";
 import { httpWorker } from "./worker";
 import { superviseWorker } from "./workerProcess";
 
-// x-follower start：在前台运行服务（网页和 API，带起采集服务）。设计见 docs/install.md“统一的命令”。
+// tidemarx start：在前台运行服务（网页和 API，带起采集服务）。设计见 docs/install.md“统一的命令”。
 
 const TICK_MS = 60_000;
 
@@ -37,7 +37,7 @@ export async function start(paths: Paths): Promise<number> {
   const supervised = superviseWorker({
     // -I：不让 PYTHONPATH、当前目录等影响 worker 加载哪份代码。
     command: WORKER_PYTHON,
-    args: ["-I", "-m", "x_follower_worker", "--socket", paths.workerSocket, "--data", paths.workerData],
+    args: ["-I", "-m", "tidemarx_worker", "--socket", paths.workerSocket, "--data", paths.workerData],
     cwd: paths.home,
     health: () => worker.health(),
   });
@@ -86,8 +86,8 @@ export async function start(paths: Paths): Promise<number> {
 
   const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
     url = `http://${config.host}:${info.port}`;
-    console.log(`x-follower 在 ${url}，家目录 ${paths.home}`);
-    if (!auth.passwordSet()) console.warn("还没有设置登录密码，网页上谁也登录不了。执行 x-follower password 设置。");
+    console.log(`tidemarx 在 ${url}，家目录 ${paths.home}`);
+    if (!auth.passwordSet()) console.warn("还没有设置登录密码，网页上谁也登录不了。执行 tidemarx password 设置。");
   });
 
   let shuttingDown = false;

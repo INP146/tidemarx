@@ -234,7 +234,7 @@ function Sidebar({ accounts, current, importing, onImport }: NavProps) {
   return (
     <aside className="x-left-rail">
       <div className="x-sidebar">
-        <Link href="/" className="x-logo" aria-label="X Follower 首页">
+        <Link href="/" className="x-logo" aria-label="Tidemarx 首页">
           <FiActivity />
         </Link>
         <nav className="x-nav" aria-label="主导航">
@@ -325,7 +325,7 @@ function MobileBars({ accounts, current, importing, onImport, topbar }: NavProps
         ) : (
           <span />
         )}
-        <Link href="/" className="x-logo" aria-label="X Follower 首页">
+        <Link href="/" className="x-logo" aria-label="Tidemarx 首页">
           <FiActivity />
         </Link>
         <span />

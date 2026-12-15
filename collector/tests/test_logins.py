@@ -4,8 +4,8 @@ from datetime import UTC, datetime, timedelta
 
 from twscrape.utils import utc
 
-from x_follower_worker.errors import WorkerError
-from x_follower_worker.protocol import Login
+from tidemarx_worker.errors import WorkerError
+from tidemarx_worker.protocol import Login
 
 from .conftest import AUTH, COOKIES, CT0
 

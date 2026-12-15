@@ -2,7 +2,7 @@ import os from "node:os";
 import path from "node:path";
 
 // 家目录和其中各个文件的位置，只在这里算（设计见 docs/install.md“家目录”）。
-// 对外只有一个设置：X_FOLLOWER_HOME，没设时是 ~/.x-follower。开发环境由 scripts/dev-env.sh 设成仓库里的 .dev/home。
+// 对外只有一个设置：TIDEMARX_HOME，没设时是 ~/.tidemarx。开发环境由 scripts/dev-env.sh 设成仓库里的 .dev/home。
 // worker 不自己算，由 Node 启动时用命令行参数传给它（workerProcess.ts）。
 
 export interface Paths {
@@ -13,7 +13,7 @@ export interface Paths {
   workerData: string;
   /** worker 监听的 Unix socket，所在目录只有本用户能进。 */
   workerSocket: string;
-  /** 服务的控制 socket：单实例锁，x-follower status 经它问运行中的服务（control.ts）。 */
+  /** 服务的控制 socket：单实例锁，tidemarx status 经它问运行中的服务（control.ts）。 */
   serverSocket: string;
   logs: string;
   /** 后台服务的输出（launchd、systemd 都写到这里）。 */
@@ -43,21 +43,21 @@ export const SCHEMA_FILE = path.join(CODE_ROOT, "schema.sql");
 /** worker 用的 Python：worker 依赖装在 collector/.venv（开发时 scripts/dev-setup.sh，安装时安装脚本用 uv sync 建）。 */
 export const WORKER_PYTHON = path.join(CODE_ROOT, "collector", ".venv", "bin", "python");
 
-/** 家目录：X_FOLLOWER_HOME（相对路径按当前目录算），没设或为空时是 ~/.x-follower。 */
+/** 家目录：TIDEMARX_HOME（相对路径按当前目录算），没设或为空时是 ~/.tidemarx。 */
 export function resolveHome(env: NodeJS.ProcessEnv = process.env): string {
-  return path.resolve(env.X_FOLLOWER_HOME || path.join(os.homedir(), ".x-follower"));
+  return path.resolve(env.TIDEMARX_HOME || path.join(os.homedir(), ".tidemarx"));
 }
 
 export function homePaths(home: string): Paths {
   return {
     home,
-    db: path.join(home, "data", "x-follower.sqlite"),
+    db: path.join(home, "data", "tidemarx.sqlite"),
     workerData: path.join(home, "data", "worker"),
     workerSocket: path.join(home, "run", "worker.sock"),
     serverSocket: path.join(home, "run", "server.sock"),
     logs: path.join(home, "logs"),
     serviceLog: path.join(home, "logs", "server.log"),
     config: path.join(home, "config.env"),
-    launcher: path.join(home, "bin", "x-follower"),
+    launcher: path.join(home, "bin", "tidemarx"),
   };
 }

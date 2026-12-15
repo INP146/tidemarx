@@ -4,7 +4,7 @@
 //
 // 现在只有 build；prepare、check、post-release 和版本机制一起做（见 docs/TODO.md）。
 //
-// build：构建与平台无关的发布物 dist/release/x-follower-<版本>.tar.gz、安装脚本 install.sh 和 SHA256SUMS
+// build：构建与平台无关的发布物 dist/release/tidemarx-<版本>.tar.gz、安装脚本 install.sh 和 SHA256SUMS
 // （内容见 docs/install.md“发布物”）。install.sh 由 scripts/install.sh 填上版本和仓库得到。
 // 同一个提交构建两次结果逐字节相同：文件来自 git 跟踪的文件和构建输出，条目从内存写入（不受磁盘上的权限、
 // 时间影响），按路径排序，权限统一，mtime 用提交时间，不写属主（node-tar 的“Reproducible archives”做法）。
@@ -35,7 +35,7 @@ export const SOURCE_PATHS = [
 /** 构建输出（npm run build）。 */
 export const BUILD_DIRS = ["dist/web", "dist/server"];
 
-/** 发布物根目录里记下版本和提交的文件，x-follower status 读它（src/server/paths.ts 的 RELEASE_FILE）。开发时没有这个文件。 */
+/** 发布物根目录里记下版本和提交的文件，tidemarx status 读它（src/server/paths.ts 的 RELEASE_FILE）。开发时没有这个文件。 */
 export const RELEASE_FILE = "release.json";
 
 function run(cmd: string, args: string[], cwd = ROOT): string {
@@ -104,7 +104,7 @@ function build(allowDirty: boolean) {
   const b = spawnSync("npm", ["run", "build"], { cwd: ROOT, stdio: "inherit" });
   if (b.status !== 0) throw new Error("npm run build 失败");
 
-  const name = `x-follower-${version}`;
+  const name = `tidemarx-${version}`;
   const read = (rel: string): PackFile => ({ path: rel, data: fs.readFileSync(path.join(ROOT, rel)) });
   const files: PackFile[] = [
     ...run("git", ["ls-files", "-z", "--", ...SOURCE_PATHS]).split("\0").filter(Boolean).map(read),
@@ -122,7 +122,7 @@ function build(allowDirty: boolean) {
   fs.writeFileSync(path.join(OUT_DIR, file), archive);
   const installer = Buffer.from(fillInstaller(fs.readFileSync(path.join(ROOT, "scripts", "install.sh"), "utf8"), version, repository));
   fs.writeFileSync(path.join(OUT_DIR, "install.sh"), installer, { mode: 0o755 });
-  // 按文件名排序，和 sha256sum 的输出格式一致（两个空格），install.sh 和 x-follower update 都按这个格式找。
+  // 按文件名排序，和 sha256sum 的输出格式一致（两个空格），install.sh 和 tidemarx update 都按这个格式找。
   fs.writeFileSync(path.join(OUT_DIR, "SHA256SUMS"), `${sha256(installer)}  install.sh\n${sha256(archive)}  ${file}\n`);
   verify(path.join(OUT_DIR, file), name, version);
   console.log(`已构建 ${path.relative(ROOT, path.join(OUT_DIR, file))}（sha256 ${sha256(archive)}）、install.sh 和 SHA256SUMS`);
@@ -140,7 +140,7 @@ function verify(archive: string, topDir: string, version: string) {
     const bad = listFiles(root).filter((f) => /(^|\/)(node_modules|\.venv|__pycache__|\.git)(\/|$)|\.DS_Store$/.test(f));
     if (bad.length > 0) throw new Error(`发布物里混进了不该有的文件：${bad.join("、")}`);
     const help = spawnSync(process.execPath, [path.join(root, "dist", "server", "cli.js"), "help"], { encoding: "utf8" });
-    if (help.status !== 0 || !help.stdout.includes("x-follower")) throw new Error(`发布物里的 x-follower help 没有正常运行：${help.stderr}`);
+    if (help.status !== 0 || !help.stdout.includes("tidemarx")) throw new Error(`发布物里的 tidemarx help 没有正常运行：${help.stderr}`);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

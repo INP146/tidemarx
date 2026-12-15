@@ -68,5 +68,5 @@ jobs:
       - name: Show the service log on failure
         if: failure()
         run: |
-          cat "$HOME/.x-follower/logs/server.log" 2>/dev/null || true
+          cat "$HOME/.tidemarx/logs/server.log" 2>/dev/null || true
           cat .local/try/test-install/*.log 2>/dev/null || true
