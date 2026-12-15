@@ -6,6 +6,8 @@ describe("parseCommand", () => {
     expect(parseCommand(["start"])).toEqual({ command: "start" });
     expect(parseCommand(["password"])).toEqual({ command: "password" });
     expect(parseCommand(["status"])).toEqual({ command: "status" });
+    expect(parseCommand(["update"])).toEqual({ command: "update" });
+    expect(parseCommand(["update", "--version", "1.2.3"])).toEqual({ command: "update", version: "1.2.3" });
   });
 
   it("shows help", () => {
@@ -16,5 +18,7 @@ describe("parseCommand", () => {
     expect(parseCommand([])).toEqual({ error: "缺少命令。" });
     expect(parseCommand(["stop"])).toEqual({ error: "不认识的命令：stop" });
     expect(parseCommand(["status", "--json"])).toEqual({ error: "status 不接受参数：--json" });
+    expect(parseCommand(["update", "--version"])).toEqual({ error: "--version 后面要跟一个版本号，如 1.2.3" });
+    expect(parseCommand(["update", "--version", "latest"])).toEqual({ error: "--version 后面要跟一个版本号，如 1.2.3" });
   });
 });

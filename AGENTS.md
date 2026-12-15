@@ -19,7 +19,7 @@
 - `src/server/`：后端。类型检查用 `tsconfig.server.json`（有 Node 类型，没有 DOM）。
   - `cli.ts`：`x-follower` 命令的入口，分发子命令（start、password、status），由家目录得出路径后交给各命令（见 `docs/install.md`“统一的命令”）。
   - `start.ts`：`x-follower start`，读环境变量（`PORT`、`HOST`）、占住控制 socket、打开数据库、带起 worker、启动 HTTP 服务和每分钟一次的定时采集（worker 就绪时才采）；生产模式下同时提供 `dist/web` 的页面。
-  - `control.ts`：服务的控制 socket（`run/server.sock`）：同一个家目录只能运行一个服务，`status` 经它问运行中的服务。`status.ts`：`x-follower status`。`unixHttp.ts`：经 Unix socket 发 HTTP 请求（worker 和控制 socket 共用）。
+  - `control.ts`：服务的控制 socket（`run/server.sock`）：同一个家目录只能运行一个服务，`status` 和安装脚本经它问运行中的服务（版本、代码目录等）。`status.ts`：`x-follower status`。`update.ts`：`x-follower update`（下载并运行那个版本的安装脚本）。`releaseInfo.ts`：读发布物里的 `release.json`，也是“是不是开发环境”的唯一判断（开发环境拒绝 `update` 等）。`unixHttp.ts`：经 Unix socket 发 HTTP 请求（worker 和控制 socket 共用）。
   - `app.ts`：所有 `/api` 路由（除登录接口外都要先登录；导入和读取，列表见 `docs/architecture.md`“读取接口”；采集见“以后的数据源”），数据库和采集服务从外面传进来，测试时传内存数据库和假 worker。写请求经过 Hono 的 CSRF 中间件。
   - `store.ts`：读写事件：`currentList`（从事件算出当前列表）、`importSnapshot`（比对、写入、核对，在一个事务里完成），以及读取接口用的查询（快照时间线、账号汇总、单人历史）。`previewSnapshot` 是只比对不写入的导入（试跑用，同一条代码路径，算完回滚）。
   - `paths.ts`：家目录（`X_FOLLOWER_HOME`，默认 `~/.x-follower`）和其中数据库、worker 数据、socket、日志的位置，只在这里算（见 `docs/install.md`“家目录”）；还有代码的根目录和 worker 用的 Python。
@@ -48,7 +48,7 @@
   - `tests/`：pytest。
 - 测试文件 `*.test.ts` 放在被测文件旁边。
 - `runtime.env`：固定的 Node、uv 版本和各平台安装包的哈希（Python 的版本在 `collector/.python-version`），见 `docs/install.md`“运行时”。
-- `scripts/`：`release.ts`（发布脚本，现在只有 `build`：构建可复现的发布物，见 `docs/release.md`）、`runtime.sh`（下载、核对运行时，开发和以后的安装脚本共用）、`dev-setup.sh`（准备开发环境）、`dev-env.sh`（把开发环境的运行时放进 PATH，家目录设成 `.dev/home`）、`check-runtime.mjs`（npm 脚本开头核对版本）。`.envrc` 给 direnv 用。
+- `scripts/`：`release.ts`（发布脚本，现在只有 `build`：构建可复现的发布物和填好版本的安装脚本，见 `docs/release.md`）、`install.sh`（安装和更新脚本的原文件，发布时填上版本和仓库，见 `docs/install.md`“安装渠道”）、`runtime.sh`（下载、核对运行时，开发和以后的安装脚本共用）、`dev-setup.sh`（准备开发环境）、`dev-env.sh`（把开发环境的运行时放进 PATH，家目录设成 `.dev/home`）、`check-runtime.mjs`（npm 脚本开头核对版本）。`.envrc` 给 direnv 用。
 - `.dev/`：开发环境的运行时（`tools/`）、uv 缓存和开发用的家目录（`home/`：数据库、worker 数据（含 cookie）、socket），已被 git 忽略。删掉 `tools/` 重跑 `scripts/dev-setup.sh` 就是全新的运行时；删掉 `home/` 就是空的数据。
 - `schema.sql`：当前的表结构，只有这一份。第一版发布前直接改，开发用的数据库（`.dev/home/data/x-follower.sqlite`）删掉重建。
 - 配置：`vite.config.ts` 管前端开发和构建（开发时把 `/api` 转发到 8787 端口）；`vite.server.config.ts` 把后端打包成 `dist/server`（生产运行和发布物用）；`vitest.config.ts` 管测试。
@@ -84,8 +84,11 @@ npm run build
 # 先构建，再以生产模式运行构建好的 dist/server（和安装后一样；同一个进程提供页面和 API；登录 cookie 带 Secure，要经 HTTPS 访问）
 npm start
 
-# 构建发布物 dist/release/x-follower-<版本>.tar.gz 和 SHA256SUMS（工作区要干净；本机试验加 --allow-dirty）
+# 构建发布物 dist/release/x-follower-<版本>.tar.gz、install.sh 和 SHA256SUMS（工作区要干净；本机试验加 --allow-dirty）
 npm run release -- build
+
+# 在干净的环境里试装本地构建的发布物（临时 HOME，不带开发环境的变量；第一次要下载 Node、uv、Python）
+env -i HOME=$PWD/.local/try/<名字> PATH=/usr/bin:/bin sh dist/release/install.sh --from-file dist/release/x-follower-<版本>.tar.gz
 
 # 完整测试（类型检查 + 全部测试，含 worker 的 pytest）
 npm run check

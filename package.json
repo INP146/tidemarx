@@ -1,6 +1,10 @@
 {
   "name": "x-follower",
   "version": "0.0.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/INP146/x-follower.git"
+  },
   "private": true,
   "type": "module",
   "scripts": {

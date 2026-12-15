@@ -8,7 +8,15 @@ let dir: string;
 let socket: string;
 let open: ControlServer[];
 
-const status = (pid: number): ServerStatus => ({ pid, url: "http://127.0.0.1:8787", home: "/srv/xf", startedAt: "2026-01-01T00:00:00.000Z", workerReady: true });
+const status = (pid: number): ServerStatus => ({
+  pid,
+  url: "http://127.0.0.1:8787",
+  home: "/srv/xf",
+  startedAt: "2026-01-01T00:00:00.000Z",
+  workerReady: true,
+  version: "1.0.0",
+  codeRoot: "/srv/xf/versions/1.0.0",
+});
 
 beforeEach(() => {
   // socket 路径有长度上限，放在 /tmp 下。

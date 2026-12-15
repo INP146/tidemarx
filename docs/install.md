@@ -13,7 +13,10 @@
 
 ## 安装渠道
 
-- **唯一的正式渠道是 curl 安装脚本**：`curl -fsSL <地址>/install.sh | sh`。更新用 `x-follower update`，重跑安装脚本也一样（两者走同一段代码，照 Hermes）。
+- **唯一的正式渠道是 curl 安装脚本**：`curl -fsSL https://github.com/<仓库>/releases/latest/download/install.sh | sh`。更新用 `x-follower update`，重跑安装脚本也一样（两者走同一段代码，照 Hermes）。
+  - **安装脚本是每个 Release 的附件**（`scripts/install.sh` 由 `release build` 填上版本和仓库，和发布物一起记进 `SHA256SUMS`），不从仓库 main 上取：脚本和发布物版本一一对应，main 上改到一半、还没发布的脚本不会被用户拿到。`releases/latest/download/` 始终指向最新的正式版。
+  - 脚本只做薄薄一层：下载并核对发布物，解开到 `versions/<版本>/`，再载入发布物自带的 `scripts/runtime.sh`，按它的 `runtime.env` 准备运行时。下载、核对运行时的代码只有 `runtime.sh` 一份，开发环境也用它。
+  - 参数：`--version X.Y.Z` 装指定版本；`--from-file <tarball>` 装本地构建的发布物（同目录要有 `SHA256SUMS`，安装测试用）；`--no-link` 不链接进 `~/.local/bin`。
 - **不做 npm、brew**：`npm i -g` 的前提是用户已有 Node，装上的东西默认用用户的 Node 跑，和“运行时由我们固定”矛盾；brew 的规矩是用它自己的 Node 和 Python。要兼得只能让它们变成“下载并运行安装脚本”的薄入口，多维护一个渠道却没有额外收益。以后真有人要，再按这种薄入口做。
 - **不做 Docker**（至少第一版）：作者自己不想用，宿主机安装已经覆盖了“装到服务器上”。以后有用户要再加，底层的家目录布局和命令可以照搬进镜像。
 - **桌面端（dmg 等）以后再说**：做法照 Hermes，Electron 窗口加载本地服务，第一次打开时调用同一个安装脚本，不另写后端。还要考虑 Apple 的签名和公证。
@@ -24,7 +27,7 @@
 
 ```
 ~/.x-follower/                 权限 700
-  bin/x-follower               命令（一个 sh 启动器），安装时链接到 ~/.local/bin
+  bin/x-follower               命令（安装脚本生成的 sh 启动器，写死了家目录，用 current 的 runtime.env 指定的 Node 运行 current/dist/server/cli.js），链接到 ~/.local/bin
   versions/<版本>/              一个发布版本的全部代码（解开的发布物，见“发布物”），加上安装时建的 node_modules/、collector/.venv/
   current -> versions/<版本>    当前使用的版本；更新时原子地换这个链接
   tools/
@@ -138,9 +141,10 @@ source scripts/dev-env.sh   # 把 .dev/tools 里的 node、npm、uv 放到 PATH 
 
 ## 更新与回退
 
-- `update`：下载新版本到 `versions/<新版本>/`，装好依赖，停服务，换 `current`，启动。启动时按 `docs/data-versioning.md` 升级数据库。新版本起不来就把 `current` 换回去。
-- 保留上一个版本的目录用于回退，更早的删掉。
-- 数据库只升不降：`db.ts` 拒绝打开更新版本写过的库，所以数据库升级后不能简单回退到旧版本，`update` 在升级前先备份数据库文件（`data/backups/`）。
+- `x-follower update [--version X.Y.Z]`：下载那个版本（默认最新的正式版）的 `install.sh` 和 `SHA256SUMS`，核对后运行。新版本装进 `versions/<新版本>/`、依赖装好后才原子地切换 `current`（先建新链接再改名覆盖）。用 curl 下载，和安装时一样认 `https_proxy` 等代理设置。开发环境里拒绝执行（判断只在 `src/server/releaseInfo.ts` 一处：没有 `release.json` 就是开发环境）。
+- 正在运行的服务继续用旧版本：Node 按真实路径找代码目录，`current` 换了也不影响已经启动的进程，重启后才用上新版本（装成后台服务的，`update` 以后会负责重启，见第 7 步的 service）。
+- 保留当前和上一个版本的目录（回退用）、正在运行的服务用的版本，以及它们用到的 Node、uv；其余的删掉。正在运行的版本经控制 socket 问（它报告自己的代码目录）：连续更新两次而不重启时，服务还在用更早的那个目录，删了它页面和 worker 就会坏掉（实测发生过）。服务回答了却说不出代码目录时这次不清理。`status` 在运行的版本和已安装的不同时会写出来。
+- 数据库只升不降：`db.ts` 拒绝打开更新版本写过的库，所以数据库升级后不能简单回退到旧版本。升级前的备份由新版本在打开数据库、发现要迁移时用 SQLite 的备份接口做（`data/backups/`），不由安装脚本复制文件：服务可能正开着库，直接复制 WAL 模式的库文件不安全。现在还没有迁移链，这件事和版本机制一起做（见 `docs/TODO.md`）。
 
 ## 实现顺序
 
@@ -155,7 +159,7 @@ source scripts/dev-env.sh   # 把 .dev/tools 里的 node、npm、uv 放到 PATH 
 7. `install.sh`，以及 `x-follower` 的 service、update、uninstall。
 8. 安装测试脚本和 CI（Ubuntu、macOS），并在一台干净的 macOS 和一台干净的 Linux 上手动从零装一遍、更新一遍、卸载一遍。
 
-## 还没定的
+## 已定的取舍
 
-- 安装脚本本身从哪个地址下载（仓库 main 上的文件，还是每个 Release 附带一份）。
-- Linux 上要不要提供系统级服务（`--system`，开机即启、不依赖登录），照 Hermes 的做法。
+- 安装脚本从每个 Release 的附件下载，不从仓库 main 上取（见“安装渠道”）。
+- Linux 第一版只做 systemd 用户服务，不做系统级服务（`--system`）：开了 linger（`loginctl enable-linger`，给自己的用户开一般不需要 root）以后，用户服务不登录也会开机运行，效果接近系统级，又不需要 root。以后有人需要再加。

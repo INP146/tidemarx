@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { listSync } from "tar";
 import { afterEach, expect, it } from "vitest";
-import { packReproducible, type PackFile, sha256 } from "./release";
+import { fillInstaller, githubRepository, packReproducible, type PackFile, sha256 } from "./release";
 
 const tmp: string[] = [];
 afterEach(() => {
@@ -37,4 +37,17 @@ it("puts everything under one top directory with normalized entries", () => {
   expect(entries.map((e) => e.mode & 0o777)).toEqual([0o755, 0o755, 0o755, 0o644, 0o644]);
   expect(entries.filter((e) => e.type === "File").map((e) => e.mtime)).toEqual([when.getTime(), when.getTime()]);
   expect(new Set(entries.map((e) => e.uid ?? 0))).toEqual(new Set([0]));
+});
+
+it("reads the GitHub repository from package.json", () => {
+  expect(githubRepository("https://github.com/someone/x-follower.git")).toBe("someone/x-follower");
+  expect(githubRepository("git+https://github.com/someone/x-follower")).toBe("someone/x-follower");
+  expect(() => githubRepository("https://example.com/x.git")).toThrow(/不是 GitHub/);
+});
+
+it("fills the version and repository into the installer", () => {
+  const filled = fillInstaller(fs.readFileSync(path.join(import.meta.dirname, "install.sh"), "utf8"), "1.2.3", "someone/x-follower");
+  expect(filled).toContain('XF_VERSION="1.2.3"');
+  expect(filled).toContain('XF_REPOSITORY="someone/x-follower"');
+  expect(() => fillInstaller("#!/bin/sh\n", "1.2.3", "someone/x-follower")).toThrow(/找不到/);
 });

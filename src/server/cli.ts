@@ -10,25 +10,31 @@ export const HELP = `用法：x-follower <命令>
   start      在前台运行服务（网页和 API，带起采集服务），按 Ctrl-C 停止
   password   设置或重设网页的登录密码（已有的登录全部失效）
   status     服务是否在运行、版本、家目录、数据库大小（在运行时退出码 0，没运行时 3）
+  update [--version X.Y.Z]
+             更新到最新的正式版（或指定的版本）；正在运行的服务要重启后才用上新版本
   help       显示这段说明
 
 家目录由环境变量 X_FOLLOWER_HOME 指定，没设时是 ~/.x-follower。`;
 
-export const COMMANDS = ["start", "password", "status"] as const;
+export const COMMANDS = ["start", "password", "status", "update"] as const;
 export type Command = (typeof COMMANDS)[number];
 
-export type Parsed = { command: Command } | { help: true } | { error: string };
+export type Parsed = { command: Command; version?: string } | { help: true } | { error: string };
 
 export function parseCommand(argv: string[]): Parsed {
   const [first, ...rest] = argv;
   if (first === undefined) return { error: "缺少命令。" };
   if (first === "help" || first === "-h" || first === "--help") return { help: true };
   if (!(COMMANDS as readonly string[]).includes(first)) return { error: `不认识的命令：${first}` };
+  if (first === "update" && rest[0] === "--version") {
+    if (rest.length !== 2 || !/^\d+\.\d+\.\d+$/.test(rest[1]!)) return { error: "--version 后面要跟一个版本号，如 1.2.3" };
+    return { command: "update", version: rest[1] };
+  }
   if (rest.length > 0) return { error: `${first} 不接受参数：${rest.join(" ")}` };
   return { command: first as Command };
 }
 
-async function run(command: Command): Promise<number> {
+async function run(command: Command, version: string | undefined): Promise<number> {
   const paths = homePaths(resolveHome());
   // 各命令按需加载：status、password 不必加载服务端的全部代码。
   switch (command) {
@@ -38,6 +44,8 @@ async function run(command: Command): Promise<number> {
       return (await import("./password")).password(paths);
     case "status":
       return (await import("./status")).status(paths);
+    case "update":
+      return (await import("./update")).update(paths, version);
   }
 }
 
@@ -52,7 +60,7 @@ async function main(): Promise<number> {
     return 2;
   }
   try {
-    return await run(parsed.command);
+    return await run(parsed.command, parsed.version);
   } catch (e) {
     console.error(e instanceof Error ? e.message : String(e));
     return 1;

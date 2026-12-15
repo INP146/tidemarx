@@ -9,7 +9,8 @@ import { createCollector } from "./collector";
 import { createProfiles } from "./profiles";
 import { openDatabase } from "./db";
 import { AlreadyRunning, ControlError, type ControlServer, listenControl } from "./control";
-import { type Paths, WEB_DIR, WORKER_PYTHON } from "./paths";
+import { CODE_ROOT, type Paths, WEB_DIR, WORKER_PYTHON } from "./paths";
+import { readReleaseInfo } from "./releaseInfo";
 import { httpWorker } from "./worker";
 import { superviseWorker } from "./workerProcess";
 
@@ -34,6 +35,7 @@ export async function start(paths: Paths): Promise<number> {
     health: () => worker.health(),
   });
 
+  const release = readReleaseInfo();
   // 先占住控制 socket（单实例锁），再碰数据库、带起 worker。
   const startedAt = new Date().toISOString();
   let url = "";
@@ -45,6 +47,8 @@ export async function start(paths: Paths): Promise<number> {
       home: paths.home,
       startedAt,
       workerReady: supervised.ready,
+      version: release?.version ?? null,
+      codeRoot: CODE_ROOT,
     }));
   } catch (e) {
     if (!(e instanceof ControlError)) throw e;

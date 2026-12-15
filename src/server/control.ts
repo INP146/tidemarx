@@ -17,6 +17,10 @@ export const serverStatusSchema = z.object({
   home: z.string(),
   startedAt: z.string(),
   workerReady: z.boolean(),
+  /** 运行中的代码的版本（开发时是 null）和代码目录（真实路径，安装后是 versions/<版本>）。
+   *  安装脚本据此不删掉正在运行的那个版本（scripts/install.sh 第 7 步）。 */
+  version: z.string().nullable(),
+  codeRoot: z.string(),
 });
 export type ServerStatus = z.infer<typeof serverStatusSchema>;
 

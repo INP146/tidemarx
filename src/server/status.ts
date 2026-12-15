@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { queryStatus, type ServerStatus } from "./control";
-import { CODE_ROOT, type Paths, RELEASE_FILE } from "./paths";
+import { CODE_ROOT, type Paths } from "./paths";
+import { readReleaseInfo } from "./releaseInfo";
 
 // x-follower status：服务是否在运行、版本、家目录、数据库大小。不打开数据库（服务没运行时也不建库），
 // 运行中的服务经控制 socket 问（control.ts）。退出码照 LSB 的 status 约定：在运行 0，没运行 3。
@@ -11,13 +12,6 @@ export interface StatusReport {
   codeRoot: string;
   server: ServerStatus | undefined;
   db: { file: string; bytes: number | undefined };
-}
-
-/** 发布物里的版本号（构建时写进 release.json，来自 package.json 的 version）；开发时没有这个文件，是 undefined。 */
-export function codeVersion(file = RELEASE_FILE): string | undefined {
-  if (!fs.existsSync(file)) return undefined;
-  const info = JSON.parse(fs.readFileSync(file, "utf8")) as { version?: unknown };
-  return typeof info.version === "string" ? info.version : undefined;
 }
 
 /** 数据库连同 WAL 文件一共多大；还没建时是 undefined。 */
@@ -50,9 +44,11 @@ export function formatStatus(r: StatusReport): string {
   const server = r.server
     ? `运行中（PID ${r.server.pid}${r.server.url ? `，${r.server.url}` : "，还没开始监听"}，采集服务${r.server.workerReady ? "就绪" : "没有就绪"}，启动于 ${formatLocalTime(r.server.startedAt)}）`
     : "没有运行";
+  const running = r.server && r.server.version !== (r.version ?? null) ? [`        正在运行的是 ${r.server.version ?? "开发版"}，重启后才用上 ${r.version ?? "开发版"}`] : [];
   const db = r.db.bytes === undefined ? `${r.db.file}（还没有建）` : `${r.db.file}（${formatBytes(r.db.bytes)}）`;
   return [
     `服务    ${server}`,
+    ...running,
     `版本    ${r.version ?? `开发版（代码在 ${r.codeRoot}）`}`,
     `家目录  ${r.home}`,
     `数据库  ${db}`,
@@ -64,7 +60,7 @@ export async function status(paths: Paths): Promise<number> {
   console.log(
     formatStatus({
       home: paths.home,
-      version: codeVersion(),
+      version: readReleaseInfo()?.version,
       codeRoot: CODE_ROOT,
       server,
       db: { file: paths.db, bytes: databaseBytes(paths.db) },

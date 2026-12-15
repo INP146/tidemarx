@@ -4,7 +4,8 @@
 //
 // 现在只有 build；prepare、check、post-release 和版本机制一起做（见 docs/TODO.md）。
 //
-// build：构建与平台无关的发布物 dist/release/x-follower-<版本>.tar.gz 和 SHA256SUMS（内容见 docs/install.md“发布物”）。
+// build：构建与平台无关的发布物 dist/release/x-follower-<版本>.tar.gz、安装脚本 install.sh 和 SHA256SUMS
+// （内容见 docs/install.md“发布物”）。install.sh 由 scripts/install.sh 填上版本和仓库得到。
 // 同一个提交构建两次结果逐字节相同：文件来自 git 跟踪的文件和构建输出，条目从内存写入（不受磁盘上的权限、
 // 时间影响），按路径排序，权限统一，mtime 用提交时间，不写属主（node-tar 的“Reproducible archives”做法）。
 // gzip 的字节还取决于 zlib，构建用的 Node 版本固定在 runtime.env，所以同一份 Node 构建出的结果相同。
@@ -72,12 +73,29 @@ export function packReproducible(files: PackFile[], topDir: string, mtime: Date)
   return Buffer.concat([...chunks]);
 }
 
+/** package.json 的 repository.url → GitHub 的 "<所有者>/<仓库名>"。版本号以外，仓库地址也只记在 package.json。 */
+export function githubRepository(url: string | undefined): string {
+  const m = /^(?:git\+)?https:\/\/github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(url ?? "");
+  if (!m) throw new Error(`package.json 的 repository.url 不是 GitHub 仓库地址：${url}`);
+  return m[1]!;
+}
+
+/** 给安装脚本填上版本和仓库。 */
+export function fillInstaller(template: string, version: string, repository: string): string {
+  for (const marker of ['XF_VERSION="@VERSION@"', 'XF_REPOSITORY="@REPOSITORY@"']) {
+    if (!template.includes(marker)) throw new Error(`scripts/install.sh 里找不到 ${marker}`);
+  }
+  return template.replace('XF_VERSION="@VERSION@"', `XF_VERSION="${version}"`).replace('XF_REPOSITORY="@REPOSITORY@"', `XF_REPOSITORY="${repository}"`);
+}
+
 export const sha256 = (data: Buffer) => createHash("sha256").update(data).digest("hex");
 
 function build(allowDirty: boolean) {
   const dirty = run("git", ["status", "--porcelain"]).trim();
   if (dirty && !allowDirty) throw new Error(`工作区有没提交的改动，发布物要对应一个提交：\n${dirty}\n（只在本机试验时可以加 --allow-dirty）`);
-  const version = (JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")) as { version?: string }).version;
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")) as { version?: string; repository?: { url?: string } };
+  const version = pkg.version;
+  const repository = githubRepository(pkg.repository?.url);
   if (!version || !/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`package.json 的 version 不是 X.Y.Z：${version}`);
   const commit = run("git", ["rev-parse", "HEAD"]).trim();
   const mtime = new Date(Number(run("git", ["log", "-1", "--format=%ct"]).trim()) * 1000);
@@ -93,7 +111,7 @@ function build(allowDirty: boolean) {
     ...BUILD_DIRS.flatMap((dir) => listFiles(path.join(ROOT, dir)).map((f) => read(path.posix.join(dir, f.split(path.sep).join("/"))))),
     {
       path: RELEASE_FILE,
-      data: Buffer.from(`${JSON.stringify({ version, commit: allowDirty && dirty ? `${commit}-dirty` : commit }, null, 2)}\n`),
+      data: Buffer.from(`${JSON.stringify({ version, commit: allowDirty && dirty ? `${commit}-dirty` : commit, repository }, null, 2)}\n`),
     },
   ];
 
@@ -102,9 +120,12 @@ function build(allowDirty: boolean) {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const file = `${name}.tar.gz`;
   fs.writeFileSync(path.join(OUT_DIR, file), archive);
-  fs.writeFileSync(path.join(OUT_DIR, "SHA256SUMS"), `${sha256(archive)}  ${file}\n`);
+  const installer = Buffer.from(fillInstaller(fs.readFileSync(path.join(ROOT, "scripts", "install.sh"), "utf8"), version, repository));
+  fs.writeFileSync(path.join(OUT_DIR, "install.sh"), installer, { mode: 0o755 });
+  // 按文件名排序，和 sha256sum 的输出格式一致（两个空格），install.sh 和 x-follower update 都按这个格式找。
+  fs.writeFileSync(path.join(OUT_DIR, "SHA256SUMS"), `${sha256(installer)}  install.sh\n${sha256(archive)}  ${file}\n`);
   verify(path.join(OUT_DIR, file), name, version);
-  console.log(`已构建 ${path.relative(ROOT, path.join(OUT_DIR, file))}（sha256 ${sha256(archive)}）和 SHA256SUMS`);
+  console.log(`已构建 ${path.relative(ROOT, path.join(OUT_DIR, file))}（sha256 ${sha256(archive)}）、install.sh 和 SHA256SUMS`);
   if (allowDirty && dirty) console.log("注意：工作区有没提交的改动（--allow-dirty），这份发布物不对应任何提交，不能发布。");
 }
 
