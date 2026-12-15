@@ -1,0 +1,72 @@
+name: Validate
+
+# 在 PR 和推送 main 时运行（发布流程见 docs/release.md）：
+# - check：准备开发环境（scripts/dev-setup.sh，和本机一样只用 runtime.env 固定的运行时），跑完整测试。
+# - install：在 Ubuntu 和 macOS 上用本地构建的发布物跑安装测试（scripts/test-install.sh --service），
+#   真的注册后台服务（launchd / systemd 用户服务），所以只在 CI 的一次性机器上跑（见 docs/install.md“开发环境 → 测试”）。
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Type check and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Prepare the development environment
+        run: scripts/dev-setup.sh
+
+      - name: Run all tests
+        run: |
+          . scripts/dev-env.sh
+          npm run check
+
+  install:
+    name: Install test (${{ matrix.os }})
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Prepare the development environment
+        run: scripts/dev-setup.sh
+
+      # Runner 进程不在用户的登录会话里，没有 systemd 用户实例。打开 linger 让它启动，再把会话变量交给后面的步骤。
+      - name: Start the systemd user instance
+        if: runner.os == 'Linux'
+        run: |
+          sudo loginctl enable-linger "$USER"
+          runtime_dir="/run/user/$(id -u)"
+          for _ in $(seq 1 50); do
+            [ -S "$runtime_dir/bus" ] && break
+            sleep 0.2
+          done
+          [ -S "$runtime_dir/bus" ] || { echo "systemd 用户实例没有起来" >&2; exit 1; }
+          echo "XDG_RUNTIME_DIR=$runtime_dir" >> "$GITHUB_ENV"
+          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=$runtime_dir/bus" >> "$GITHUB_ENV"
+
+      - name: Install, update, run as a service, uninstall
+        run: |
+          . scripts/dev-env.sh
+          npm run test:install -- --service
+
+      - name: Show the service log on failure
+        if: failure()
+        run: |
+          cat "$HOME/.x-follower/logs/server.log" 2>/dev/null || true
+          cat .local/try/test-install/*.log 2>/dev/null || true

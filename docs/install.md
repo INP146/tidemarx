@@ -136,7 +136,11 @@ source scripts/dev-env.sh   # 把 .dev/tools 里的 node、npm、uv 放到 PATH 
 ### 测试
 
 - `npm run check`：类型检查 + 全部测试（含 worker 的 pytest），现在的范围不变。
-- **安装测试**（`scripts/test-install.sh`）：在干净环境里，用本地构建的发布物从零 `install.sh` → `x-follower password` → `start` 并请求一次 `/api/auth/session` → `update` 到另一个本地构建 → `uninstall`，确认家目录、服务配置、PATH 里的命令都按预期出现和消失。本地在 `.local/` 下的临时 `HOME` 里跑；CI 上用 GitHub Actions 的 Ubuntu 和 macOS 机器各跑一遍。改了 `runtime.env`、家目录布局、安装或更新的代码、`x-follower` 的命令时必须跑；发布前必须通过。
+- **安装测试**（`scripts/test-install.sh`，`npm run test:install`）：构建两个版本的发布物（当前版本和补丁号加一），在干净的环境里（`env -i`，只有 HOME、系统 PATH 和一个 UTF-8 的 locale）走一遍：安装 → `status` → `password` → 写 `config.env` → 启动，请求页面和 `/api/auth/session` → 更新（前台运行的继续用旧版本，`status` 说明；重启后用上新版本，数据还在）→ 停止 → `uninstall`（数据留着）→ 重新安装接着用 → `uninstall --purge`。确认家目录、`current`、PATH 里的命令都按预期出现和消失。
+  - 本地在 `.local/try/test-install/` 下的临时 HOME 里跑，不注册后台服务。网络慢时加 `--seed-tools` 用开发环境里核对过的运行时，省掉下载（卸载后重新安装那一步仍会下载）。跳过的部分在输出里写明，不当成测过。
+  - CI（`.github/workflows/validate.yml`）在 Ubuntu 和 macOS 上用 `--service` 跑：用真实的 HOME（systemd 用户服务只认用户自己的 `~/.config`），以后台服务代替前台运行，并验证更新后服务自动重启。Ubuntu 上先 `loginctl enable-linger` 让 systemd 用户实例起来。
+  - 保留 locale 是有意的：`env -i` 清掉 locale 时，shell 脚本里 `$变量` 紧跟中文的问题看不出来，而真实用户的终端都是 UTF-8（安装脚本因此在最后一步失败过，见 `AGENTS.md`“已知坑”）。
+  - 改了 `runtime.env`、家目录布局、安装或更新的代码、`x-follower` 的命令时必须跑；发布前 CI 上必须通过。
 - `service install` 要真的注册 launchd / systemd，只在 CI 的一次性机器上测，本地测试跳过它，并在输出里写明“跳过了”，不当成通过。
 
 ### 升级运行时

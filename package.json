@@ -22,6 +22,8 @@
     "test": "vitest run",
     "pretest:worker": "node scripts/check-runtime.mjs",
     "test:worker": "uv run --project collector --frozen pytest -q collector",
+    "pretest:install": "node scripts/check-runtime.mjs",
+    "test:install": "sh scripts/test-install.sh",
     "precheck": "node scripts/check-runtime.mjs",
     "check": "npm run typecheck && npm test && npm run test:worker",
     "prerelease": "node scripts/check-runtime.mjs",

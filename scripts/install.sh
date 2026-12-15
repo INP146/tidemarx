@@ -52,7 +52,7 @@ case "$(uname -s)" in
     *) die "只支持 macOS 和 Linux（现在是 $(uname -s)）。" ;;
 esac
 for tool in curl tar uname; do
-    command -v "$tool" >/dev/null 2>&1 || die "需要 $tool。"
+    command -v "$tool" >/dev/null 2>&1 || die "需要 ${tool}。"
 done
 [ "$(id -u)" != 0 ] || say "提示：正在以 root 运行。x-follower 不需要 root，通常应该以平时的用户身份安装。"
 
@@ -235,13 +235,13 @@ fi
 
 say ""
 if [ -n "$previous" ] && [ "$previous" != "versions/$version" ]; then
-    say "已更新到 x-follower $version（家目录 $home）。"
+    say "已更新到 x-follower ${version}（家目录 ${home}）。"
     if [ "$service_restarted" = 1 ]; then
-        say "后台服务已重启，用上了 $version。"
+        say "后台服务已重启，用上了 ${version}。"
     elif [ -n "$running_root" ]; then
-        say "正在运行的服务还是更新前的版本，重启后才用上 $version。"
+        say "正在运行的服务还是更新前的版本，重启后才用上 ${version}。"
     fi
 else
-    say "已安装 x-follower $version（家目录 $home）。"
+    say "已安装 x-follower ${version}（家目录 ${home}）。"
     say "下一步：x-follower password 设置网页的登录密码，再 x-follower service install 装成后台服务（或者 x-follower start 在前台运行）。"
 fi

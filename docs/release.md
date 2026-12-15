@@ -19,8 +19,8 @@
   - 可以由 AI 起草：读本仓库的文档和上一个 tag 以来的差异。
   - 草稿顶部总带一个 `RELEASE_TODO` 审阅标记，人审阅完删掉后，`check --require-notes` 才能通过。
 - **CI 分两条**：
-  - `validate`：在 PR 和推送 main 时运行全部校验与测试。
-  - `publish`：推送 tag 时触发，不重跑测试，只确认被打 tag 的提交在 main 上的 `validate` 已经通过，再构建并创建 Release，已存在的 Release 不覆盖。所以 tag 必须打在已经推送到 main 的提交上。
+  - `validate`（`.github/workflows/validate.yml`，已有）：在 PR 和推送 main 时运行全部测试，并在 Ubuntu 和 macOS 上跑安装测试（`docs/install.md`“开发环境 → 测试”）。
+  - `publish`（还没有，和版本机制一起做）：推送 tag 时触发，不重跑测试，只确认被打 tag 的提交在 main 上的 `validate` 已经通过，再构建并创建 Release，已存在的 Release 不覆盖。所以 tag 必须打在已经推送到 main 的提交上。
 - **已推送的 tag 不移动、不删除。** 校验或构建失败，或者发布后发现问题，修好以后用下一个版本号重新发布。失败的 tag 照常做发布后的收尾。
 
 ## 发版前的手动检查

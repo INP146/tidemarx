@@ -87,8 +87,9 @@ npm start
 # 构建发布物 dist/release/x-follower-<版本>.tar.gz、install.sh 和 SHA256SUMS（工作区要干净；本机试验加 --allow-dirty）
 npm run release -- build
 
-# 在干净的环境里试装本地构建的发布物（临时 HOME，不带开发环境的变量；第一次要下载 Node、uv、Python）
-env -i HOME=$PWD/.local/try/<名字> PATH=/usr/bin:/bin sh dist/release/install.sh --from-file dist/release/x-follower-<版本>.tar.gz
+# 安装测试：构建两个版本的发布物，在干净的临时 HOME 里装、启动、更新、卸载一遍（--seed-tools 省掉下载运行时）。
+# 改了 runtime.env、家目录布局、安装或更新的代码、x-follower 的命令时必须跑；后台服务的部分只在 CI 上跑（--service）
+npm run test:install -- --seed-tools
 
 # 完整测试（类型检查 + 全部测试，含 worker 的 pytest）
 npm run check
@@ -177,4 +178,5 @@ npm run test:worker                       # 只跑 worker
 
 <!-- 平台或库的反直觉行为。每条写：现象、实测环境（系统/版本）、怎么绕开或怎么排查。 -->
 
+- **shell 脚本里 `$变量` 紧跟中文时，UTF-8 的 locale 下会被当成变量名的一部分**（macOS 的 `/bin/sh`，即 bash 3.2；Linux 的 bash 同样）：`"$version（"` 在 `set -u` 下直接报 `unbound variable` 退出。`env -i` 清掉 locale 的测试里看不出来，安装脚本因此在最后一步失败过。紧跟非 ASCII 字符的变量一律写成 `${变量}`，`scripts/shell.test.ts` 检查 `scripts/*.sh`。
 - **`launchctl bootout` 返回后服务还会在 launchd 里留几百毫秒**（macOS 26，Apple Silicon）。这时立刻 `bootstrap` 会失败，而 `launchctl print` 看到的“已加载”是正在卸掉的旧实例，等它卸完就什么都不剩了（重启后台服务时实际发生过）。`service.ts` 在 bootout 之后轮询 `print`，确认不见了再 bootstrap。
