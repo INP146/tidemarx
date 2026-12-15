@@ -275,8 +275,11 @@ Python worker（Node 的子进程，由 Node 启动和重启；只监听本用�
 - `vitest` 4.1.12：升级后跑 `npm test`。
 - `better-sqlite3` 13.2.0：原生模块，升级 Node 主版本后要重新安装依赖。它自带的 SQLite 版本（现在是 3.54.1）随包变化，升级后跑 `npm test`。类型定义 `@types/better-sqlite3` 9.6.0 落后于主版本，但 API 没变，以 `npm run typecheck` 能通过为准。
 - `hono` 4.13.23、`@hono/node-server` 2.1.11：一起升级，升级后跑 `npm run check`，并用 `npm start` 访问一次首页和 `/api/health`。
-- `tsx` 4.23.15：开发和生产都用它直接运行 TS（`npm start`），所以放在 dependencies 里。
+- `tsx` 4.23.15：开发时直接运行 TS（`npm run dev`、`npm run x-follower`）。生产运行的是打包好的 `dist/server`（`docs/install.md`“发布物”），所以它在 devDependencies 里。
+- `tar` 8.0.4：`scripts/release.ts` 打可复现的发布物。7.x 有一批解压时的安全问题（8.0.2 起修复），8.x 是重写过的 API（从内存写条目、`portable`）。升级后跑 `npx vitest run scripts`，并把 `npm run release -- build --allow-dirty` 跑两次，确认 `SHA256SUMS` 相同。
+- 依赖分两类：`dependencies` 只放服务端运行时要用的（安装时 `npm ci --omit=dev` 只装这些），前端的库、构建和测试工具都放 `devDependencies`。
 - `concurrently` 10.0.7：只用于 `npm run dev` 同时启动两个进程。
+- 依赖的安装脚本一律不运行（`package.json` 的 `allowScripts`），理由见 `docs/install.md`“发布物”。
 - `typescript` 7.0.2（原生版 tsc），只负责类型检查，构建不经过它。
 
 worker（`collector/pyproject.toml`）同样固定确切版本，`collector/uv.lock` 带哈希一起提交。`[tool.uv] exclude-newer` 把解析日期定在一个满两周的时间点，传递依赖也按它解析，升级时把它往后挪。

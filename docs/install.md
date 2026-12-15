@@ -25,7 +25,7 @@
 ```
 ~/.x-follower/                 权限 700
   bin/x-follower               命令（一个 sh 启动器），安装时链接到 ~/.local/bin
-  versions/<版本>/              一个发布版本的全部代码：web/、server/、collector/（含 .venv/）、node_modules/
+  versions/<版本>/              一个发布版本的全部代码（解开的发布物，见“发布物”），加上安装时建的 node_modules/、collector/.venv/
   current -> versions/<版本>    当前使用的版本；更新时原子地换这个链接
   tools/
     node-v<版本>-<平台>/         固定版本的 Node
@@ -54,8 +54,14 @@
 
 ## 发布物
 
-- 发布时构建好一个与平台无关的 tarball：构建好的前端（`web/`）、编译好的后端 JS（运行时不再需要 tsx）、worker 源码和 `uv.lock`、`package.json` 和锁文件。附 `SHA256SUMS`，和 `docs/release.md` 的 `build` 一致（同一份代码构建两次逐字节相同）。
-- 放在 GitHub Releases。安装脚本取最新的正式版本（或 `--version` 指定），先核对 `SHA256SUMS` 再解压，然后用固定的 Node 执行 `npm ci --omit=dev` 装运行时依赖（better-sqlite3 下载预编译包；常见平台都有，没有时需要编译工具链，安装脚本给出提示）。
+- 发布时构建好一个与平台无关的 tarball `x-follower-<版本>.tar.gz`，附 `SHA256SUMS`，由 `npm run release -- build`（`scripts/release.ts`）生成，见 `docs/release.md`。解开后的布局和仓库一样，代码里按代码目录找文件的地方（`src/server/paths.ts` 的 `CODE_ROOT`）开发和安装后算法相同：
+  - `dist/web/`：构建好的前端；`dist/server/`：打包好的后端 ESM（`vite.server.config.ts`，入口 `dist/server/cli.js`，运行时不再需要 tsx）。npm 包不打进去，靠安装时的 `npm ci`。
+  - `collector/` 的源码、`pyproject.toml`、`uv.lock`、`.python-version`；`schema.sql`；`package.json` 和锁文件；`runtime.env` 和 `scripts/runtime.sh`（更新时用新版本的清单准备运行时）。
+  - `release.json`：版本和提交，`x-follower status` 读它；开发时没有这个文件，显示“开发版”。
+  - 文件只取 git 跟踪的和构建输出，不会混进 `.venv`、`__pycache__`、`.DS_Store`；`build` 最后解开检查一遍，并运行一次里面的 `x-follower help`。
+- **可复现**：同一个提交构建两次逐字节相同。条目从内存写入、按路径排序、权限统一、mtime 用提交时间、不写属主（node-tar 的 reproducible 做法）。gzip 的字节还取决于 zlib，构建用的是 `runtime.env` 固定的 Node，所以在哪台机器上构建都一样。工作区有没提交的改动时拒绝构建（本机试验可以 `--allow-dirty`，`release.json` 的提交带 `-dirty`）。
+- 放在 GitHub Releases。安装脚本取最新的正式版本（或 `--version` 指定），先核对 `SHA256SUMS` 再解压，然后用固定的 Node 执行 `npm ci --omit=dev`、用固定的 uv 在 `collector/` 里执行 `uv sync --frozen --no-dev` 装运行时依赖。运行时的 npm 依赖只有服务端用的几个（hono、@hono/node-server、better-sqlite3、zod），前端的库都在 devDependencies，构建时已经打进 `dist/web`。
+- **用户机器上不编译、不跑依赖的安装脚本**：npm 11 默认不运行没批准的安装脚本，`package.json` 的 `allowScripts` 把现有的几个明确设成不运行。better-sqlite3 13 的包里自带四个平台的预编译 N-API 二进制（`prebuilds/`），不跑安装脚本也能加载，跨 Node 主版本通用。加新依赖时如果它有安装脚本，`npm install-scripts ls` 会列出来，先想清楚再在 `allowScripts` 里决定。
 - 不像 Hermes 那样克隆 git 仓库再在用户机器上构建：那样要装全部开发依赖、在用户机器上跑构建，出错的地方更多。
 
 ## 统一的命令 `x-follower`

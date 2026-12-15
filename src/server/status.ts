@@ -1,7 +1,6 @@
 import fs from "node:fs";
-import path from "node:path";
 import { queryStatus, type ServerStatus } from "./control";
-import { CODE_ROOT, type Paths } from "./paths";
+import { CODE_ROOT, type Paths, RELEASE_FILE } from "./paths";
 
 // x-follower status：服务是否在运行、版本、家目录、数据库大小。不打开数据库（服务没运行时也不建库），
 // 运行中的服务经控制 socket 问（control.ts）。退出码照 LSB 的 status 约定：在运行 0，没运行 3。
@@ -14,10 +13,11 @@ export interface StatusReport {
   db: { file: string; bytes: number | undefined };
 }
 
-/** 发布版的版本号来自代码目录的 package.json；还没有版本号（开发时）是 undefined。 */
-export function codeVersion(root = CODE_ROOT): string | undefined {
-  const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")) as { version?: unknown };
-  return typeof pkg.version === "string" ? pkg.version : undefined;
+/** 发布物里的版本号（构建时写进 release.json，来自 package.json 的 version）；开发时没有这个文件，是 undefined。 */
+export function codeVersion(file = RELEASE_FILE): string | undefined {
+  if (!fs.existsSync(file)) return undefined;
+  const info = JSON.parse(fs.readFileSync(file, "utf8")) as { version?: unknown };
+  return typeof info.version === "string" ? info.version : undefined;
 }
 
 /** 数据库连同 WAL 文件一共多大；还没建时是 undefined。 */

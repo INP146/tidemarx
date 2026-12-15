@@ -9,7 +9,7 @@ import { createCollector } from "./collector";
 import { createProfiles } from "./profiles";
 import { openDatabase } from "./db";
 import { AlreadyRunning, ControlError, type ControlServer, listenControl } from "./control";
-import { type Paths, WORKER_PYTHON } from "./paths";
+import { type Paths, WEB_DIR, WORKER_PYTHON } from "./paths";
 import { httpWorker } from "./worker";
 import { superviseWorker } from "./workerProcess";
 
@@ -19,7 +19,6 @@ import { superviseWorker } from "./workerProcess";
 const PORT = Number(process.env.PORT ?? 8787);
 const HOST = process.env.HOST ?? "127.0.0.1"; // 只监听本机；远程访问走 Cloudflare Tunnel
 const TICK_MS = 60_000;
-const WEB_DIR = path.relative(process.cwd(), path.join(import.meta.dirname, "../../dist/web"));
 
 export async function start(paths: Paths): Promise<number> {
   // 家目录里的文件（数据库里有密码哈希和会话）只给本用户读写。
@@ -68,8 +67,10 @@ export async function start(paths: Paths): Promise<number> {
 
   // 生产模式下由同一个进程提供前端；开发时前端由 Vite 提供。
   if (process.env.NODE_ENV === "production") {
-    app.use("/*", serveStatic({ root: WEB_DIR }));
-    app.get("/*", serveStatic({ path: path.join(WEB_DIR, "index.html") })); // SPA 回落
+    // serveStatic 的 root 按当前目录的相对路径算。
+    const webRoot = path.relative(process.cwd(), WEB_DIR);
+    app.use("/*", serveStatic({ root: webRoot }));
+    app.get("/*", serveStatic({ path: path.join(webRoot, "index.html") })); // SPA 回落
   }
 
   const server = serve({ fetch: app.fetch, port: PORT, hostname: HOST }, (info) => {

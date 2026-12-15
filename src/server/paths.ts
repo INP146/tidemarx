@@ -18,8 +18,21 @@ export interface Paths {
   logs: string;
 }
 
-/** 代码的根目录：开发时是仓库，安装后是 versions/<版本>/。和家目录无关。 */
+/**
+ * 代码的根目录：开发时是仓库，安装后是 versions/<版本>/。和家目录无关。
+ * 这个文件开发时在 src/server/，发布物里打包进 dist/server/，两处到根目录的层数相同（见 vite.server.config.ts）。
+ * 代码目录里的位置只在这里算。
+ */
 export const CODE_ROOT = path.resolve(import.meta.dirname, "../..");
+
+/** 构建好的前端（生产模式下由服务提供）。 */
+export const WEB_DIR = path.join(CODE_ROOT, "dist", "web");
+
+/** 发布物里记下版本和提交的文件（由 scripts/release.ts 的 build 写入）；开发时没有。 */
+export const RELEASE_FILE = path.join(CODE_ROOT, "release.json");
+
+/** 表结构（db.ts 按它建库、核对结构哈希）。 */
+export const SCHEMA_FILE = path.join(CODE_ROOT, "schema.sql");
 
 /** worker 用的 Python：worker 依赖装在 collector/.venv（开发时 scripts/dev-setup.sh，安装时安装脚本用 uv sync 建）。 */
 export const WORKER_PYTHON = path.join(CODE_ROOT, "collector", ".venv", "bin", "python");

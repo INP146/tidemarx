@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
+import { SCHEMA_FILE } from "./paths";
 
 export type DB = Database.Database;
 
@@ -12,7 +13,6 @@ export type DB = Database.Database;
 // 第一版发布时照 .local/examples（Readling）改成按应用版本的迁移链：数据版本记应用版本，
 // 开发版记 `<上一版>+next`，相邻版本之间一个步骤，已发布版本冻结结构并保存夹具。
 
-const SCHEMA_FILE = path.join(import.meta.dirname, "../../schema.sql");
 
 /** 第一版发布前的数据版本。发布后换成应用版本。 */
 export const DEV_VERSION = "dev";

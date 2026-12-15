@@ -48,10 +48,11 @@
   - `tests/`：pytest。
 - 测试文件 `*.test.ts` 放在被测文件旁边。
 - `runtime.env`：固定的 Node、uv 版本和各平台安装包的哈希（Python 的版本在 `collector/.python-version`），见 `docs/install.md`“运行时”。
-- `scripts/`：`runtime.sh`（下载、核对运行时，开发和以后的安装脚本共用）、`dev-setup.sh`（准备开发环境）、`dev-env.sh`（把开发环境的运行时放进 PATH，家目录设成 `.dev/home`）、`check-runtime.mjs`（npm 脚本开头核对版本）。`.envrc` 给 direnv 用。
+- `scripts/`：`release.ts`（发布脚本，现在只有 `build`：构建可复现的发布物，见 `docs/release.md`）、`runtime.sh`（下载、核对运行时，开发和以后的安装脚本共用）、`dev-setup.sh`（准备开发环境）、`dev-env.sh`（把开发环境的运行时放进 PATH，家目录设成 `.dev/home`）、`check-runtime.mjs`（npm 脚本开头核对版本）。`.envrc` 给 direnv 用。
 - `.dev/`：开发环境的运行时（`tools/`）、uv 缓存和开发用的家目录（`home/`：数据库、worker 数据（含 cookie）、socket），已被 git 忽略。删掉 `tools/` 重跑 `scripts/dev-setup.sh` 就是全新的运行时；删掉 `home/` 就是空的数据。
 - `schema.sql`：当前的表结构，只有这一份。第一版发布前直接改，开发用的数据库（`.dev/home/data/x-follower.sqlite`）删掉重建。
-- 配置：`vite.config.ts` 管前端开发和构建（开发时把 `/api` 转发到 8787 端口）；`vitest.config.ts` 管测试。
+- 配置：`vite.config.ts` 管前端开发和构建（开发时把 `/api` 转发到 8787 端口）；`vite.server.config.ts` 把后端打包成 `dist/server`（生产运行和发布物用）；`vitest.config.ts` 管测试。
+- `dist/`：构建输出（已被 git 忽略）：`web/` 前端、`server/` 后端、`release/` 发布物。
 - `.local/` 只留在本机的文件（已被 git 忽略）：临时脚本、调试输出、截图、下载的数据等，不提交。
 
 ## 构建与测试
@@ -77,9 +78,14 @@ npm run x-follower -- password
 # 服务是否在运行（在运行时退出码 0，没运行时 3）、家目录、数据库大小
 npm run x-follower -- status
 
-# 构建前端，再以生产模式运行（同一个进程提供页面和 API；登录 cookie 带 Secure，要经 HTTPS 访问）
+# 构建前端（dist/web）和后端（dist/server）
 npm run build
+
+# 先构建，再以生产模式运行构建好的 dist/server（和安装后一样；同一个进程提供页面和 API；登录 cookie 带 Secure，要经 HTTPS 访问）
 npm start
+
+# 构建发布物 dist/release/x-follower-<版本>.tar.gz 和 SHA256SUMS（工作区要干净；本机试验加 --allow-dirty）
+npm run release -- build
 
 # 完整测试（类型检查 + 全部测试，含 worker 的 pytest）
 npm run check
@@ -91,7 +97,7 @@ npx vitest run src/archive/userId.test.ts # 只跑单个文件
 npm run test:worker                       # 只跑 worker
 ```
 
-- 加 npm 依赖用开发环境里的 npm（`npm i <包>@<确切版本>`），不用 `npx npm@...` 之类别的版本，免得锁文件格式来回变。
+- 加 npm 依赖用开发环境里的 npm（`npm i <包>@<确切版本>`），不用 `npx npm@...` 之类别的版本，免得锁文件格式来回变。服务端运行时要用的放 `dependencies`，其余（前端的库、构建和测试工具）放 `devDependencies`；有安装脚本的包要在 `allowScripts` 里明确决定（`npm install-scripts ls`，见 `docs/install.md`“发布物”）。
 - 做试验换一个临时家目录，不动 `.dev/home`（里面可能有真实的 cookie）：`X_FOLLOWER_HOME=.local/try/<名字> npm run dev`，数据库、worker 数据、socket 都跟着换。用假 cookie 调添加接口也会真的请求 X，别随手试。
 - 端口被占（本机常开着一个 `npm run dev`）时不要按端口杀进程，换端口、换家目录单独起：`X_FOLLOWER_HOME=.local/try/<名字> PORT=8797 npm run x-follower -- start`（同样带起 worker；同一个家目录已经有服务在运行时会拒绝启动），结束时只杀自己起的进程（按 PID，不按端口）。不要直接 `npx tsx src/server/cli.ts`：绕过了 npm 脚本开头的检查，没 source 过 `dev-env.sh` 时会用错 Node，并在 `~/.x-follower` 建库（发生过一次）。
 - 直接调 worker：`curl --unix-socket "$X_FOLLOWER_HOME/run/worker.sock" http://worker/health`（主机名随便写，worker 不看）。worker 不单独启动；结束 Node 时 worker 跟着退出（Node 被 `kill -9` 也一样）。
