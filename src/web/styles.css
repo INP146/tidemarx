@@ -1733,7 +1733,8 @@ p {
     justify-content: center;
   }
 
-  .x-account-copy,
+  /* 只收起侧边栏底部的账号按钮；弹出菜单和手机抽屉里的账号行照常显示名字。 */
+  .x-account .x-account-copy,
   .x-account-more {
     display: none;
   }
@@ -1887,24 +1888,120 @@ p {
     width: min(75vw, 320px);
     height: 100%;
     overflow-y: auto;
-    padding: max(16px, env(safe-area-inset-top)) 0 max(16px, env(safe-area-inset-bottom));
+    padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
     background: var(--bg);
+    box-shadow: 10px 0 30px rgba(0, 0, 0, 0.24);
     animation: x-drawer-in 0.18s ease-out;
   }
 
   .x-drawer-head {
-    padding: 0 16px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
   }
 
-  .x-drawer-head strong {
-    display: block;
-    margin-top: 8px;
-    font-size: 17px;
+  .x-drawer-head .x-icon-button {
+    border: 1px solid var(--line);
+    font-size: 18px;
+  }
+
+  .x-drawer-identity {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    margin-top: 12px;
+  }
+
+  .x-drawer-identity strong,
+  .x-drawer-identity > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .x-drawer-identity strong {
+    font-size: 20px;
+    font-weight: 800;
+    line-height: 24px;
+  }
+
+  .x-drawer-identity > span {
+    color: var(--muted);
+    font-size: 15px;
+    line-height: 20px;
+  }
+
+  .x-drawer-identity small {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 20px;
+    margin-top: 12px;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .x-drawer-identity b {
+    color: var(--text);
     font-weight: 700;
   }
 
-  .x-drawer-head span {
+  .x-drawer-nav {
+    display: flex;
+    flex-direction: column;
+    margin: 16px -8px 0;
+  }
+
+  .x-drawer-nav a,
+  .x-drawer-import {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    min-height: 54px;
+    padding: 0 8px;
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 25px;
+    text-align: left;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .x-drawer-nav a:active,
+  .x-drawer-import:not(:disabled):active {
+    background: var(--hover);
+  }
+
+  .x-drawer-nav svg,
+  .x-drawer-import svg {
+    flex: 0 0 24px;
+    width: 24px;
+    height: 24px;
+    stroke-width: 2;
+  }
+
+  .x-drawer-nav a[aria-current="page"] svg {
+    stroke-width: 2.8;
+  }
+
+  .x-drawer-accounts {
+    margin: 8px -16px 0;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+
+  .x-drawer-accounts h2 {
+    padding: 8px 16px 4px;
     color: var(--muted);
+    font-size: 14px;
+    font-weight: 400;
+  }
+
+  .x-drawer-import {
+    width: calc(100% + 16px);
+    margin: auto -8px 0;
+    padding-top: 4px;
+    border-top: 1px solid var(--line);
+    font-size: 17px;
   }
 
   .x-toast {

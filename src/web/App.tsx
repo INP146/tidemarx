@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { FiActivity, FiBell, FiCheck, FiHome, FiList, FiMoreHorizontal, FiSettings, FiUpload, FiUserCheck, FiUsers } from "react-icons/fi";
+import { FiActivity, FiBell, FiCheck, FiHome, FiList, FiMoreHorizontal, FiSettings, FiUpload, FiUserCheck, FiUsers, FiX } from "react-icons/fi";
 import { Link, Redirect, Route, Switch, useLocation } from "wouter";
 import { readSnapshot } from "../archive";
 import { openZipArchive } from "../archive/zip";
@@ -239,7 +239,7 @@ function AccountMenu({ accounts, current, onImport }: { accounts: AccountSummary
   );
 }
 
-/** 手机上：顶栏（头像打开抽屉）+ 底部导航。 */
+/** 手机上：顶栏（头像打开抽屉：当前账号、带文字的导航、切换账号、导入）+ 底部导航。 */
 function MobileBars({ accounts, current, importing, onImport }: NavProps) {
   const sections = useSections(current);
   const [drawer, setDrawer] = useState(false);
@@ -257,7 +257,7 @@ function MobileBars({ accounts, current, importing, onImport }: NavProps) {
     <>
       <header className="x-mobile-topbar">
         {current ? (
-          <button type="button" className="x-icon-button" onClick={() => setDrawer(true)} aria-label="切换账号">
+          <button type="button" className="x-icon-button" onClick={() => setDrawer(true)} aria-label="打开侧栏" aria-expanded={drawer}>
             <Avatar name={displayName(current)} size={32} />
           </button>
         ) : (
@@ -290,15 +290,54 @@ function MobileBars({ accounts, current, importing, onImport }: NavProps) {
       {drawer && (
         <div className="x-drawer-layer">
           <button type="button" className="x-drawer-backdrop" onClick={() => setDrawer(false)} aria-label="关闭侧栏" />
-          <aside className="x-drawer" role="dialog" aria-modal="true" aria-label="账号">
+          <aside className="x-drawer" role="dialog" aria-modal="true" aria-label="侧栏">
+            <div className="x-drawer-head">
+              {current ? <Avatar name={displayName(current)} size={48} /> : <span />}
+              <button autoFocus type="button" className="x-icon-button" onClick={() => setDrawer(false)} aria-label="关闭侧栏" title="关闭">
+                <FiX />
+              </button>
+            </div>
             {current && (
-              <div className="x-drawer-head">
-                <Avatar name={displayName(current)} />
+              <div className="x-drawer-identity">
                 <strong>{displayName(current)}</strong>
                 <span>@{current.username}</span>
+                <small>
+                  <span>
+                    <b>{formatCount(current.following)}</b> Following
+                  </span>
+                  <span>
+                    <b>{formatCount(current.followers)}</b> Follower
+                  </span>
+                </small>
               </div>
             )}
-            <AccountMenu accounts={accounts} current={current} onImport={onImport} />
+            <nav className="x-drawer-nav" aria-label="侧栏导航">
+              {sections.map((s) => (
+                <Link key={s.href} href={s.href} aria-current={s.active ? "page" : undefined}>
+                  {s.icon}
+                  <span>{s.label}</span>
+                </Link>
+              ))}
+            </nav>
+            {accounts.length > 1 && (
+              <div className="x-drawer-accounts">
+                <h2>切换账号</h2>
+                {accounts.map((a) => (
+                  <Link key={a.id} href={`/accounts/${a.id}`} className="x-menu-item">
+                    <Avatar name={displayName(a)} />
+                    <span className="x-account-copy">
+                      <strong>{displayName(a)}</strong>
+                      <span>@{a.username}</span>
+                    </span>
+                    {a.id === current?.id ? <FiCheck /> : <span />}
+                  </Link>
+                ))}
+              </div>
+            )}
+            <button type="button" className="x-drawer-import" disabled={importing} onClick={onImport}>
+              <FiUpload />
+              <span>{importing ? "导入中…" : "导入一份归档"}</span>
+            </button>
           </aside>
         </div>
       )}
