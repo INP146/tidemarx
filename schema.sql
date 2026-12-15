@@ -80,7 +80,7 @@ CREATE TABLE profiles (
 
 -- ---- 登录（设计见 docs/architecture.md「登录」） ----
 
--- 网页的登录密码，只有一行。用 `npm run password` 在服务器上设置，网页上不能设。
+-- 网页的登录密码，只有一行。用 `x-follower password` 在服务器上设置，网页上不能设。
 CREATE TABLE auth_password (
   id         INTEGER PRIMARY KEY CHECK (id = 1),
   hash       TEXT NOT NULL,                 -- scrypt$N$r$p$<salt>$<hash>（base64url）

@@ -13,6 +13,8 @@ export interface Paths {
   workerData: string;
   /** worker 监听的 Unix socket，所在目录只有本用户能进。 */
   workerSocket: string;
+  /** 服务的控制 socket：单实例锁，x-follower status 经它问运行中的服务（control.ts）。 */
+  serverSocket: string;
   logs: string;
 }
 
@@ -33,6 +35,7 @@ export function homePaths(home: string): Paths {
     db: path.join(home, "data", "x-follower.sqlite"),
     workerData: path.join(home, "data", "worker"),
     workerSocket: path.join(home, "run", "worker.sock"),
+    serverSocket: path.join(home, "run", "server.sock"),
     logs: path.join(home, "logs"),
   };
 }

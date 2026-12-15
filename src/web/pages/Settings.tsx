@@ -62,7 +62,7 @@ export function SettingsPage({ accounts }: { accounts: AccountSummary[] }) {
   );
 }
 
-/** 退出登录。密码只能在服务器上用 npm run password 改（改了以后所有设备都要重新登录）。 */
+/** 退出登录。密码只能在服务器上用 x-follower password 改（改了以后所有设备都要重新登录）。 */
 function LoginSection() {
   const [error, setError] = useState<string | null>(null);
   return (
@@ -75,7 +75,7 @@ function LoginSection() {
       }
     >
       <p className="x-settings-intro">
-        登录 30 天不用会过期。要改密码，在运行服务的机器上到项目目录执行 <code>npm run password</code>，改完所有设备都要重新登录。
+        登录 30 天不用会过期。要改密码，在运行服务的机器上执行 <code>x-follower password</code>，改完所有设备都要重新登录。
       </p>
       {error && <p className="x-form-error">{error}</p>}
     </Section>

@@ -15,9 +15,8 @@
   - 加 MIT 的 `LICENSE`；外壳样式搬自 ArchiveX（MIT），保留它的版权声明。
   - 写 `README`（只用中文）：功能、安装、截图，以及风险说明：自动采集走非官方接口（twscrape），可能让 X 账号受限；cookie 等于账号权限；默认只用官方归档。
   - 公开前再扫一遍 git 历史，确认没有从真实数据里复制来的 ID（规则见 `AGENTS.md`“构建与测试”）。
-- **`x-follower` 命令（安装方式的前置）**：开发环境的运行时、家目录、由 Node 带起 worker 都已经和安装后一样。还差 `docs/install.md`“实现顺序”的第 5 步：`x-follower` 命令的骨架（start、password、status），`npm run password` 并进来。做完更新 `AGENTS.md`“构建与测试”。
 - **还没在 Linux 上准备过开发环境**：`scripts/dev-setup.sh` 只在 macOS arm64 上跑过。Linux x64、arm64 的 Node、uv 哈希照官方校验文件记了，但没实际下载、解压、跑过 `npm run check`。有一台 Linux（或 CI）时跑一遍，再删掉这一项。
-- **还没有安装方式**：现在只能克隆仓库用开发方式跑。设计见 `docs/install.md`（curl 安装脚本、家目录、固定版本的运行时、`x-follower` 命令和后台服务）。等 `x-follower` 命令那一项做完，再按其中“实现顺序”的 6–8 做，“还没定的”几项在动手前定下来。作者自己的部署（哪台机器、Cloudflare Tunnel 怎么配、要不要再挡一层 Access、数据库怎么备份）在这之后由作者决定。
+- **还没有安装方式**：现在只能克隆仓库用开发方式跑。设计见 `docs/install.md`（curl 安装脚本、家目录、固定版本的运行时、`x-follower` 命令和后台服务）。开发环境和进程结构（“实现顺序”的 1–5）已经做完，接着按 6–8 做，“还没定的”几项在动手前定下来。作者自己的部署（哪台机器、Cloudflare Tunnel 怎么配、要不要再挡一层 Access、数据库怎么备份）在这之后由作者决定。
 
 ## 暂缓的改进
 

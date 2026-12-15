@@ -1,0 +1,97 @@
+import fs from "node:fs";
+import path from "node:path";
+import { serve } from "@hono/node-server";
+import { serveStatic } from "@hono/node-server/serve-static";
+import { Hono } from "hono";
+import { createApi } from "./app";
+import { createAuth } from "./auth";
+import { createCollector } from "./collector";
+import { createProfiles } from "./profiles";
+import { openDatabase } from "./db";
+import { AlreadyRunning, ControlError, type ControlServer, listenControl } from "./control";
+import { type Paths, WORKER_PYTHON } from "./paths";
+import { httpWorker } from "./worker";
+import { superviseWorker } from "./workerProcess";
+
+// x-follower start：在前台运行服务（网页和 API，带起采集服务）。设计见 docs/install.md“统一的命令”。
+
+// 端口和监听地址以后放进家目录的 config.env。
+const PORT = Number(process.env.PORT ?? 8787);
+const HOST = process.env.HOST ?? "127.0.0.1"; // 只监听本机；远程访问走 Cloudflare Tunnel
+const TICK_MS = 60_000;
+const WEB_DIR = path.relative(process.cwd(), path.join(import.meta.dirname, "../../dist/web"));
+
+export async function start(paths: Paths): Promise<number> {
+  // 家目录里的文件（数据库里有密码哈希和会话）只给本用户读写。
+  process.umask(0o077);
+  fs.mkdirSync(paths.home, { recursive: true });
+  // 采集服务（twscrape worker）由这个进程带起和监视（workerProcess.ts）。它没就绪时网页照常可用，只是不能采集。
+  const worker = httpWorker(paths.workerSocket);
+  const supervised = superviseWorker({
+    // -I：不让 PYTHONPATH、当前目录等影响 worker 加载哪份代码。
+    command: WORKER_PYTHON,
+    args: ["-I", "-m", "x_follower_worker", "--socket", paths.workerSocket, "--data", paths.workerData],
+    cwd: paths.home,
+    health: () => worker.health(),
+  });
+
+  // 先占住控制 socket（单实例锁），再碰数据库、带起 worker。
+  const startedAt = new Date().toISOString();
+  let url = "";
+  let control: ControlServer;
+  try {
+    control = await listenControl(paths.serverSocket, () => ({
+      pid: process.pid,
+      url,
+      home: paths.home,
+      startedAt,
+      workerReady: supervised.ready,
+    }));
+  } catch (e) {
+    if (!(e instanceof ControlError)) throw e;
+    console.error(e instanceof AlreadyRunning ? `${e.message}没有再启动一个。` : `没有启动：${e.message}`);
+    return 1;
+  }
+  const db = openDatabase(paths.db);
+  supervised.start();
+  const collector = createCollector(db, worker);
+  const profiles = createProfiles(db, worker);
+  collector.recoverInterrupted();
+  // 每分钟看一次有没有到点要采集的账号。worker 没就绪（刚启动、正在重启）时跳过，免得白白用掉一次排期。
+  const ticker = setInterval(() => {
+    if (supervised.ready) collector.tick();
+  }, TICK_MS);
+  // 生产环境经 HTTPS 访问（Cloudflare Tunnel 或反向代理），登录 cookie 带 Secure；开发时是 http://localhost。
+  const auth = createAuth(db, { secureCookie: process.env.NODE_ENV === "production" });
+  const app = new Hono();
+  app.route("/api", createApi(db, collector, profiles, auth));
+
+  // 生产模式下由同一个进程提供前端；开发时前端由 Vite 提供。
+  if (process.env.NODE_ENV === "production") {
+    app.use("/*", serveStatic({ root: WEB_DIR }));
+    app.get("/*", serveStatic({ path: path.join(WEB_DIR, "index.html") })); // SPA 回落
+  }
+
+  const server = serve({ fetch: app.fetch, port: PORT, hostname: HOST }, (info) => {
+    url = `http://${HOST}:${info.port}`;
+    console.log(`x-follower 在 ${url}，家目录 ${paths.home}`);
+    if (!auth.passwordSet()) console.warn("还没有设置登录密码，网页上谁也登录不了。执行 x-follower password 设置。");
+  });
+
+  let shuttingDown = false;
+  const shutdown = () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    clearInterval(ticker);
+    // 进行中的采集不等：下次启动时会记为中断。
+    server.close();
+    void Promise.allSettled([supervised.stop(), control.close()]).finally(() => {
+      db.close();
+      process.exit(0);
+    });
+  };
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
+  // 一直运行到收到信号；shutdown 自己退出进程。
+  return new Promise<never>(() => {});
+}

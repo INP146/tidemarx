@@ -1,7 +1,7 @@
-import { request as httpRequest } from "node:http";
 import { z } from "zod";
 import { type CollectProgress, handleSchema, proxySchema, type XCookies, xCookiesSchema } from "../shared/collector";
 import { userIdSchema } from "../shared/userId";
+import { type RawResponse, sendOverSocket } from "./unixHttp";
 
 // Node 访问 Python worker（twscrape）的唯一入口。worker 只监听一个 Unix socket（所在目录只有本用户能进），只由 Node 访问；
 // 不监听 TCP 端口，所以本机别的用户的程序调不到它（见 collector/src/x_follower_worker/__main__.py、docs/install.md）。
@@ -170,46 +170,6 @@ export interface HttpWorkerOptions {
 
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/** 一次 HTTP 请求的结果：连上了就有状态码和响应体（不管状态码是什么）。 */
-interface RawResponse {
-  status: number;
-  text: string;
-}
-
-/**
- * 经 Unix socket 发一个 HTTP 请求。用 Node 自带的 node:http（原生支持 socketPath）；
- * 全局 fetch 要连 socket 得另装 undici，而它和 Node 内置的那份版本不一定一致。
- * 没收到完整响应（连不上、超时、中途断开）就 reject。
- */
-function send(socketPath: string, method: string, path: string, body: unknown, timeoutMs: number): Promise<RawResponse> {
-  const payload = body === undefined ? undefined : JSON.stringify(body);
-  return new Promise((resolve, reject) => {
-    const req = httpRequest(
-      {
-        socketPath,
-        method,
-        path,
-        headers: {
-          host: "worker",
-          ...(payload === undefined ? {} : { "content-type": "application/json", "content-length": Buffer.byteLength(payload) }),
-        },
-        signal: AbortSignal.timeout(timeoutMs),
-      },
-      (res) => {
-        const chunks: Buffer[] = [];
-        res.on("data", (c: Buffer) => chunks.push(c));
-        res.on("end", () => resolve({ status: res.statusCode ?? 0, text: Buffer.concat(chunks).toString("utf8") }));
-        res.on("error", reject);
-        res.on("close", () => {
-          if (!res.complete) reject(new Error("响应没收完连接就断了"));
-        });
-      },
-    );
-    req.on("error", reject);
-    req.end(payload);
-  });
-}
-
 /** 连不上时给人看的原因。 */
 function unreachableReason(e: unknown): string {
   const err = e as { name?: string; code?: string; cause?: { name?: string } };
@@ -226,7 +186,7 @@ export function httpWorker(socketPath: string, options: HttpWorkerOptions = {}):
   async function call<T>(method: string, path: string, schema: z.ZodType<T>, body?: unknown, timeoutMs = SHORT_TIMEOUT_MS): Promise<T> {
     let res: RawResponse;
     try {
-      res = await send(socketPath, method, path, body, timeoutMs);
+      res = await sendOverSocket(socketPath, method, path, body, timeoutMs);
     } catch (e) {
       throw new WorkerUnreachable(`连不上采集服务 ${socketPath}（${unreachableReason(e)}）。`);
     }

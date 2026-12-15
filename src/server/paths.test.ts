@@ -22,6 +22,7 @@ it("puts everything under the home directory", () => {
     db: "/srv/xf/data/x-follower.sqlite",
     workerData: "/srv/xf/data/worker",
     workerSocket: "/srv/xf/run/worker.sock",
+    serverSocket: "/srv/xf/run/server.sock",
     logs: "/srv/xf/logs",
   });
 });

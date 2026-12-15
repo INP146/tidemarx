@@ -2,7 +2,7 @@ import { type FormEvent, useState } from "react";
 import { FiActivity } from "react-icons/fi";
 import { errorMessage, login } from "../api";
 
-/** 登录页：没有会话时代替整个外壳显示。密码只能在服务器上用 `npm run password` 设置。 */
+/** 登录页：没有会话时代替整个外壳显示。密码只能在服务器上用 `x-follower password` 设置。 */
 export function LoginPage({ passwordSet, onLoggedIn }: { passwordSet: boolean; onLoggedIn: () => void }) {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -51,7 +51,7 @@ export function LoginPage({ passwordSet, onLoggedIn }: { passwordSet: boolean; o
           </form>
         ) : (
           <p className="x-login-hint">
-            服务器上还没有设置密码。在运行服务的机器上，到项目目录执行 <code>npm run password</code>，设好后刷新这个页面。
+            服务器上还没有设置密码。在运行服务的机器上执行 <code>x-follower password</code>，设好后刷新这个页面。
           </p>
         )}
       </div>

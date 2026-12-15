@@ -1,6 +1,6 @@
-# 安装与运行（设计，还没实现）
+# 安装与运行（设计；开发环境和进程结构已实现，安装方式还没做）
 
-别人怎么把 x-follower 装到自己的机器上、怎么常驻和更新，以及开发环境怎么和它对应。现在只有开发方式（克隆仓库、`npm run dev`），本文是第一版发布前要做到的样子。整体架构见 `docs/architecture.md`，发布流程见 `docs/release.md`。
+别人怎么把 x-follower 装到自己的机器上、怎么常驻和更新，以及开发环境怎么和它对应。现在只有开发方式（克隆仓库、`npm run dev`），本文是第一版发布前要做到的样子；进度见 `docs/TODO.md`。整体架构见 `docs/architecture.md`，发布流程见 `docs/release.md`。
 
 参考的成熟做法是 Hermes Agent（NousResearch/hermes-agent）：同样是“常驻服务 + 依赖 Python 环境 + 以后可能有桌面端”。它的安装脚本 `scripts/install.sh`：一个家目录 `~/.hermes` 装下代码、数据和工具；下载固定版本的 uv 并核对哈希，只用自己下载的那份；用 uv 准备 Python，依赖按 `uv.lock` 带哈希安装；命令放进 `~/.local/bin`；后台服务由 `hermes gateway install` 生成（macOS 用 launchd，Linux 用 systemd 用户服务）；桌面端是 Electron 外壳，第一次打开时调用同一个安装脚本。下面和它不同的地方都写明了理由。
 
@@ -33,6 +33,7 @@
     python/                    uv 下载的固定版本 Python（UV_PYTHON_INSTALL_DIR）
   cache/                       uv 的缓存（UV_CACHE_DIR），卸载时一起删，不留在 ~/.cache
   data/                        x-follower.sqlite、worker/（采集账号的 cookie 库）
+  run/server.sock              服务的控制 socket（单实例锁、status 用）
   run/worker.sock              worker 的 socket
   logs/                        服务日志
   config.env                   端口等配置，权限 600
@@ -61,13 +62,15 @@
 
 ```sh
 x-follower start              # 前台运行服务（网页 + API，带起 worker）
-x-follower password           # 设置或重设登录密码（现在的 npm run password）
-x-follower status             # 是否在运行、版本、家目录、数据库大小
+x-follower password           # 设置或重设登录密码
+x-follower status             # 是否在运行、版本、家目录、数据库大小（在运行时退出码 0，没运行时 3）
 x-follower service install    # 装成后台服务并启动；uninstall 卸掉
 x-follower update             # 更新到最新版本
 x-follower uninstall          # 卸掉服务和代码；数据默认保留，--purge 才删
 ```
 
+- **命令的实现**：入口是 `src/server/cli.ts`，start、password、status 已经有（开发时 `npm run x-follower -- <命令>`），service、update、uninstall 在第 7 步加。子命令自己分发，不用 commander 之类的库：命令只有几个，它们的帮助文本是英文的，要汉化得覆盖内部格式。参数错误退出码 2。
+- **同一个家目录只能运行一个服务**：`start` 先占住 `run/server.sock`（控制 socket）再打开数据库、带起 worker。能连上就说明已经有服务在运行，拒绝启动并给出它的 PID 和网址；连不上（上次被 kill -9 留下的）就删掉重来。不用 PID 文件：PID 会被别的进程复用，“文件里的 PID 还活着”不等于服务还在。`status` 经同一个 socket 问运行中的服务（PID、网址、采集服务是否就绪、启动时间），不打开数据库，服务没运行时也不会建库。目录权限的要求和 worker 的 socket 一样。
 - **一个服务，Node 带起 worker**（`src/server/workerProcess.ts`）：用户和服务管理器只看到一个服务。开发时一样（见“开发环境”）。
   - Node 启动时以 `collector/.venv/bin/python -I -m x_follower_worker --socket <家目录>/run/worker.sock --data <家目录>/data/worker` 启动 worker。路径由 Node 算好传进去，worker 不读 `X_FOLLOWER_HOME`；命令行参数是两者之间的内部约定，不是给用户的配置。`-I` 让 `PYTHONPATH`、当前目录影响不到加载哪份代码。
   - 健康检查通过才算就绪；定时采集只在就绪时进行（刚启动、正在重启时跳过，不白白用掉一次排期）。
@@ -111,7 +114,8 @@ source scripts/dev-env.sh   # 把 .dev/tools 里的 node、npm、uv 放到 PATH 
 - `npm run dev` = Vite（前端，5173）+ 后端（`tsx watch`，监听 8787）。worker 由 Node 带起、走 `.dev/home/run/worker.sock`，和安装后一样，没有另起的 worker 进程。`tsx watch --include 'collector/src/**/*.py'` 让改了 worker 的 Python 代码时也重启 Node，worker 跟着换成新代码；Node 里没有开发模式的分支。
 - worker 用 `collector/.venv` 的 Python 直接启动，不经过 `uv run`（和安装后一样）；`npm run dev`、`server`、`start` 开头先 `uv sync --frozen`，`uv.lock` 变了也不会带着旧依赖跑。
 - 在终端按 Ctrl-C 时，`concurrently` 会再给后端补一个 SIGTERM，`tsx watch` 收到第二个信号就直接 SIGKILL 掉 Node（日志里有 “Force killing”）。这时 worker 靠标准输入的管道断开自己退出，不会留下。
-- 命令也和安装后一样，通过 `npm run x-follower -- <子命令>` 调用：`password`、`status` 等。现在零散的 `npm run password` 并进去。`service`、`update`、`uninstall` 在开发环境里拒绝执行（开发环境不装成后台服务、不自更新）。
+- 命令也和安装后一样，通过 `npm run x-follower -- <子命令>` 调用：`start`、`password`、`status`（`npm run dev` 里的后端就是 `start`）。以后加的 `service`、`update`、`uninstall` 在开发环境里拒绝执行（开发环境不装成后台服务、不自更新）。
+- `status` 的“版本”在开发时显示“开发版”和代码目录：版本号来自代码目录的 `package.json`，发布构建时才写进去（见 `docs/release.md`）。
 - 端口被占时换端口：`config.env` 或 `PORT=8797`，配一个临时家目录，就不会和常开的 `npm run dev` 抢 socket 和数据库。
 
 ### 测试
