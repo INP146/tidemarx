@@ -7,3 +7,6 @@ dist/
 data/
 collector/.venv/
 __pycache__/
+
+# 开发环境（scripts/dev-setup.sh 准备的运行时、开发用的家目录）
+.dev/

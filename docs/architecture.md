@@ -173,7 +173,7 @@ Python worker（常驻，只监听 127.0.0.1，只由 Node 访问）
 - **worker 不碰业务库**：比对、写事件、写完核对都在 `store.ts` 的一个事务里，表结构只在 `schema.sql` 定义、由 `db.ts` 管版本。Python 直接写表，就要再实现一遍比对和核对，表结构变了它也发现不了。
 - **对 X 的请求只从一个进程发出**：定时采集和按需查资料共用同一个 worker，请求节奏只有一个管理者。各账号池各自控制节奏，worker 里另有一个全局上限（所有池都从同一个出口 IP 发请求）。
 - **worker 不存业务状态**：要追踪哪些账号、哪些 ID 缺资料，都由 Node 在任务里给出。worker 只存 twscrape 的账号库，和一张登记采集账号的表（见“采集账号与分工”）。
-- worker 放在本仓库 `collector/` 下，自带 `pyproject.toml` 和 `uv.lock`（Python 3.13，用 uv 管理）。HTTP 层用 FastAPI + uvicorn，只监听 127.0.0.1，端口由 `X_FOLLOWER_WORKER_PORT` 指定（默认 8788）。协议以 `src/server/worker.ts` 的 zod schema 为准，Python 端在 `collector/src/x_follower_worker/protocol.py` 用 pydantic 写对应的模型（JSON 里是 camelCase）。
+- worker 放在本仓库 `collector/` 下，自带 `pyproject.toml` 和 `uv.lock`（Python 版本见 `collector/.python-version`，用 uv 管理）。HTTP 层用 FastAPI + uvicorn，只监听 127.0.0.1，端口由 `X_FOLLOWER_WORKER_PORT` 指定（默认 8788）。协议以 `src/server/worker.ts` 的 zod schema 为准，Python 端在 `collector/src/x_follower_worker/protocol.py` 用 pydantic 写对应的模型（JSON 里是 camelCase）。
 - **契约测试**：`collector/contract/` 里每条消息一份 JSON 样例，分合法（`valid`）和非法（`invalid`，每条写明原因）。`src/server/workerContract.test.ts`（zod）和 `collector/tests/test_contract.py`（pydantic）都必须接受全部合法样例、拒绝全部非法样例；两边都核对“每个样例文件都有对应的 schema”，加消息时漏了哪边就失败。worker 发出去的消息另外做往返检查：pydantic 读进来再输出必须和样例逐字一致。
 - **两边的严格程度**：pydantic 用 strict（不把 `"3"` 当整数、不把时间戳当时间）且不允许多余字段，正则用默认的 Rust 引擎（`$` 和 JS 一样只匹配末尾）。Node 的请求体用 `z.strictObject`，发出前按协议重新组装再校验（cookie 只取两项）；Node 读响应时忽略多余字段，worker 以后加字段不会让 Node 失败。唯一有意的不一致是登录状态：Node 把不认识的状态当作失效（`worker.test.ts` 覆盖），这条不放进契约样例。
 - 进程由 launchd 或 systemd 托管，和 Node 进程一样。worker 没起来时网页照常可用，只是不能采集、不能查资料。
@@ -281,9 +281,8 @@ worker（`collector/pyproject.toml`）同样固定确切版本，`collector/uv.l
 - `twscrape` 0.21.1：升级后跑 `npm run check`，重新看一眼它的 `telemetry.py` 和 `http.py`（遥测、HTTP 后端），再在设置页试跑一次，看拉到的人数和资料是否吻合。
 - `fastapi` 0.165.0、`uvicorn` 0.55.0、`pydantic` 2.14.4：升级后跑 `npm run check`，并用 `npm run dev` 打开一次设置页。
 - `pytest` 9.2.0：升级后跑 `npm run test:worker`。
-- Python 3.13（`collector/.python-version`）：系统 Python 太新（3.15），依赖未必有预编译包，所以固定一个稳定版本，由 uv 提供。
+- Node、uv、Python 的版本：Node 和 uv 在 `runtime.env`，Python 在 `collector/.python-version`，开发和安装都只用 uv 下载的那份（理由和升级步骤见 `docs/install.md`“运行时”“升级运行时”）。
 - `hono` 停在 4.x：5.0 发布还不到两周。
-- Node：`engines` 要求 >= 22.12（better-sqlite3 13 要求 22 以上）。
 - `@zip.js/zip.js` 2.25.0：读取归档 zip，浏览器和 Node（测试）都能用。升级后跑 `npm test`，并在浏览器里选一个真实 zip 走一遍。
 - `recharts` 3.11.3、`react-is` 19.3.1：图表。`react-is` 是 recharts 的 peer 依赖，版本跟 `react` 保持一致，升级 React 时一起升。升级后跑 `npm run typecheck`、`npm run build`，并在亮色和暗色下各打开一次概览页，看趋势图、柱状图和悬停提示。
 - `@base-ui/react` 1.9.0：概览下拉菜单使用 X Analytics 同款的 Base UI Select，复用弹层定位、键盘导航和焦点恢复。升级后跑 `npm run check` 和 `npm run build`，在概览页验证键盘选择、Escape 关闭和窄屏弹层定位。

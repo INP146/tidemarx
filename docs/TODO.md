@@ -15,13 +15,13 @@
   - 加 MIT 的 `LICENSE`；外壳样式搬自 ArchiveX（MIT），保留它的版权声明。
   - 写 `README`（只用中文）：功能、安装、截图，以及风险说明：自动采集走非官方接口（twscrape），可能让 X 账号受限；cookie 等于账号权限；默认只用官方归档。
   - 公开前再扫一遍 git 历史，确认没有从真实数据里复制来的 ID（规则见 `AGENTS.md`“构建与测试”）。
-- **开发环境和 worker 的进程结构（安装方式的前置）**：现在开发用开发者自己装的 Node 和机器上碰巧有的 Python（开发机上是 Homebrew 的 3.13.12）；worker 监听 TCP 8788、不认证，本机任何程序都能调它（发起采集、增删采集账号的 cookie）；worker 要另外启动；数据库、worker 数据各用一个环境变量指定。目标是开发环境和安装后是同一套，设计见 `docs/install.md`“开发环境”，按其“实现顺序”的 1–5 做：
-  1. `runtime.json`（Node、uv 的版本和哈希）、`scripts/dev-setup.sh`、`scripts/dev-env.sh`、脚本开头的版本核对；`collector/.python-version` 写确切版本，`python-preference = "only-managed"`；重建开发环境。
+- **开发环境和 worker 的进程结构（安装方式的前置）**：运行时已经固定（`runtime.env`、`scripts/dev-setup.sh`，Python 3.14 由 uv 下载）。还没做的：worker 监听 TCP 8788、不认证，本机任何程序都能调它（发起采集、增删采集账号的 cookie）；worker 要另外启动；数据库、worker 数据各用一个环境变量指定。目标是开发环境和安装后是同一套，设计见 `docs/install.md`“开发环境”，按其“实现顺序”的 2–5 做：
   2. worker 改用 Unix socket，Node 的 `httpWorker` 连 socket，契约测试跟着改，开发时也不再留 TCP 端口。
   3. 家目录和 `paths` 模块，开发用 `.dev/home/`，取代 `X_FOLLOWER_DB`、`X_FOLLOWER_WORKER_DATA`、`X_FOLLOWER_WORKER` 和 `data/`。现在 `data/` 里的开发数据由作者决定搬不搬（第一版发布前，开发数据本来就不保证保留）。
   4. Node 启动和监视 worker 子进程（等 socket 就绪、退出就退避重启、Node 退出时一起退出，开发模式下 worker 代码变了就重启它），worker 挂掉时进行中的采集按现有逻辑记为失败；`npm run dev` 不再另起 worker。
   5. `x-follower` 命令的骨架（start、password、status），`npm run password` 并进来。
   每一步做完都更新 `AGENTS.md`“构建与测试”里对应的说明。
+- **还没在 Linux 上准备过开发环境**：`scripts/dev-setup.sh` 只在 macOS arm64 上跑过。Linux x64、arm64 的 Node、uv 哈希照官方校验文件记了，但没实际下载、解压、跑过 `npm run check`。有一台 Linux（或 CI）时跑一遍，再删掉这一项。
 - **还没有安装方式**：现在只能克隆仓库用开发方式跑。设计见 `docs/install.md`（curl 安装脚本、家目录、固定版本的运行时、`x-follower` 命令和后台服务）。等上一项做完，再按其中“实现顺序”的 6–8 做，“还没定的”几项在动手前定下来。作者自己的部署（哪台机器、Cloudflare Tunnel 怎么配、要不要再挡一层 Access、数据库怎么备份）在这之后由作者决定。
 
 ## 暂缓的改进

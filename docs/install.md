@@ -44,10 +44,11 @@
 
 ## 运行时：固定版本、核对哈希、只给自己用
 
-- **运行时清单**：Node、uv 的确切版本和各平台安装包的 SHA-256，只记在仓库根目录的 `runtime.json` 一处，安装脚本和开发环境的准备脚本都读它。Python 的版本只记在 `collector/.python-version`（uv 原生就读它，再抄一份进 `runtime.json` 就成了两个事实来源），Python 安装包的哈希由 uv 自己核对。平台只有四种：macOS arm64/x64、Linux x64/arm64（glibc）。
-- **Node**：清单里记确切版本和 nodejs.org 官方安装包（`node-v<版本>-<平台>.tar.gz`）的 SHA-256。安装脚本下载、核对、解压到 `tools/`。better-sqlite3 等原生模块用这个 Node 安装，版本永远匹配，用户升级自己的 Node 也不受影响。版本选当时的 Active LTS，开发环境用的也是它（见“开发环境”）。版本核对只读 `runtime.json`；`package.json` 的 `engines` 去掉，免得成为第二个版本来源。
+- **运行时清单**：Node、uv 的确切版本和各平台安装包的 SHA-256，只记在仓库根目录的 `runtime.env` 一处，安装脚本和开发环境的准备脚本都读它。格式是每行一个 `键=值`，不用 JSON：安装脚本运行时机器上还没有 Node，sh 解析 JSON 只能靠 awk 硬拆（Hermes 就是这样），`键=值` 用 sh 和 Node 都能简单可靠地按行读（不 `source` 它）。下载、核对的代码在 `scripts/runtime.sh`，开发环境和安装脚本共用。Python 的版本只记在 `collector/.python-version`（uv 原生就读它，再抄一份进 `runtime.env` 就成了两个事实来源），Python 安装包的哈希由 uv 自己核对。平台只有四种：macOS arm64/x64、Linux x64/arm64（glibc）。
+- **Node**：清单里记确切版本和 nodejs.org 官方安装包（`node-v<版本>-<平台>.tar.gz`）的 SHA-256。安装脚本下载、核对、解压到 `tools/`。better-sqlite3 等原生模块用这个 Node 安装，版本永远匹配，用户升级自己的 Node 也不受影响。版本选当时的 Active LTS 里发布满两周的最新版（现在是 26.14.0），开发环境用的也是它（见“开发环境”）。版本核对只读 `runtime.env`；`package.json` 不写 `engines`，免得成为第二个版本来源。
+- **不往用户的 PATH 里放 `node`**：只放 `x-follower` 一个命令。Hermes 把它的 Node 链接进了 `~/.local/bin`，会悄悄改掉用户在终端里用到的 `node`（作者的机器上就是这样）。
 - **uv**：同样固定版本、记录哈希、从 GitHub Releases 下载到 `tools/`，不用用户已有的 uv，也不运行 uv 官方的 `curl | sh`（照 Hermes）。
-- **Python**：worker 的 `.python-version` 写确切版本，`python-preference = "only-managed"`，只用 uv 下载的 Python（来自 python-build-standalone）。**不借用系统 Python**：Hermes 会先找系统里同一小版本的 Python，但只用来启动它自己的包管理器，应用依赖从不装进去；我们没有这一步，借用只能省一次下载，却让运行环境随用户的 Homebrew 等变化（开发环境现在就跑在 Homebrew 的 3.13.12 上）。
+- **Python**：worker 的 `.python-version` 写确切版本（现在是 3.14.10：3.13 已转为只修安全问题；3.15 才发布两个月，先不用），`python-preference = "only-managed"`，只用 uv 下载的 Python（来自 python-build-standalone）。**不借用系统 Python**：Hermes 会先找系统里同一小版本的 Python，但只用来启动它自己的包管理器，应用依赖从不装进去；我们没有这一步，借用只能省一次下载，却让运行环境随用户的 Homebrew 等变化（改之前开发环境就跑在 Homebrew 的 3.13.12 上）。
 - **worker 依赖**：安装时 `uv sync --frozen` 装进 `versions/<版本>/venv/`（按 `uv.lock` 带哈希）。运行时直接用这个 venv 的 Python 启动 worker，不经过 uv，也不联网。
 
 ## 发布物
@@ -83,13 +84,13 @@ x-follower uninstall          # 卸掉服务和代码；数据默认保留，--p
 
 ```sh
 git clone … && cd x-follower
-scripts/dev-setup.sh        # 按 runtime.json 下载 Node、uv、Python 到 .dev/tools/（核对哈希），再装 npm 和 worker 的依赖
+scripts/dev-setup.sh        # 按 runtime.env 下载 Node、uv 到 .dev/tools/（核对哈希），再装 npm 依赖，uv 按 .python-version 下载 Python 并装 worker 的依赖
 source scripts/dev-env.sh   # 把 .dev/tools 里的 node、npm、uv 放到 PATH 最前面（像 Python venv 的 activate）
 ```
 
 - `dev-setup.sh` 和 `install.sh` 共用下载、核对运行时的那段代码，不各写一份。版本或哈希变了，重跑它就更新到新版本。
-- 不想每次手动 `source`：仓库附一个 `.envrc`，装了 direnv 的人进目录自动生效（可选，不强制）。不用 mise、nvm、fnm 这类版本管理器：它们各自有一份版本声明，和 `runtime.json` 成了两个事实来源，而且不核对我们记的哈希。
-- **用错了运行时直接报错**：`npm run dev`、`npm run check` 等脚本开头先核对 `process.version` 和 `runtime.json` 一致，不一致就退出并提示 `source scripts/dev-env.sh`，不带着别的版本继续跑（原生模块是按固定的 Node 编译的，换个版本轻则加载失败，重则行为不同）。worker 一侧由 `python-preference = "only-managed"` 和确切的 `.python-version` 保证。
+- 不想每次手动 `source`：仓库附一个 `.envrc`，装了 direnv 的人进目录自动生效（可选，不强制）。不用 mise、nvm、fnm 这类版本管理器：它们各自有一份版本声明，和 `runtime.env` 成了两个事实来源，而且不核对我们记的哈希。
+- **用错了运行时直接报错**：`npm run dev`、`npm run check` 等脚本开头先核对 Node 和 uv 的版本和 `runtime.env` 一致（`scripts/check-runtime.mjs`，由 `package.json` 的 pre 脚本调用），不一致就退出并提示 `source scripts/dev-env.sh`，不带着别的版本继续跑（原生模块是按固定的 Node 编译的，换个版本轻则加载失败，重则行为不同）。worker 一侧由 `python-preference = "only-managed"` 和确切的 `.python-version` 保证。
 - `.dev/` 整个被 git 忽略。删掉它再跑 `dev-setup.sh` 就是一个全新的开发环境。
 - `collector/.venv` 仍放在 `collector/` 里（编辑器按惯例在这里找），但由 `.dev/tools` 里的 uv 和 Python 建出来。
 
@@ -108,12 +109,12 @@ source scripts/dev-env.sh   # 把 .dev/tools 里的 node、npm、uv 放到 PATH 
 ### 测试
 
 - `npm run check`：类型检查 + 全部测试（含 worker 的 pytest），现在的范围不变。
-- **安装测试**（`scripts/test-install.sh`）：在干净环境里，用本地构建的发布物从零 `install.sh` → `x-follower password` → `start` 并请求一次 `/api/auth/session` → `update` 到另一个本地构建 → `uninstall`，确认家目录、服务配置、PATH 里的命令都按预期出现和消失。本地在 `.local/` 下的临时 `HOME` 里跑；CI 上用 GitHub Actions 的 Ubuntu 和 macOS 机器各跑一遍。改了 `runtime.json`、家目录布局、安装或更新的代码、`x-follower` 的命令时必须跑；发布前必须通过。
+- **安装测试**（`scripts/test-install.sh`）：在干净环境里，用本地构建的发布物从零 `install.sh` → `x-follower password` → `start` 并请求一次 `/api/auth/session` → `update` 到另一个本地构建 → `uninstall`，确认家目录、服务配置、PATH 里的命令都按预期出现和消失。本地在 `.local/` 下的临时 `HOME` 里跑；CI 上用 GitHub Actions 的 Ubuntu 和 macOS 机器各跑一遍。改了 `runtime.env`、家目录布局、安装或更新的代码、`x-follower` 的命令时必须跑；发布前必须通过。
 - `service install` 要真的注册 launchd / systemd，只在 CI 的一次性机器上测，本地测试跳过它，并在输出里写明“跳过了”，不当成通过。
 
 ### 升级运行时
 
-1. 改 `runtime.json` 的版本（Python 改 `collector/.python-version`），填上新安装包的 SHA-256：从 nodejs.org 的 `SHASUMS256.txt`（先用 Node 发布者的 GPG 公钥验签）和 uv Release 附带的 `.sha256` 取，不自己下载后现算。
+1. 改 `runtime.env` 的版本（Python 改 `collector/.python-version`），填上新安装包的 SHA-256：从 nodejs.org 的 `SHASUMS256.txt`（先用 Node 发布者的 GPG 公钥验签）和 uv Release 附带的 `.sha256` 取，不自己下载后现算。
 2. `scripts/dev-setup.sh` 重建开发环境（依赖要按新 Node 重新编译或下载预编译包）。
 3. `npm run check` 和安装测试都通过，再提交。提交说明写升级的理由。
 
@@ -127,7 +128,7 @@ source scripts/dev-env.sh   # 把 .dev/tools 里的 node、npm、uv 放到 PATH 
 
 大改动，分步做，每步都跑完整测试。1–5 是开发环境和进程结构，先做，做完开发环境就是最终的样子（记在 `docs/TODO.md`）；6–8 是安装方式，在它们之后：
 
-1. 运行时清单和开发环境：`runtime.json`、`scripts/dev-setup.sh`、`scripts/dev-env.sh`、脚本开头的版本核对；worker 只用 uv 下载的固定版本 Python。
+1. 运行时清单和开发环境：`runtime.env`、`scripts/runtime.sh`、`scripts/dev-setup.sh`、`scripts/dev-env.sh`、脚本开头的版本核对；worker 只用 uv 下载的固定版本 Python。
 2. worker 改用 Unix socket，Node 的 `httpWorker` 连 socket，契约测试跟着改。
 3. 统一路径：家目录和 `paths` 模块，开发用 `.dev/home/`，替换分散的环境变量和 `data/`。
 4. Node 启动、监视 worker 子进程；`npm run dev` 不再另起 worker。
@@ -138,6 +139,5 @@ source scripts/dev-env.sh   # 把 .dev/tools 里的 node、npm、uv 放到 PATH 
 
 ## 还没定的
 
-- Node 用哪个大版本（当时的 Active LTS）。
 - 安装脚本本身从哪个地址下载（仓库 main 上的文件，还是每个 Release 附带一份）。
 - Linux 上要不要提供系统级服务（`--system`，开机即启、不依赖登录），照 Hermes 的做法。

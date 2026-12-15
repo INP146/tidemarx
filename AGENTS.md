@@ -43,6 +43,9 @@
   - `contract/`：协议的 JSON 样例，Node（`src/server/workerContract.test.ts`）和 worker（`tests/test_contract.py`）各校验一遍（见 `docs/architecture.md`“进程划分”）。改协议时先改样例。
   - `tests/`：pytest。
 - 测试文件 `*.test.ts` 放在被测文件旁边。
+- `runtime.env`：固定的 Node、uv 版本和各平台安装包的哈希（Python 的版本在 `collector/.python-version`），见 `docs/install.md`“运行时”。
+- `scripts/`：`runtime.sh`（下载、核对运行时，开发和以后的安装脚本共用）、`dev-setup.sh`（准备开发环境）、`dev-env.sh`（把开发环境的运行时放进 PATH）、`check-runtime.mjs`（npm 脚本开头核对版本）。`.envrc` 给 direnv 用。
+- `.dev/`：开发环境的运行时（`tools/`）和 uv 缓存（已被 git 忽略），删掉重跑 `scripts/dev-setup.sh` 就是全新的环境。
 - `schema.sql`：当前的表结构，只有这一份。第一版发布前直接改，开发用的数据库删掉重建。
 - `data/`：默认的数据库位置（已被 git 忽略）。
 - 配置：`vite.config.ts` 管前端开发和构建（开发时把 `/api` 转发到 8787 端口）；`vitest.config.ts` 管测试。
@@ -50,11 +53,15 @@
 
 ## 构建与测试
 
-下面是现在的做法。开发环境以后会改成和安装形态一致（固定版本的运行时、`.dev/home` 家目录、Node 带起 worker），设计见 `docs/install.md`“开发环境”；改完以后照那里的写法更新本节。
+开发环境的设计见 `docs/install.md`“开发环境”。运行时已经固定；家目录（`.dev/home`）、Node 带起 worker 还没做（见 `docs/TODO.md`），做完一步就更新本节。
 
 ```sh
-# 安装依赖（用 npm 11，原因见“已知坑”）；worker 要有 uv（macOS：brew install uv），依赖在第一次 uv run 时按 uv.lock 装好
-npx npm@11.6.2 ci
+# 准备开发环境：按 runtime.env 下载 Node、uv（核对哈希）到 .dev/tools，装 npm 依赖，uv 下载固定版本的 Python 并装 worker 依赖。
+# 只需要 curl 和 tar，不用预先装 Node、Python、uv；runtime.env 或 .python-version 变了就重跑
+scripts/dev-setup.sh
+
+# 每个新 shell 先执行一次（装了 direnv 的话进目录自动生效）；没执行时 npm 脚本会报错退出，不会用错版本
+source scripts/dev-env.sh
 
 # 本地开发：前端（Vite，5173）+ 后端（tsx watch，8787）+ worker（8788）一条命令启动，数据库不存在时后端按 `schema.sql` 新建
 npm run dev
@@ -76,6 +83,7 @@ npx vitest run src/archive/userId.test.ts # 只跑单个文件
 npm run test:worker                       # 只跑 worker
 ```
 
+- 加 npm 依赖用开发环境里的 npm（`npm i <包>@<确切版本>`），不用 `npx npm@...` 之类别的版本，免得锁文件格式来回变。
 - 端口被占（本机常开着一个 `npm run dev`）时不要按端口杀进程，换端口单独起：`PORT=8797 X_FOLLOWER_WORKER=http://127.0.0.1:8798 npx tsx src/server/main.ts` 和 `X_FOLLOWER_WORKER_PORT=8798 npm run worker`，结束时只杀自己起的进程。
 - worker 的数据目录（含 cookie）默认是 `data/worker`；试验时用 `X_FOLLOWER_WORKER_DATA=.local/try/...`。用假 cookie 调添加接口也会真的请求 X，别随手试。
 - 不开浏览器也能验证 API：后台运行 `npm run dev`，用 `curl localhost:5173/api/...` 调用，验证完结束进程。接口要先登录：`echo <密码> | X_FOLLOWER_DB=... npm run -s password` 设好密码，`curl -c jar -H 'content-type: application/json' -d '{"password":"..."}' .../api/auth/login` 拿到 cookie，之后的请求带 `-b jar`。试验时用 `X_FOLLOWER_DB=.local/try/dev.sqlite` 指定一个临时数据库，不要动 `data/` 里的真实数据。
@@ -100,7 +108,7 @@ npm run test:worker                       # 只跑 worker
 安装和运行、以及开发环境的设计见 `docs/install.md`（还没实现，进度见 `docs/TODO.md`）。写代码时：
 
 - **只支持 macOS 和 Linux**：可以直接用 POSIX 的东西（Unix socket、信号、文件权限、符号链接），不为 Windows 写分支、兼容代码或测试。
-- **运行时版本由我们固定，开发和安装用同一份**：Node、uv 的版本和哈希只在 `runtime.json`，Python 的版本只在 `collector/.python-version`。开发环境由 `scripts/dev-setup.sh` 按它们准备在 `.dev/tools/`，不用开发者自己装的 Node、Python、uv，也不用 nvm、mise 这类版本管理器（它们会成为第二个版本来源）。
+- **运行时版本由我们固定，开发和安装用同一份**：Node、uv 的版本和哈希只在 `runtime.env`，Python 的版本只在 `collector/.python-version`。开发环境由 `scripts/dev-setup.sh` 按它们准备在 `.dev/tools/`，不用开发者自己装的 Node、Python、uv，也不用 nvm、mise 这类版本管理器（它们会成为第二个版本来源）。
 - **开发环境和安装后是同一套**：同样的家目录布局（开发用 `.dev/home/`）、同样由 Node 带起 worker 并走 Unix socket、同样的 `x-follower` 命令。不加“开发时例外”的分支；确实需要区别的（热重载、拒绝 `service`/`update`）集中在开发模式的一处判断里。
 - **路径只在一处算**：数据库、worker 数据、socket、日志的位置都从同一个地方得出（现在是 `src/server/main.ts` 和 worker 的 `__main__.py` 读环境变量，以后是 `paths` 模块），别处不自己拼 `data/...`。
 - **加依赖先想安装**：
@@ -148,5 +156,4 @@ npm run test:worker                       # 只跑 worker
 
 ## 已知坑
 
-- **npm 10.9 安装 vitest 4 时报 `Cannot read properties of null (reading 'edgesOut')`**：这是 npm 10 解析可选 peer 依赖时的 bug（2026-12 实测，Node 22.23 自带的 npm 10.9.9）。改用 `npx npm@11.6.2 i ...` 安装就行。
 <!-- 平台或库的反直觉行为。每条写：现象、实测环境（系统/版本）、怎么绕开或怎么排查。 -->

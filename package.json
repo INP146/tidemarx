@@ -3,14 +3,23 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "node scripts/check-runtime.mjs",
     "dev": "concurrently -k -n server,web,worker -c blue,green,magenta \"tsx watch src/server/main.ts\" \"vite\" \"npm run worker\"",
+    "preworker": "node scripts/check-runtime.mjs",
     "worker": "uv run --project collector --frozen python -m x_follower_worker",
+    "prebuild": "node scripts/check-runtime.mjs",
     "build": "vite build",
+    "prestart": "node scripts/check-runtime.mjs",
     "start": "NODE_ENV=production tsx src/server/main.ts",
+    "prepassword": "node scripts/check-runtime.mjs",
     "password": "tsx src/server/password.ts",
+    "pretypecheck": "node scripts/check-runtime.mjs",
     "typecheck": "tsc -b",
+    "pretest": "node scripts/check-runtime.mjs",
     "test": "vitest run",
+    "pretest:worker": "node scripts/check-runtime.mjs",
     "test:worker": "uv run --project collector --frozen pytest -q collector",
+    "precheck": "node scripts/check-runtime.mjs",
     "check": "npm run typecheck && npm test && npm run test:worker"
   },
   "dependencies": {
@@ -42,8 +51,5 @@
     "typescript": "7.0.2",
     "vite": "8.4.0",
     "vitest": "4.1.12"
-  },
-  "engines": {
-    "node": ">=22.12"
   }
 }
