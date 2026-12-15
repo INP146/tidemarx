@@ -1771,7 +1771,6 @@ p {
     --bottom-height: calc(53px + env(safe-area-inset-bottom));
     display: block;
     height: 100dvh;
-    padding-top: var(--topbar-height);
     padding-bottom: var(--bottom-height);
   }
 
@@ -1779,14 +1778,24 @@ p {
     display: none;
   }
 
+  /* 内容区从屏幕顶端开始，顶栏和标题栏浮在上面；开头空出顶栏的高度，标题栏吸在顶栏下面。
+     往下翻时两者一起用 transform 上移 --bar-collapse（App.tsx 里按滚动算），内容区尺寸不变。 */
   .x-content {
     width: 100%;
     height: 100%;
     border: 0;
   }
 
+  .x-content::before {
+    content: "";
+    display: block;
+    height: var(--topbar-height);
+  }
+
   .x-header {
+    top: var(--topbar-height);
     min-height: 56px;
+    transform: translateY(calc(-1 * var(--bar-collapse, 0px)));
   }
 
   .x-header .x-outline-button span {
@@ -1821,10 +1830,14 @@ p {
     align-items: center;
     height: var(--topbar-height);
     padding: env(safe-area-inset-top) 12px 0;
-    border-bottom: 1px solid var(--line);
     background: var(--header-bg);
+    transform: translateY(calc(-1 * var(--bar-collapse, 0px)));
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
+  }
+
+  .x-mobile-topbar > * {
+    opacity: calc(1 - var(--bar-progress, 0));
   }
 
   .x-mobile-topbar .x-logo {

@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createContext, type ReactNode, type RefObject, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { FiActivity, FiBell, FiCheck, FiHome, FiList, FiMoreHorizontal, FiSettings, FiUpload, FiUserCheck, FiUsers, FiX } from "react-icons/fi";
 import { Link, Redirect, Route, Switch, useLocation } from "wouter";
 import { readSnapshot } from "../archive";
@@ -49,6 +49,8 @@ function Shell({ onImported }: { onImported: () => void }) {
   const [imp, setImp] = useState<ImportState>({ status: "idle" });
   const fileInput = useRef<HTMLInputElement>(null);
   const content = useRef<HTMLElement>(null);
+  const shell = useRef<HTMLDivElement>(null);
+  const topbar = useRef<HTMLElement>(null);
   const [location, navigate] = useLocation();
   const list = accounts.status === "ok" ? accounts.data : [];
   const currentId = /^\/accounts\/([^/]+)/.exec(location)?.[1];
@@ -67,6 +69,32 @@ function Shell({ onImported }: { onImported: () => void }) {
   useEffect(() => {
     content.current?.scrollTo({ top: 0 });
   }, [location]);
+
+  // 手机上往下翻时顶栏跟着收起、往回翻时露出来（照 X 手机版）。顶栏和标题栏都浮在内容上面，
+  // 只用 transform 挪动，内容区的尺寸不变，所以收起时内容不跳。收起的量记在 --bar-collapse 上，
+  // 只有手机样式用它；宽屏没有顶栏，高度是 0，量也就一直是 0。
+  useEffect(() => {
+    const el = content.current;
+    if (!el) return;
+    let last = Math.max(0, el.scrollTop);
+    let collapse = 0;
+    const onScroll = () => {
+      const top = Math.max(0, el.scrollTop);
+      // 只收起顶栏本身，留下刘海屏的安全区（顶栏的上内边距）。
+      const bar = topbar.current;
+      const max = bar ? bar.offsetHeight - parseFloat(getComputedStyle(bar).paddingTop) : 0;
+      // 不超过已经翻过的距离：回到顶部时一定完全露出来。
+      const next = Math.min(Math.max(0, collapse + top - last), max, top);
+      last = top;
+      if (next === collapse) return;
+      collapse = next;
+      shell.current?.style.setProperty("--bar-collapse", `${collapse}px`);
+      // 顶栏里的图标随收起淡出，免得收起后在安全区里露出半截。
+      shell.current?.style.setProperty("--bar-progress", String(max > 0 ? collapse / max : 0));
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => el.removeEventListener("scroll", onScroll);
+  }, []);
 
   const onFile = async (file: File | undefined) => {
     if (!file) return;
@@ -90,9 +118,9 @@ function Shell({ onImported }: { onImported: () => void }) {
     <Accounts.Provider value={accounts}>
       <StartImport.Provider value={pickFile}>
         {/* 账号相关的页面是三栏（右栏见 aside.tsx），任务、设置等是两栏；两种主区总宽一样，换页时主栏不跳。 */}
-        <div className={aside ? "x-shell has-aside" : "x-shell"}>
+        <div ref={shell} className={aside ? "x-shell has-aside" : "x-shell"}>
           <Sidebar accounts={list} current={current} importing={importing} onImport={pickFile} />
-          <MobileBars accounts={list} current={current} importing={importing} onImport={pickFile} />
+          <MobileBars accounts={list} current={current} importing={importing} onImport={pickFile} topbar={topbar} />
           <main className="x-content" ref={content}>
             <Switch>
               <Route path="/">
@@ -240,7 +268,7 @@ function AccountMenu({ accounts, current, onImport }: { accounts: AccountSummary
 }
 
 /** 手机上：顶栏（头像打开抽屉：当前账号、带文字的导航、切换账号、导入）+ 底部导航。 */
-function MobileBars({ accounts, current, importing, onImport }: NavProps) {
+function MobileBars({ accounts, current, importing, onImport, topbar }: NavProps & { topbar: RefObject<HTMLElement | null> }) {
   const sections = useSections(current);
   const [drawer, setDrawer] = useState(false);
   const [location] = useLocation();
@@ -255,7 +283,7 @@ function MobileBars({ accounts, current, importing, onImport }: NavProps) {
 
   return (
     <>
-      <header className="x-mobile-topbar">
+      <header className="x-mobile-topbar" ref={topbar}>
         {current ? (
           <button type="button" className="x-icon-button" onClick={() => setDrawer(true)} aria-label="打开侧栏" aria-expanded={drawer}>
             <Avatar name={displayName(current)} size={32} />
@@ -266,9 +294,7 @@ function MobileBars({ accounts, current, importing, onImport }: NavProps) {
         <Link href="/" className="x-logo" aria-label="X Follower 首页">
           <FiActivity />
         </Link>
-        <button type="button" className="x-icon-button" disabled={importing} onClick={onImport} aria-label="导入归档">
-          <FiUpload />
-        </button>
+        <span />
       </header>
 
       {sections.length > 0 && (
