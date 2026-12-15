@@ -40,6 +40,7 @@ async function readFirstLine(): Promise<string> {
 export async function password(paths: Paths): Promise<number> {
   let pw: string;
   if (process.stdin.isTTY) {
+    console.log("输入的密码不会显示在屏幕上，输完按回车。");
     pw = await askHidden("新密码：");
     if (pw.length >= MIN_PASSWORD_LENGTH && (await askHidden("再输一次：")) !== pw) {
       console.error("两次输入的不一样，没有修改。");
