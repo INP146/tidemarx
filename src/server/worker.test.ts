@@ -1,20 +1,32 @@
+import fs from "node:fs";
 import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { httpWorker, WorkerRejected, WorkerUnreachable } from "./worker";
 
-// 用一个真的本地 HTTP 服务充当 worker，验证 Node 这边怎么处理它的响应。
+// 用一个真的本地 HTTP 服务充当 worker，和真的 worker 一样听一个 Unix socket，验证 Node 这边怎么处理它的响应。
 
 let server: Server | undefined;
-afterEach(() => new Promise<void>((r) => (server ? server.close(() => r()) : r())));
+let dir: string;
+let socketPath: string;
+beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), "xfw-"));
+  socketPath = path.join(dir, "worker.sock");
+});
+afterEach(async () => {
+  await new Promise<void>((r) => (server ? server.close(() => r()) : r()));
+  server = undefined;
+  fs.rmSync(dir, { recursive: true, force: true });
+});
 
-/** 起一个只回固定响应的服务，返回它的地址。 */
+/** 起一个只回固定响应的服务，返回它的 socket 路径。 */
 function respond(status: number, body: unknown): Promise<string> {
   return new Promise((resolve) => {
     server = createServer((_req, res) => {
       res.writeHead(status, { "content-type": "application/json" });
       res.end(JSON.stringify(body));
-    }).listen(0, "127.0.0.1", () => resolve(`http://127.0.0.1:${(server!.address() as AddressInfo).port}`));
+    }).listen(socketPath, () => resolve(socketPath));
   });
 }
 
@@ -30,18 +42,28 @@ const login = {
   addedAt: "2026-01-01T00:00:00.000Z",
 };
 
-/** 起一个按“方法 路径”依次回预设响应的服务；每个路径的最后一个响应会一直重复。记下收到的请求。 */
-function script(routes: Record<string, [number, unknown][]>): Promise<{ url: string; requests: string[] }> {
+/**
+ * 起一个按“方法 路径”依次回预设响应的服务；每个路径的最后一个响应会一直重复。记下收到的请求。
+ * drop(key) 返回 true 时不回响应、直接掐断连接（模拟 worker 中途挂了）。
+ */
+function script(
+  routes: Record<string, [number, unknown][]>,
+  drop: (key: string) => boolean = () => false,
+): Promise<{ url: string; requests: string[] }> {
   const requests: string[] = [];
   return new Promise((resolve) => {
     server = createServer((req, res) => {
       const key = `${req.method} ${req.url}`;
       requests.push(key);
+      if (drop(key)) {
+        req.socket.destroy();
+        return;
+      }
       const queue = routes[key];
       const [status, body] = (queue && queue.length > 1 ? queue.shift() : queue?.[0]) ?? [404, { message: "not found" }];
       res.writeHead(status, { "content-type": "application/json" });
       res.end(JSON.stringify(body));
-    }).listen(0, "127.0.0.1", () => resolve({ url: `http://127.0.0.1:${(server!.address() as AddressInfo).port}`, requests }));
+    }).listen(socketPath, () => resolve({ url: socketPath, requests }));
   });
 }
 
@@ -91,32 +113,22 @@ describe("httpWorker.collect", () => {
   });
 
   it("rides out a short outage while polling, but not a long one", async () => {
-    const { url } = await script({ "POST /collect": [[202, { jobId: JOB }]], [`GET /collect/${JOB}`]: [[200, { status: "done", result }]] });
+    // 前两次查进度时直接掐断连接（模拟连不上），之后恢复。
     let outage = 2;
+    const { url } = await script({ "POST /collect": [[202, { jobId: JOB }]], [`GET /collect/${JOB}`]: [[200, { status: "done", result }]] }, (key) =>
+      key.startsWith("GET /collect/") && outage > 0 ? (outage--, true) : false,
+    );
     let polls = 0;
-    // 前两次查进度时把服务停掉（模拟连不上），之后恢复。
     const flaky = httpWorker(url, {
       pollMs: 0,
       sleep: async () => {
         polls++;
       },
     });
-    const real = globalThis.fetch;
-    globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
-      if (String(input).includes("/collect/") && outage > 0) {
-        outage--;
-        throw new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } });
-      }
-      return real(input, init);
-    }) as typeof fetch;
-    try {
-      expect(await flaky.collect("100")).toEqual(result);
-      expect(polls).toBe(3);
-      outage = 99;
-      await expect(httpWorker(url, { ...noWait, maxUnreachablePolls: 3 }).collect("100")).rejects.toBeInstanceOf(WorkerUnreachable);
-    } finally {
-      globalThis.fetch = real;
-    }
+    expect(await flaky.collect("100")).toEqual(result);
+    expect(polls).toBe(3);
+    outage = 99;
+    await expect(httpWorker(url, { ...noWait, maxUnreachablePolls: 3 }).collect("100")).rejects.toBeInstanceOf(WorkerUnreachable);
   });
 });
 
@@ -142,9 +154,29 @@ describe("httpWorker", () => {
   });
 
   it("reports a worker that is not running", async () => {
+    // socket 文件不存在（worker 从没启动过），以及服务停了。
+    await expect(httpWorker(socketPath).health()).rejects.toThrow("没有在运行");
     const url = await respond(200, {});
     await new Promise<void>((r) => server!.close(() => r()));
     server = undefined;
     await expect(httpWorker(url).health()).rejects.toBeInstanceOf(WorkerUnreachable);
+  });
+
+  it("sends the JSON body and reads a non-ASCII response intact", async () => {
+    let received = "";
+    await new Promise<void>((resolve) => {
+      server = createServer((req, res) => {
+        req.setEncoding("utf8");
+        req.on("data", (c: string) => (received += c));
+        req.on("end", () => {
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(JSON.stringify({ ...login, displayName: "测试 🧪" }));
+        });
+      }).listen(socketPath, () => resolve());
+    });
+    const w = httpWorker(socketPath);
+    const got = await w.setProxy("900", "socks5://user:p%40ss@proxy.example.com:1080");
+    expect(JSON.parse(received)).toEqual({ proxy: "socks5://user:p%40ss@proxy.example.com:1080" });
+    expect(got.displayName).toBe("测试 🧪");
   });
 });

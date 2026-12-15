@@ -7,19 +7,21 @@ import { createAuth } from "./auth";
 import { createCollector } from "./collector";
 import { createProfiles } from "./profiles";
 import { openDatabase } from "./db";
+import { homePaths, resolveHome } from "./paths";
 import { httpWorker } from "./worker";
 
-// 配置都来自环境变量，默认值适合本机开发。
-const DB_FILE = process.env.X_FOLLOWER_DB ?? "data/x-follower.sqlite";
+// 文件位置都由家目录推出（X_FOLLOWER_HOME，见 paths.ts）；端口和监听地址以后放进家目录的 config.env。
+const paths = homePaths(resolveHome());
 const PORT = Number(process.env.PORT ?? 8787);
 const HOST = process.env.HOST ?? "127.0.0.1"; // 只监听本机；远程访问走 Cloudflare Tunnel
-// 采集服务（twscrape worker）的地址，只在本机。没运行时网页照常可用，只是不能自动采集。
-const WORKER_URL = process.env.X_FOLLOWER_WORKER ?? "http://127.0.0.1:8788";
 const TICK_MS = 60_000;
 const WEB_DIR = path.relative(process.cwd(), path.join(import.meta.dirname, "../../dist/web"));
 
-const db = openDatabase(DB_FILE);
-const worker = httpWorker(WORKER_URL);
+// 家目录里的文件（数据库里有密码哈希和会话）只给本用户读写。
+process.umask(0o077);
+const db = openDatabase(paths.db);
+// 采集服务（twscrape worker）没运行时网页照常可用，只是不能自动采集。
+const worker = httpWorker(paths.workerSocket);
 const collector = createCollector(db, worker);
 const profiles = createProfiles(db, worker);
 collector.recoverInterrupted();
@@ -37,7 +39,7 @@ if (process.env.NODE_ENV === "production") {
 }
 
 const server = serve({ fetch: app.fetch, port: PORT, hostname: HOST }, (info) => {
-  console.log(`x-follower 在 http://${HOST}:${info.port}，数据库 ${DB_FILE}`);
+  console.log(`x-follower 在 http://${HOST}:${info.port}，家目录 ${paths.home}`);
   if (!auth.passwordSet()) console.warn("还没有设置登录密码，网页上谁也登录不了。在项目目录执行 npm run password 设置。");
 });
 

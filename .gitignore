@@ -4,6 +4,7 @@
 .claude/settings.local.json
 node_modules/
 dist/
+# 以前的数据目录（现在在家目录里）：更早的检出里可能还有，里面有数据库和 cookie
 data/
 collector/.venv/
 __pycache__/

@@ -1,8 +1,10 @@
+import { request as httpRequest } from "node:http";
 import { z } from "zod";
 import { type CollectProgress, handleSchema, proxySchema, type XCookies, xCookiesSchema } from "../shared/collector";
 import { userIdSchema } from "../shared/userId";
 
-// Node 访问 Python worker（twscrape）的唯一入口。worker 只监听 127.0.0.1，只由 Node 访问。
+// Node 访问 Python worker（twscrape）的唯一入口。worker 只监听一个 Unix socket（所在目录只有本用户能进），只由 Node 访问；
+// 不监听 TCP 端口，所以本机别的用户的程序调不到它（见 collector/src/x_follower_worker/__main__.py、docs/install.md）。
 // 协议只在这里定义；worker 那边用 pydantic 写对应的模型（collector/src/x_follower_worker/protocol.py），
 // 两边用同一份 JSON 样例（collector/contract/）做契约测试（见 docs/architecture.md「以后的数据源」）。
 // worker 的响应是外部输入，一律用 zod 校验，多出来的字段忽略；请求在发出前也校验，并且不允许多余字段。
@@ -17,7 +19,7 @@ import { userIdSchema } from "../shared/userId";
 //   POST   /collect                   { accountId } → 202 { jobId }（在后台拉；不能采时当场返回错误）
 //   GET    /collect/:jobId            → { status: "running", startedAt, progress } | { status: "done", result } | { status: "failed", message }
 //
-// 采集为什么是后台任务：拉大账号加上等限流可能要几个小时，而 Node 的 fetch 等响应头默认只等 5 分钟，
+// 采集为什么是后台任务：拉大账号加上等限流可能要几个小时，HTTP 请求等响应头一般只等几分钟，
 // 一个挂几个小时的请求也经不起任何一边重启。httpWorker.collect 发起后轮询，对调用方仍是“给账号、拿列表”。
 //
 // 出错时返回 4xx/5xx 和 { message }，message 是给用户看的中文。
@@ -168,25 +170,74 @@ export interface HttpWorkerOptions {
 
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/** 通过 HTTP 访问 worker。 */
-export function httpWorker(baseUrl: string, options: HttpWorkerOptions = {}): WorkerClient {
+/** 一次 HTTP 请求的结果：连上了就有状态码和响应体（不管状态码是什么）。 */
+interface RawResponse {
+  status: number;
+  text: string;
+}
+
+/**
+ * 经 Unix socket 发一个 HTTP 请求。用 Node 自带的 node:http（原生支持 socketPath）；
+ * 全局 fetch 要连 socket 得另装 undici，而它和 Node 内置的那份版本不一定一致。
+ * 没收到完整响应（连不上、超时、中途断开）就 reject。
+ */
+function send(socketPath: string, method: string, path: string, body: unknown, timeoutMs: number): Promise<RawResponse> {
+  const payload = body === undefined ? undefined : JSON.stringify(body);
+  return new Promise((resolve, reject) => {
+    const req = httpRequest(
+      {
+        socketPath,
+        method,
+        path,
+        headers: {
+          host: "worker",
+          ...(payload === undefined ? {} : { "content-type": "application/json", "content-length": Buffer.byteLength(payload) }),
+        },
+        signal: AbortSignal.timeout(timeoutMs),
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (c: Buffer) => chunks.push(c));
+        res.on("end", () => resolve({ status: res.statusCode ?? 0, text: Buffer.concat(chunks).toString("utf8") }));
+        res.on("error", reject);
+        res.on("close", () => {
+          if (!res.complete) reject(new Error("响应没收完连接就断了"));
+        });
+      },
+    );
+    req.on("error", reject);
+    req.end(payload);
+  });
+}
+
+/** 连不上时给人看的原因。 */
+function unreachableReason(e: unknown): string {
+  const err = e as { name?: string; code?: string; cause?: { name?: string } };
+  if (err.name === "AbortError" && err.cause?.name === "TimeoutError") return "超时";
+  if (err.code === "ENOENT" || err.code === "ECONNREFUSED") return "没有在运行";
+  return err.code ?? String(e);
+}
+
+/** 经 Unix socket 访问 worker。 */
+export function httpWorker(socketPath: string, options: HttpWorkerOptions = {}): WorkerClient {
   const pollMs = options.pollMs ?? 10_000;
   const maxUnreachable = options.maxUnreachablePolls ?? 6;
   const sleep = options.sleep ?? defaultSleep;
   async function call<T>(method: string, path: string, schema: z.ZodType<T>, body?: unknown, timeoutMs = SHORT_TIMEOUT_MS): Promise<T> {
-    let res: Response;
+    let res: RawResponse;
     try {
-      res = await fetch(`${baseUrl}${path}`, {
-        method,
-        signal: AbortSignal.timeout(timeoutMs),
-        ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
-      });
+      res = await send(socketPath, method, path, body, timeoutMs);
     } catch (e) {
-      const reason = e instanceof Error && e.name === "TimeoutError" ? "超时" : ((e as { cause?: { code?: string } }).cause?.code ?? String(e));
-      throw new WorkerUnreachable(`连不上采集服务 ${baseUrl}（${reason}）。`);
+      throw new WorkerUnreachable(`连不上采集服务 ${socketPath}（${unreachableReason(e)}）。`);
     }
-    const json = (await res.json().catch(() => undefined)) as unknown;
-    if (!res.ok) {
+    const json = (() => {
+      try {
+        return JSON.parse(res.text) as unknown;
+      } catch {
+        return undefined;
+      }
+    })();
+    if (res.status < 200 || res.status >= 300) {
       const error = workerErrorSchema.safeParse(json);
       throw new WorkerRejected(res.status, error.success ? error.data.message : `采集服务返回了错误（HTTP ${res.status}）。`);
     }

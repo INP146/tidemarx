@@ -1,4 +1,4 @@
-# x-follower 的采集 worker：twscrape + 一个只监听 127.0.0.1 的 HTTP 服务，只由 Node 后端访问。
+# x-follower 的采集 worker：twscrape + 一个只监听 Unix socket 的 HTTP 服务，只由 Node 后端访问。
 # 设计见 ../docs/architecture.md“以后的数据源”，协议以 ../src/server/worker.ts 为准。
 #
 # 版本固定（uv.lock 带哈希，一起提交）：

@@ -17,9 +17,10 @@
   - `api.ts`：访问 `/api` 的唯一入口和 `useApi`，登录、退出，接口返回“没登录”时通知外壳；`format.ts`：时间区间和数字的显示。
   - `styles.css`：全部样式，颜色只在 `:root` 定义，图表也从这里读（风格见 `docs/architecture.md`“前端”）。
 - `src/server/`：后端。类型检查用 `tsconfig.server.json`（有 Node 类型，没有 DOM）。
-  - `main.ts`：进程入口，读环境变量（`X_FOLLOWER_DB`、`PORT`、`HOST`、`X_FOLLOWER_WORKER`）、打开数据库、启动 HTTP 服务和每分钟一次的定时采集；生产模式下同时提供 `dist/web` 的页面。
+  - `main.ts`：进程入口，读环境变量（`X_FOLLOWER_HOME`、`PORT`、`HOST`）、打开数据库、启动 HTTP 服务和每分钟一次的定时采集；生产模式下同时提供 `dist/web` 的页面。
   - `app.ts`：所有 `/api` 路由（除登录接口外都要先登录；导入和读取，列表见 `docs/architecture.md`“读取接口”；采集见“以后的数据源”），数据库和采集服务从外面传进来，测试时传内存数据库和假 worker。写请求经过 Hono 的 CSRF 中间件。
   - `store.ts`：读写事件：`currentList`（从事件算出当前列表）、`importSnapshot`（比对、写入、核对，在一个事务里完成），以及读取接口用的查询（快照时间线、账号汇总、单人历史）。`previewSnapshot` 是只比对不写入的导入（试跑用，同一条代码路径，算完回滚）。
+  - `paths.ts`：家目录（`X_FOLLOWER_HOME`，默认 `~/.x-follower`）和其中数据库、worker 数据、socket、日志的位置，只在这里算（见 `docs/install.md`“家目录”）。
   - `auth.ts`：登录：密码哈希（scrypt）、会话、登录失败限速、`/api/auth/*` 路由和其余接口前的检查（见 `docs/architecture.md`“登录”）。`password.ts`：`npm run password`，在服务器上设置或重设密码。
   - `profiles.ts`：资料：存采集顺带拿到的资料，缺的排队交给 worker 逐个查（去重、限制重查）。
   - `collector.ts`：自动采集：开关、试跑、确认、定时采集，采集账号的增删（转给 worker）。
@@ -37,36 +38,36 @@
   - `api.ts`：接口的请求体 schema、响应类型。
   - `userId.ts`：X 用户 ID 的校验（字符串，超过 2^53）。
   - `collector.ts`：采集相关接口的请求体 schema、响应类型，以及粘贴 cookie 的解析（`parseXCookies`）。
-- `collector/`：Python worker（twscrape + FastAPI），只监听 127.0.0.1，只由 Node 访问（设计见 `docs/architecture.md`“以后的数据源”）。用 uv 管理，`pyproject.toml` 写明了版本固定的理由。
-  - `src/x_follower_worker/app.py`：HTTP 接口；`protocol.py`：协议的 pydantic 模型（照 `src/server/worker.ts` 写）；`__main__.py`：入口（读 `X_FOLLOWER_WORKER_PORT`、`X_FOLLOWER_WORKER_DATA`）；`__init__.py`：导入 twscrape 之前关掉它的遥测、清掉会盖过账号代理的 `TWS_PROXY`。
+- `collector/`：Python worker（twscrape + FastAPI），只监听一个 Unix socket（所在目录只有本用户能进），只由 Node 访问（设计见 `docs/architecture.md`“以后的数据源”）。用 uv 管理，`pyproject.toml` 写明了版本固定的理由。
+  - `src/x_follower_worker/app.py`：HTTP 接口；`protocol.py`：协议的 pydantic 模型（照 `src/server/worker.ts` 写）；`__main__.py`：入口（由 `X_FOLLOWER_HOME` 推出 socket 和数据目录，布局照 `paths.ts`，等 Node 带起 worker 后改成由 Node 传入；启动前检查 socket 所在目录的权限、是否已有 worker 在跑）；`__init__.py`：导入 twscrape 之前关掉它的遥测、清掉会盖过账号代理的 `TWS_PROXY`。
   - `logins.py`：采集账号（twscrape 账号池 + `worker.db` 里的登记）；`users.py`：用一份 cookie 查一个用户（添加、更新 cookie 时用，测试里换成假的）；`collect.py`：拉一个账号的 follower 和 following（twscrape 换成假的就能测）；`jobs.py`：后台采集任务（只在内存里，带看门狗，见 `docs/architecture.md`“worker 里的采集”）；`lookup.py`：用查资料池逐个查资料；`twlog.py`：从 twscrape 的日志里记下每个账号最后一条警告（区分连不上和被限流）；`redact.py`：遮住代理密码；`errors.py`：给 Node 的错误。
   - `contract/`：协议的 JSON 样例，Node（`src/server/workerContract.test.ts`）和 worker（`tests/test_contract.py`）各校验一遍（见 `docs/architecture.md`“进程划分”）。改协议时先改样例。
   - `tests/`：pytest。
 - 测试文件 `*.test.ts` 放在被测文件旁边。
 - `runtime.env`：固定的 Node、uv 版本和各平台安装包的哈希（Python 的版本在 `collector/.python-version`），见 `docs/install.md`“运行时”。
-- `scripts/`：`runtime.sh`（下载、核对运行时，开发和以后的安装脚本共用）、`dev-setup.sh`（准备开发环境）、`dev-env.sh`（把开发环境的运行时放进 PATH）、`check-runtime.mjs`（npm 脚本开头核对版本）。`.envrc` 给 direnv 用。
-- `.dev/`：开发环境的运行时（`tools/`）和 uv 缓存（已被 git 忽略），删掉重跑 `scripts/dev-setup.sh` 就是全新的环境。
-- `schema.sql`：当前的表结构，只有这一份。第一版发布前直接改，开发用的数据库删掉重建。
-- `data/`：默认的数据库位置（已被 git 忽略）。
+- `scripts/`：`runtime.sh`（下载、核对运行时，开发和以后的安装脚本共用）、`dev-setup.sh`（准备开发环境）、`dev-env.sh`（把开发环境的运行时放进 PATH，家目录设成 `.dev/home`）、`check-runtime.mjs`（npm 脚本开头核对版本）。`.envrc` 给 direnv 用。
+- `.dev/`：开发环境的运行时（`tools/`）、uv 缓存和开发用的家目录（`home/`：数据库、worker 数据（含 cookie）、socket），已被 git 忽略。删掉 `tools/` 重跑 `scripts/dev-setup.sh` 就是全新的运行时；删掉 `home/` 就是空的数据。
+- `schema.sql`：当前的表结构，只有这一份。第一版发布前直接改，开发用的数据库（`.dev/home/data/x-follower.sqlite`）删掉重建。
 - 配置：`vite.config.ts` 管前端开发和构建（开发时把 `/api` 转发到 8787 端口）；`vitest.config.ts` 管测试。
 - `.local/` 只留在本机的文件（已被 git 忽略）：临时脚本、调试输出、截图、下载的数据等，不提交。
 
 ## 构建与测试
 
-开发环境的设计见 `docs/install.md`“开发环境”。运行时已经固定；家目录（`.dev/home`）、Node 带起 worker 还没做（见 `docs/TODO.md`），做完一步就更新本节。
+开发环境的设计见 `docs/install.md`“开发环境”。运行时、家目录（`.dev/home`）已经和安装后一样；Node 带起 worker 还没做（见 `docs/TODO.md`），做完一步就更新本节。
 
 ```sh
 # 准备开发环境：按 runtime.env 下载 Node、uv（核对哈希）到 .dev/tools，装 npm 依赖，uv 下载固定版本的 Python 并装 worker 依赖。
 # 只需要 curl 和 tar，不用预先装 Node、Python、uv；runtime.env 或 .python-version 变了就重跑
 scripts/dev-setup.sh
 
-# 每个新 shell 先执行一次（装了 direnv 的话进目录自动生效）；没执行时 npm 脚本会报错退出，不会用错版本
+# 每个新 shell 先执行一次（装了 direnv 的话进目录自动生效）：运行时放进 PATH，X_FOLLOWER_HOME 设成 .dev/home。
+# 没执行时 npm 脚本会报错退出，不会用错版本，也不会碰到 ~/.x-follower
 source scripts/dev-env.sh
 
-# 本地开发：前端（Vite，5173）+ 后端（tsx watch，8787）+ worker（8788）一条命令启动，数据库不存在时后端按 `schema.sql` 新建
+# 本地开发：前端（Vite，5173）+ 后端（tsx watch，8787）+ worker（Unix socket .dev/home/run/worker.sock）一条命令启动，数据库（.dev/home/data/x-follower.sqlite）不存在时后端按 `schema.sql` 新建
 npm run dev
 
-# 设置或重设网页的登录密码（没设时谁也登录不了；X_FOLLOWER_DB 指定数据库）
+# 设置或重设网页的登录密码（没设时谁也登录不了）
 npm run password
 
 # 构建前端，再以生产模式运行（同一个进程提供页面和 API；登录 cookie 带 Secure，要经 HTTPS 访问）
@@ -84,9 +85,10 @@ npm run test:worker                       # 只跑 worker
 ```
 
 - 加 npm 依赖用开发环境里的 npm（`npm i <包>@<确切版本>`），不用 `npx npm@...` 之类别的版本，免得锁文件格式来回变。
-- 端口被占（本机常开着一个 `npm run dev`）时不要按端口杀进程，换端口单独起：`PORT=8797 X_FOLLOWER_WORKER=http://127.0.0.1:8798 npx tsx src/server/main.ts` 和 `X_FOLLOWER_WORKER_PORT=8798 npm run worker`，结束时只杀自己起的进程。
-- worker 的数据目录（含 cookie）默认是 `data/worker`；试验时用 `X_FOLLOWER_WORKER_DATA=.local/try/...`。用假 cookie 调添加接口也会真的请求 X，别随手试。
-- 不开浏览器也能验证 API：后台运行 `npm run dev`，用 `curl localhost:5173/api/...` 调用，验证完结束进程。接口要先登录：`echo <密码> | X_FOLLOWER_DB=... npm run -s password` 设好密码，`curl -c jar -H 'content-type: application/json' -d '{"password":"..."}' .../api/auth/login` 拿到 cookie，之后的请求带 `-b jar`。试验时用 `X_FOLLOWER_DB=.local/try/dev.sqlite` 指定一个临时数据库，不要动 `data/` 里的真实数据。
+- 做试验换一个临时家目录，不动 `.dev/home`（里面可能有真实的 cookie）：`X_FOLLOWER_HOME=.local/try/<名字> npm run dev`，数据库、worker 数据、socket 都跟着换。用假 cookie 调添加接口也会真的请求 X，别随手试。
+- 端口被占（本机常开着一个 `npm run dev`）时不要按端口杀进程，换端口、换家目录单独起：`X_FOLLOWER_HOME=.local/try/<名字> PORT=8797 npm run server` 和 `X_FOLLOWER_HOME=.local/try/<名字> npm run worker`，结束时只杀自己起的进程（按 PID，不按端口）。不要直接 `npx tsx src/server/main.ts`：绕过了 npm 脚本开头的检查，没 source 过 `dev-env.sh` 时会用错 Node，并在 `~/.x-follower` 建库（发生过一次）。
+- 直接调 worker：`curl --unix-socket "$X_FOLLOWER_HOME/run/worker.sock" http://worker/health`（主机名随便写，worker 不看）。
+- 不开浏览器也能验证 API：后台运行 `npm run dev`，用 `curl localhost:5173/api/...` 调用，验证完结束进程。接口要先登录：`echo <密码> | X_FOLLOWER_HOME=... npm run -s password` 设好密码，`curl -c jar -H 'content-type: application/json' -d '{"password":"..."}' .../api/auth/login` 拿到 cookie，之后的请求带 `-b jar`。试验时用临时家目录（见上），不要动 `.dev/home` 里的数据。
 - 真实归档样例在 `.local/twitter-archive-example/`（已脱敏，只留了几条，ID 也换成了合成的），不提交。**测试和文档里的 ID、handle、名字一律现编，不从任何真实数据（归档、数据库、截图、日志）里复制**，样例看起来已脱敏也不行：仓库会公开，复制进来的 ID 会暴露谁关注了谁，进了 git 历史只能改写历史才能清掉（这件事发生过一次）。编 ID 用一眼能看出是编的数字（如 `1800000000000000001`）。用 `npx tsx .local/scripts/read-dir.ts <解压后的目录>` 可以直接解析一个解压后的归档目录，看结果对不对。
 - 前端读 zip 的部分没有自动测试覆盖到浏览器环境（zip.js 在 Node 里的测试关了 Web Worker）。改了 `src/web/` 或 `zip.ts` 后，在浏览器里用 `npm run dev` 选一个真实 zip 走一遍。
 
@@ -101,7 +103,7 @@ npm run test:worker                       # 只跑 worker
   - 只改 `src/web/`：`npm run typecheck`，必要时起开发服务器看一眼
   - 收尾或提交前：`npm run check`
 - 可以直接做、不用先问：安装依赖，跑开发服务器，在 `.local/` 下建临时数据库做试验。
-- 必须由用户决定：动 `data/` 或常开机器上的真实数据库，在常开机器上部署或重启服务，改 Cloudflare Tunnel 或 Access 的设置，提交和推送。
+- 必须由用户决定：动 `.dev/home/`（开发数据，可能有真实 cookie）或常开机器上的真实数据库，在常开机器上部署或重启服务，改 Cloudflare Tunnel 或 Access 的设置，提交和推送。
 
 ## 平台与运行环境
 
@@ -110,7 +112,7 @@ npm run test:worker                       # 只跑 worker
 - **只支持 macOS 和 Linux**：可以直接用 POSIX 的东西（Unix socket、信号、文件权限、符号链接），不为 Windows 写分支、兼容代码或测试。
 - **运行时版本由我们固定，开发和安装用同一份**：Node、uv 的版本和哈希只在 `runtime.env`，Python 的版本只在 `collector/.python-version`。开发环境由 `scripts/dev-setup.sh` 按它们准备在 `.dev/tools/`，不用开发者自己装的 Node、Python、uv，也不用 nvm、mise 这类版本管理器（它们会成为第二个版本来源）。
 - **开发环境和安装后是同一套**：同样的家目录布局（开发用 `.dev/home/`）、同样由 Node 带起 worker 并走 Unix socket、同样的 `x-follower` 命令。不加“开发时例外”的分支；确实需要区别的（热重载、拒绝 `service`/`update`）集中在开发模式的一处判断里。
-- **路径只在一处算**：数据库、worker 数据、socket、日志的位置都从同一个地方得出（现在是 `src/server/main.ts` 和 worker 的 `__main__.py` 读环境变量，以后是 `paths` 模块），别处不自己拼 `data/...`。
+- **路径只在一处算**：对外只有 `X_FOLLOWER_HOME`，数据库、worker 数据、socket、日志的位置都从 `src/server/paths.ts` 得出，别处不自己拼路径，也不为单个文件加环境变量。（worker 暂时照同样的布局自己算一份，等 Node 带起 worker 后改成由 Node 传入。）
 - **加依赖先想安装**：
   - 原生模块（Node）和带编译扩展的包（Python）要有 macOS（arm64、x64）和 Linux（x64、arm64）的预编译包，没有就要在用户机器上编译，加之前先说明。
   - 不加需要系统级安装的依赖（数据库服务、系统包）。用户机器上的前提只有 `curl` 和 `tar`。
@@ -138,7 +140,7 @@ npm run test:worker                       # 只跑 worker
 
 - **数据库的格式**（`schema.sql`，以及以后发布版写下的数据）：
   - 改动前读 `docs/data-versioning.md` 和 `docs/architecture.md`“数据库版本”。
-  - 第一版发布前：直接改 `schema.sql`，开发用的数据库删掉重建（删 `data/` 里的库由用户决定）。不要写编号迁移、不要加“兼容旧开发库”的代码，开发期的数据不保留是有意的。
+  - 第一版发布前：直接改 `schema.sql`，开发用的数据库删掉重建（删 `.dev/home` 里的库由用户决定）。不要写编号迁移、不要加“兼容旧开发库”的代码，开发期的数据不保留是有意的。
   - 第一版发布后：照 `.local/examples` 的 Readling 做迁移链（数据版本 = 应用版本，开发中的一步叫 `next`），已发布版本的结构和步骤冻结。
   - 兜底：`db.ts` 拒绝打开结构哈希对不上、或者版本不认识的库；`src/server/db.test.ts` 覆盖这些情况。
 - **家目录的布局、`config.env` 的键、`x-follower` 的命令**（见 `docs/install.md`）：第一版发布后，老用户的家目录要能被新版本的 `update` 接着用，改动时要带迁移，和数据库格式同样对待。

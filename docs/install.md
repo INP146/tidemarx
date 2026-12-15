@@ -39,7 +39,7 @@
 ```
 
 - 数据只在 `data/`，代码只在 `versions/`：升级、回退只动 `current`，不碰数据。
-- 现在分散的环境变量（`X_FOLLOWER_DB`、`X_FOLLOWER_WORKER_DATA`、`X_FOLLOWER_WORKER` 等）都从家目录推出，路径只在一处算（新的 `paths` 模块）。开发时的家目录是仓库里的 `.dev/home/`（见“开发环境”），不再有单独的 `data/`。
+- 对外只有 `X_FOLLOWER_HOME` 这一个路径设置，数据库、worker 数据、socket、日志的位置都由它推出，只在一处算（`src/server/paths.ts`）。不给单个文件留环境变量：多一个就多一种“数据库在家目录外面”的布局，`status`、`update` 的备份、`uninstall` 都得跟着考虑。开发时的家目录是仓库里的 `.dev/home/`（见“开发环境”）。
 - Unix socket 的路径有长度上限（macOS 104 字节、Linux 108 字节），`X_FOLLOWER_HOME` 很深时启动直接报错说明，不静默截断。
 
 ## 运行时：固定版本、核对哈希、只给自己用
@@ -69,7 +69,7 @@ x-follower uninstall          # 卸掉服务和代码；数据默认保留，--p
 ```
 
 - **一个服务，Node 带起 worker**：Node 启动时把 worker 作为子进程启动（venv 的 Python），worker 监听 `run/worker.sock`，Node 等 socket 就绪后才开始定时采集。开发时一样（见“开发环境”）。worker 退出就按退避重启；Node 退出时 worker 跟着退出。用户和服务管理器只看到一个服务。
-- **worker 改用 Unix socket**：目录只有本用户能进，所以本机其他用户的程序连不上 worker，不需要另加共享密钥，也不占端口。开发时也用 socket，不再留 TCP 端口：调试直接 `curl --unix-socket <家目录>/run/worker.sock http://worker/health`。Node 侧用 undici 的 `socketPath`，worker 侧用 uvicorn 的 `--uds`。
+- **worker 改用 Unix socket**：目录只有本用户能进，所以本机其他用户的程序连不上 worker，不需要另加共享密钥，也不占端口。开发时也用 socket，不再留 TCP 端口：调试直接 `curl --unix-socket <家目录>/run/worker.sock http://worker/health`。Node 侧用自带 `node:http` 的 `socketPath`，worker 侧用 uvicorn 的 `uds`。
 - **后台服务**：`service install` 生成并加载服务配置，都以当前用户身份运行，不需要 root。
   - macOS：`~/Library/LaunchAgents/` 下的 LaunchAgent。它只在该用户登录后运行，常开的 Mac 要打开自动登录；要开机就跑、不登录，需要 LaunchDaemon（要 root），第一版不做。
   - Linux：systemd 用户服务（`~/.config/systemd/user/`）。要在不登录时也运行，需要 `loginctl enable-linger <用户>`，`service install` 检查并提示。
@@ -96,8 +96,8 @@ source scripts/dev-env.sh   # 把 .dev/tools 里的 node、npm、uv 放到 PATH 
 
 ### 家目录和数据
 
-- 开发用的家目录是 `.dev/home/`，布局和 `~/.x-follower` 一样（`data/`、`run/`、`logs/`、`config.env`），没有 `versions/` 和 `current`（代码就是仓库本身）。
-- 做试验换一个临时家目录，不动 `.dev/home`：`X_FOLLOWER_HOME=.local/try/<名字> npm run dev`。取代现在分别指定数据库、worker 数据目录的做法。
+- 开发用的家目录是 `.dev/home/`，布局和 `~/.x-follower` 一样（`data/`、`run/`、`logs/`、`config.env`），没有 `versions/` 和 `current`（代码就是仓库本身）。由 `scripts/dev-env.sh` 设 `X_FOLLOWER_HOME` 指过去，和安装后用的是同一个设置、同一份代码，不是代码里的开发分支。它总是覆盖 shell 里已有的 `X_FOLLOWER_HOME`（那可能指向装好的那份）；npm 脚本开头检查它设了没有，没 source 过 `dev-env.sh` 就不会落到 `~/.x-follower`。
+- 做试验换一个临时家目录，不动 `.dev/home`：`X_FOLLOWER_HOME=.local/try/<名字> npm run dev`。
 - 测试不碰任何家目录：内存数据库、临时目录、假 worker，照现在的做法。
 
 ### 跑起来

@@ -166,21 +166,24 @@ Node 后端（唯一写业务库的进程；调度、任务状态、设置都在
   └─ 采集账号设置页   → worker 的账号管理接口
                 │
                 ▼
-Python worker（常驻，只监听 127.0.0.1，只由 Node 访问）
+Python worker（常驻，只监听本用户才能访问的 Unix socket，只由 Node 访问）
   twscrape + 它自己的账号库；所有对 X 的请求都从这一个进程发出
 ```
 
 - **worker 不碰业务库**：比对、写事件、写完核对都在 `store.ts` 的一个事务里，表结构只在 `schema.sql` 定义、由 `db.ts` 管版本。Python 直接写表，就要再实现一遍比对和核对，表结构变了它也发现不了。
 - **对 X 的请求只从一个进程发出**：定时采集和按需查资料共用同一个 worker，请求节奏只有一个管理者。各账号池各自控制节奏，worker 里另有一个全局上限（所有池都从同一个出口 IP 发请求）。
 - **worker 不存业务状态**：要追踪哪些账号、哪些 ID 缺资料，都由 Node 在任务里给出。worker 只存 twscrape 的账号库，和一张登记采集账号的表（见“采集账号与分工”）。
-- worker 放在本仓库 `collector/` 下，自带 `pyproject.toml` 和 `uv.lock`（Python 版本见 `collector/.python-version`，用 uv 管理）。HTTP 层用 FastAPI + uvicorn，只监听 127.0.0.1，端口由 `X_FOLLOWER_WORKER_PORT` 指定（默认 8788）。协议以 `src/server/worker.ts` 的 zod schema 为准，Python 端在 `collector/src/x_follower_worker/protocol.py` 用 pydantic 写对应的模型（JSON 里是 camelCase）。
+- worker 放在本仓库 `collector/` 下，自带 `pyproject.toml` 和 `uv.lock`（Python 版本见 `collector/.python-version`，用 uv 管理）。HTTP 层用 FastAPI + uvicorn，只监听一个 Unix socket，不开 TCP 端口，位置是家目录里的 `run/worker.sock`（家目录见 `docs/install.md`“家目录”）。
+  - **为什么是 socket**：TCP 的 127.0.0.1 本机任何用户的程序都能连，worker 又不认证，别人就能借采集账号发请求、换掉 cookie。Unix socket 的访问由文件权限决定，不用另做认证。uvicorn 会把 socket 文件设成 0666，所以真正起作用的是所在目录：worker 启动前检查目录属于当前用户、权限不含组和其他人（新建时设成 700，已有的目录不替用户改，只报错），并把 umask 设成 077。
+  - 同一个 socket 上已经有 worker 在听就拒绝启动；上次没清掉的 socket 文件（连不上）直接删掉。路径超过系统上限（macOS 103 字节、Linux 107 字节）时启动报错。
+  - Node 用自带的 `node:http`（`socketPath`）发请求，不用全局 `fetch`：它要连 socket 得另装 undici，和 Node 内置的那份版本不一定一致。协议以 `src/server/worker.ts` 的 zod schema 为准，Python 端在 `collector/src/x_follower_worker/protocol.py` 用 pydantic 写对应的模型（JSON 里是 camelCase）。
 - **契约测试**：`collector/contract/` 里每条消息一份 JSON 样例，分合法（`valid`）和非法（`invalid`，每条写明原因）。`src/server/workerContract.test.ts`（zod）和 `collector/tests/test_contract.py`（pydantic）都必须接受全部合法样例、拒绝全部非法样例；两边都核对“每个样例文件都有对应的 schema”，加消息时漏了哪边就失败。worker 发出去的消息另外做往返检查：pydantic 读进来再输出必须和样例逐字一致。
 - **两边的严格程度**：pydantic 用 strict（不把 `"3"` 当整数、不把时间戳当时间）且不允许多余字段，正则用默认的 Rust 引擎（`$` 和 JS 一样只匹配末尾）。Node 的请求体用 `z.strictObject`，发出前按协议重新组装再校验（cookie 只取两项）；Node 读响应时忽略多余字段，worker 以后加字段不会让 Node 失败。唯一有意的不一致是登录状态：Node 把不认识的状态当作失效（`worker.test.ts` 覆盖），这条不放进契约样例。
 - 进程由 launchd 或 systemd 托管，和 Node 进程一样。worker 没起来时网页照常可用，只是不能采集、不能查资料。
 
 ### Node 这边的实现
 
-- **worker 协议**只在 `src/server/worker.ts` 定义（`/health`、`/logins`、`/collect`），请求和响应都用 zod 校验，和 worker 的一致性靠契约测试（见上）。不认识的登录状态当作失效，不让整个列表解析失败。采集是后台任务：`POST /collect` 立刻返回任务 ID，`httpWorker.collect` 每 10 秒查一次进度，拿到整份列表才返回，对 `collector.ts` 仍是“给账号、拿列表”。查进度时连不上 worker 连续 6 次（约 1 分钟）才放弃；查到 404（worker 重启过，任务没了）就记为失败。地址由 `X_FOLLOWER_WORKER` 指定，默认 `http://127.0.0.1:8788`。
+- **worker 协议**只在 `src/server/worker.ts` 定义（`/health`、`/logins`、`/collect`），请求和响应都用 zod 校验，和 worker 的一致性靠契约测试（见上）。不认识的登录状态当作失效，不让整个列表解析失败。采集是后台任务：`POST /collect` 立刻返回任务 ID，`httpWorker.collect` 每 10 秒查一次进度，拿到整份列表才返回，对 `collector.ts` 仍是“给账号、拿列表”。查进度时连不上 worker 连续 6 次（约 1 分钟）才放弃；查到 404（worker 重启过，任务没了）就记为失败。连接方式见上（Unix socket）。
 - **采集账号只存在 worker 里**，Node 不存：用途由它属于哪个池决定，self 池的账号就是它要采集的账号（`role.accountId = userId`）。删掉一个被追踪账号自己的登录，它的自动采集一起关掉。
 - **自动采集的状态存在 `auto_collect` 和 `collect_runs`**（`schema.sql`）：
   - `auto_collect`：每个账号的间隔、阶段（off / trial / on）、下次采集时间。没有这一行就是关闭。
@@ -212,7 +215,7 @@ Python worker（常驻，只监听 127.0.0.1，只由 Node 访问）
 
 ### worker 里的采集账号（`collector/src/x_follower_worker/logins.py`）
 
-- **存储**：数据目录（`X_FOLLOWER_WORKER_DATA`，默认 `data/worker`，权限 700）里每个池一个 twscrape 账号库（`accounts-lookup.db`、`accounts-self-<ID>.db`），另有 `worker.db` 的 `logins` 表登记每个采集账号的池、handle、名字和添加时间（twscrape 的库里没有地方放这些）。一个 X 账号只能登记一次，所以一个号不会同时在两个池里。
+- **存储**：数据目录（家目录里的 `data/worker`，权限 700）里每个池一个 twscrape 账号库（`accounts-lookup.db`、`accounts-self-<ID>.db`），另有 `worker.db` 的 `logins` 表登记每个采集账号的池、handle、名字和添加时间（twscrape 的库里没有地方放这些）。一个 X 账号只能登记一次，所以一个号不会同时在两个池里。
 - **twscrape 账号的主键填用户 ID**：twscrape 以 `username` 为主键，但这个字段只用来区分账号和写日志，不发给 X。填 ID，对方改了 handle 也不用动池子。
 - **添加和更新 cookie 都先试一次**：建一个只有这份 cookie 的临时池，查一次用户（查资料号按 handle，self 按 ID，更新 cookie 时按已登记的 ID），查到了才写进正式的池，更新时顺便刷新 handle 和名字。这样请求一定是用这份 cookie 发的，失败也不会弄脏正式的池。临时池以 `raise_when_no_account=True`、`wait_timeout=0` 创建：cookie 失效时 twscrape 会把账号标成 inactive，默认返回 `None`（和“查无此人”分不清），这样改成抛错，再看账号是否 inactive，区分“cookie 登录不上”（400，带上 X 的错误）和“被限流”（429）。
 - **cookie 交给 twscrape 时编码成 base64(JSON)**：它的 `parse_cookies` 先试着按 base64 解码，普通的 `a=b; c=d` 可能被解成乱码。
