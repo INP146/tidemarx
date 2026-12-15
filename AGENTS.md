@@ -77,7 +77,7 @@ npm run test:worker                       # 只跑 worker
 - 端口被占（本机常开着一个 `npm run dev`）时不要按端口杀进程，换端口单独起：`PORT=8797 X_FOLLOWER_WORKER=http://127.0.0.1:8798 npx tsx src/server/main.ts` 和 `X_FOLLOWER_WORKER_PORT=8798 npm run worker`，结束时只杀自己起的进程。
 - worker 的数据目录（含 cookie）默认是 `data/worker`；试验时用 `X_FOLLOWER_WORKER_DATA=.local/try/...`。用假 cookie 调添加接口也会真的请求 X，别随手试。
 - 不开浏览器也能验证 API：后台运行 `npm run dev`，用 `curl localhost:5173/api/...` 调用，验证完结束进程。接口要先登录：`echo <密码> | X_FOLLOWER_DB=... npm run -s password` 设好密码，`curl -c jar -H 'content-type: application/json' -d '{"password":"..."}' .../api/auth/login` 拿到 cookie，之后的请求带 `-b jar`。试验时用 `X_FOLLOWER_DB=.local/try/dev.sqlite` 指定一个临时数据库，不要动 `data/` 里的真实数据。
-- 真实归档样例在 `.local/twitter-archive-example/`（已脱敏，只留了几条），不提交。测试用合成数据。用 `npx tsx .local/scripts/read-dir.ts <解压后的目录>` 可以直接解析一个解压后的归档目录，看结果对不对。
+- 真实归档样例在 `.local/twitter-archive-example/`（已脱敏，只留了几条，ID 也换成了合成的），不提交。**测试和文档里的 ID、handle、名字一律现编，不从任何真实数据（归档、数据库、截图、日志）里复制**，样例看起来已脱敏也不行：仓库会公开，复制进来的 ID 会暴露谁关注了谁，进了 git 历史只能改写历史才能清掉（这件事发生过一次）。编 ID 用一眼能看出是编的数字（如 `1800000000000000001`）。用 `npx tsx .local/scripts/read-dir.ts <解压后的目录>` 可以直接解析一个解压后的归档目录，看结果对不对。
 - 前端读 zip 的部分没有自动测试覆盖到浏览器环境（zip.js 在 Node 里的测试关了 Web Worker）。改了 `src/web/` 或 `zip.ts` 后，在浏览器里用 `npm run dev` 选一个真实 zip 走一遍。
 
 ## 约定
