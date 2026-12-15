@@ -4,14 +4,14 @@ import type { RelationKind } from "../../shared/snapshot";
 import { useApi } from "../api";
 import { ChangeStatus, Empty, ErrorBox, Header, KIND_LABEL, Loading, Section, xUserUrl } from "../components";
 import { formatTime, formatWindow } from "../format";
-import { ProfileMarks, profileName, UserAvatar, useProfile } from "../profiles";
+import { ProfileBio, ProfileMarks, profileName, UserAvatar, useProfile } from "../profiles";
 
 const STATUS: Record<RelationKind, { yes: string; no: string }> = {
   follower: { yes: "正在关注你", no: "已取关你" },
   following: { yes: "你正在关注", no: "你已取关" },
 };
 
-/** 某个人和账号之间的全部关注、取关记录，上面是他的资料（还没查到时只有 ID）。 */
+/** 某个人和账号之间的全部关注、取关记录，上面是他的资料和简介（还没查到时只有 ID）。 */
 export function UserPage({ accountId, userId }: { accountId: string; userId: string }) {
   const history = useApi<UserHistory>(`/accounts/${accountId}/users/${userId}`);
   const data = history.status === "ok" ? history.data : null;
@@ -32,6 +32,7 @@ export function UserPage({ accountId, userId }: { accountId: string; userId: str
             <span className="num">ID {userId}</span>
             {profile?.status === "unavailable" && <> · {formatTime(profile.checkedAt)} 查过，X 上没有这个人</>}
           </p>
+          {profile?.description && <ProfileBio profile={profile} />}
           {data && (
             <div className="x-lead-badges">
               {(["follower", "following"] as const).map((kind) => {

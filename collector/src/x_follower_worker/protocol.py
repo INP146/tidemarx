@@ -56,14 +56,30 @@ class Login(Model):
     added_at: AwareDatetime
 
 
+class BioLink(Model):
+    """简介里的一个链接：X 把简介里的网址换成 t.co 短链，同一个响应的 entities 里给出原地址和显示文字。"""
+
+    short_url: NonEmpty
+    url: NonEmpty
+    display: NonEmpty
+
+
 class Profile(Model):
-    """一个用户的资料（名字、头像等）。列表接口顺带返回，查资料时逐个查。avatar_url 是 pbs.twimg.com 的地址，浏览器直接加载。"""
+    """一个用户的资料（名字、头像、简介等）。列表接口顺带返回，查资料时逐个查。avatar_url 是 pbs.twimg.com 的地址，浏览器直接加载。
+
+    - description：简介原文，里面的链接是 t.co 短链；description_links 是这些短链对应的原地址和显示文字（collect.to_profile）。
+      链接的边界以 X 给的为准，前端不自己从文字里猜网址（中文标点紧跟在网址后面时猜不准）。
+    - verified：认证标记，blue 蓝标、business 金标（机构）、government 灰标（政府），没有为 None。
+    """
 
     id: UserId
     username: NonEmpty
     display_name: str
     avatar_url: str | None
     protected: bool
+    description: str
+    description_links: list[BioLink]
+    verified: Literal["blue", "business", "government"] | None
 
 
 class CollectedAccount(Model):

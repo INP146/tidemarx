@@ -49,14 +49,26 @@
             "username": "me",
             "displayName": "Me",
             "avatarUrl": "https://pbs.twimg.com/profile_images/1/me_normal.jpg",
-            "protected": false
+            "protected": false,
+            "description": "写代码的。博客 https://t.co/AbC123，欢迎 @someone",
+            "descriptionLinks": [
+              {
+                "shortUrl": "https://t.co/AbC123",
+                "url": "https://example.com/blog",
+                "display": "example.com/blog"
+              }
+            ],
+            "verified": "blue"
           },
           {
             "id": "12",
             "username": "locked_one",
             "displayName": "",
             "avatarUrl": null,
-            "protected": true
+            "protected": true,
+            "description": "",
+            "descriptionLinks": [],
+            "verified": null
           }
         ]
       }

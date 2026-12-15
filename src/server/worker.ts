@@ -49,6 +49,11 @@ export const workerProfileSchema = z.object({
   displayName: z.string(),
   avatarUrl: z.string().nullable(),
   protected: z.boolean(),
+  /** 简介原文，里面的链接是 t.co 短链，原地址和显示文字在 descriptionLinks（来自 X 的 entities）。 */
+  description: z.string(),
+  descriptionLinks: z.array(z.object({ shortUrl: z.string().min(1), url: z.string().min(1), display: z.string().min(1) })),
+  /** 认证标记：blue 蓝标、business 金标（机构）、government 灰标（政府）。 */
+  verified: z.enum(["blue", "business", "government"]).nullable(),
 });
 export type WorkerProfile = z.infer<typeof workerProfileSchema>;
 

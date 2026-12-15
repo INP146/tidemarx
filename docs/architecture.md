@@ -84,7 +84,9 @@
 - **任务**（`/tasks`，`src/web/pages/Tasks.tsx`）：任务中心，列出自动采集的每一次运行（试跑和定时采集，最近 100 次）。进行中的显示阶段和两条进度条（已拉人数 / 资料里的人数，资料人数会滞后，条最多画满）；超过 2 分钟没有新进展时提示“多半在等限流”。结束的显示用时、结果（和上次快照比的增减、人数是否吻合）、失败原因，以及有没有写入快照（试跑等确认时链接到设置页）。有任务在跑时每 3 秒刷新，否则每 15 秒刷新（定时采集开始了也能看到）。和设置页一样不属于某个账号。
 - 路由用 wouter（`/accounts/:id`、`/changes`、`/followers`、`/following`、`/users/:userId`、`/tasks`、`/settings`），生产环境靠 `main.ts` 的 SPA 回落支持直接打开这些地址。首页有账号时跳到第一个账号的概览。
 - 取数据用一个很小的 `useApi`（`src/web/api.ts`）：只有几个只读接口，导入后整体刷新一次就够，暂时不引入 TanStack Query 这类缓存库。以后要做乐观更新、后台刷新时再换。
-- 每个人显示为头像、名字和 @handle（`UserRef`，资料还没有时先显示 ID 和灰色人形），点进去看他的历史，↗ 按 ID 链接到 `x.com/i/user/<id>`（对方改了 handle 也打得开）。锁推的带锁，X 上查不到的标“已不可用”。资料来自 `src/web/profiles.tsx`：页面上的 `UserRef` 各自要自己的资料，同一时刻要的 ID 攒成一批 `POST /api/profiles`；后端说还在排队查的，4 秒后再要，直到不再排队（见“名字、头像等资料”）。
+- 人的列表（变化、Follower/Following）照 X 网页版的关注者列表排（`UserCell`），不用表格：头像，名字和 @handle（资料还没有时先显示 ID 和灰色人形），下面一行是关系和发生时间，再下面是简介；X 放关注按钮的位置放这一行的状态（新关注、取关、取关又关注）。整行点进去看他的历史，↗ 按 ID 链接到 `x.com/i/user/<id>`（对方改了 handle 也打得开）。名字后面依次是认证标记（蓝、金、灰，同 X）、锁推的锁，X 上查不到的标“已不可用”。
+- 简介里的网址以 X 给的为准（见“名字、头像等资料”），按短链原样替换成 X 的显示文字；@提及和 #话题用 linkifyjs 识别。不让 linkifyjs 认网址：它会把紧跟在网址后面的中文标点和文字也算进链接。
+- 资料来自 `src/web/profiles.tsx`：页面上的 `UserCell` 各自要自己的资料，同一时刻要的 ID 攒成一批 `POST /api/profiles`；后端说还在排队查的，4 秒后再要，直到不再排队（见“名字、头像等资料”）。
 
 ## 数据模型
 
@@ -95,7 +97,7 @@
   - **时间是一个区间**：快照比对出来的变化，只知道它发生在上次快照和这次快照之间，所以 `not_before` = 上次快照时间，`not_after` = 这次快照时间。基线的 `not_before` 为空（不知道）。webhook 这类精确事件两者相同。不编造精确时间。
   - **`seq` 只增不复用，表示先后顺序**：同一次快照里的关注，按从早到晚写入，`seq` 依次增大。基线导入时所有人时间相同，顺序只能靠它保存。
   - **当前列表** = 每个人最近一条事件是 `follow` 的那些人，按 `seq` 降序（`store.ts` 的 `currentList`）。不另存一张“当前状态”表；哪天大账号查得太慢，再加一张能随时从 `events` 重建的缓存表。
-- `profiles`：用户的资料（名字、头像、是否锁推），以用户 ID 为主键，只存最近一次看到的，不参与比对，见“名字、头像等资料”。
+- `profiles`：用户的资料（名字、头像、简介、认证标记、是否锁推），以用户 ID 为主键，只存最近一次看到的，不参与比对，见“名字、头像等资料”。
 - `snapshots`：每看过一次完整列表记一行（账号、来源、时间），即使没有任何变化。用途：下一次比对时取“上次快照时间”，以及记下“这个时间点看过、没变化”。不存人数：人数从 `events` 算，同一件事只留一个来源。
 - **写完立刻核对**：导入在一个事务里完成。写完事件后，用 `currentList` 从事件重新算出列表，必须和快照逐个、按顺序完全一致，否则整次回滚。所以无论比对怎么解释变化，存下来的数据总能准确还原每次快照之后的列表。
 
@@ -223,13 +225,14 @@ Python worker（常驻，只监听 127.0.0.1，只由 Node 访问）
 
 ### 名字、头像等资料
 
-- **大部分来自采集**：列表接口本来就返回每个人的完整用户对象，worker 把每人一份资料（handle、名字、头像、是否锁推）随列表交给 Node（`CollectResult.profiles`），collector 拿到就存，即使这次的列表因为人数对不上没有写入。`Snapshot` 仍然只有 ID，比对只看 ID。
+- **大部分来自采集**：列表接口本来就返回每个人的完整用户对象，worker 把每人一份资料（handle、名字、头像、简介、认证标记、是否锁推）随列表交给 Node（`CollectResult.profiles`），collector 拿到就存，即使这次的列表因为人数对不上没有写入。`Snapshot` 仍然只有 ID，比对只看 ID。
 - **存在 `profiles` 表**：以用户 ID 为主键，存最近一次看到的资料、看到的时间（`seen_at`）和最近一次看到或查过的时间（`checked_at`），直接覆盖，不参与比对，不记历史（见 TODO）。
 - **缺的逐个查**：只靠归档导入的账号、取关之后不在列表里的人，资料要单独查。twscrape 0.21 没有批量按 ID 查的接口（`UsersByRestIds`），按项目原则不自己补，所以 worker 用查资料池的 `user_by_id` 逐个查（`collector/src/x_follower_worker/lookup.py`）：
   - 前端 `POST /api/profiles {ids}`（最多 500 个）拿库里有的资料；没有的、或者 `checked_at` 超过 30 天的，Node 去重后排队（`src/server/profiles.ts`），一批 10 个交给 worker，同一时间只有一批在查。响应里的 `pending` 是还在排队的 ID，前端过几秒再要。
   - worker 的池子以 `wait_timeout=0` 创建：所有查资料账号都被限流或失效（或者根本没有查资料账号）时立刻停下，没查的标成 deferred；Node 把这一批和队列里剩下的都放 10 分钟，期间再有人来要也不排队，翻页再快也不会变成连串请求。worker 没运行时同样处理。
   - 查资料期间 twscrape 给用到的账号加“正在用”的锁，worker 把查资料池的账号标成正在用，设置页不显示成限流。
 - **查不到的人**（`user_by_id` 返回空：注销、被封或不存在，分不清）：记为 `unavailable` 和查询时间，保留上次看到的资料。界面显示上次的名字（没有就显示 ID）和“已不可用”，单人页写明什么时候查过。
+- **简介和认证标记**和名字、头像在同一个用户对象里，不多发请求。简介存 X 给的原文，里面的网址是 t.co 短链；同一个对象的 entities 里有每个短链的原地址和显示文字（twscrape 的 `descriptionLinks`），worker 只留出现在简介里的那些（`descriptionLinks` 里还混着“网站”一栏），存在 `description_links`。链接的边界因此以 X 为准，不靠前端从文字里猜。认证标记按 `verified_type` 分金标（Business）、灰标（Government），其余带 `is_blue_verified` 的是蓝标。
 - 头像只存 `pbs.twimg.com` 的 URL，浏览器直接加载（`referrerPolicy="no-referrer"`）。对方换头像后旧 URL 会 404，退回名字首字母，等下次采集或 30 天后重查时刷新。
 - 官方 API 的用户查询（第三方资料说每人约 $0.01，用之前去 docs.x.com 核实）和归档 `tweets.js` 里 @ 过的人，降为备选。
 
@@ -261,6 +264,7 @@ worker（`collector/pyproject.toml`）同样固定确切版本，`collector/uv.l
 - `@zip.js/zip.js` 2.25.0：读取归档 zip，浏览器和 Node（测试）都能用。升级后跑 `npm test`，并在浏览器里选一个真实 zip 走一遍。
 - `recharts` 3.11.3、`react-is` 19.3.1：图表。`react-is` 是 recharts 的 peer 依赖，版本跟 `react` 保持一致，升级 React 时一起升。升级后跑 `npm run typecheck`、`npm run build`，并在亮色和暗色下各打开一次概览页，看趋势图、柱状图和悬停提示。
 - `@base-ui/react` 1.9.0：概览下拉菜单使用 X Analytics 同款的 Base UI Select，复用弹层定位、键盘导航和焦点恢复。升级后跑 `npm run check` 和 `npm run build`，在概览页验证键盘选择、Escape 关闭和窄屏弹层定位。
-- `react-icons` 5.7.0：界面图标（只用 Feather 那一套 `react-icons/fi`），和 ArchiveX 用同一个版本。升级后跑 `npm run typecheck`、`npm run build`，并在宽屏、窄屏、手机宽度下各看一眼侧边栏和列表的图标。
+- `react-icons` 5.7.0：界面图标（只用 Feather 那一套 `react-icons/fi`；认证标记用 Material 的 `MdVerified`，Feather 没有这种花边徽章），和 ArchiveX 用同一个版本。升级后跑 `npm run typecheck`、`npm run build`，并在宽屏、窄屏、手机宽度下各看一眼侧边栏和列表的图标。
+- `linkifyjs`、`linkify-react`、`linkify-plugin-mention`、`linkify-plugin-hashtag` 4.4.0（同一个仓库，版本一起升）：识别简介里的 @提及和 #话题。升级后跑 `npm run typecheck`，并在变化页看一眼带中文标点的简介（提及、话题在标点处断开）。
 - `wouter` 3.13.0：前端路由。升级后跑 `npm run typecheck`、`npm run build`，并用 `npm start` 直接打开一个账号页的地址（验证 SPA 回落）和页面间跳转。
 - `zod` 4.6.7：校验归档结构，以后也用来校验 API 的请求体。升级后跑 `npm test`。

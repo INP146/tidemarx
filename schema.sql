@@ -62,7 +62,7 @@ CREATE TABLE collect_runs (
 
 CREATE INDEX collect_runs_by_account ON collect_runs (account_id, run_id);
 
--- 用户的资料（名字、头像），以用户 ID 为主键，只存最近一次看到的，直接覆盖，不参与比对。
+-- 用户的资料（名字、头像、简介），以用户 ID 为主键，只存最近一次看到的，直接覆盖，不参与比对。
 -- 来源：采集时列表接口顺带返回的；页面上缺资料的 ID 交给 worker 的查资料池逐个查。设计见 docs/architecture.md「名字、头像等资料」。
 CREATE TABLE profiles (
   user_id      TEXT PRIMARY KEY,
@@ -70,6 +70,9 @@ CREATE TABLE profiles (
   display_name TEXT,
   avatar_url   TEXT,                        -- pbs.twimg.com 的地址，浏览器直接加载
   protected    INTEGER NOT NULL DEFAULT 0,  -- 锁推
+  description  TEXT,                        -- 简介原文，链接是 t.co 短链
+  description_links TEXT,                   -- 简介里短链对应的原地址和显示文字，JSON：[{shortUrl, url, display}]
+  verified     TEXT CHECK (verified IN ('blue', 'business', 'government')), -- 认证标记：蓝标、金标（机构）、灰标（政府）；没有为空
   status       TEXT NOT NULL CHECK (status IN ('ok', 'unavailable')), -- unavailable：X 上查不到（注销、被封或不存在），资料保留上次看到的
   seen_at      TEXT,                        -- 最近一次拿到资料的时间
   checked_at   TEXT NOT NULL                -- 最近一次看到或查过（查不到也算）；据此决定要不要重查

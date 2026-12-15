@@ -19,7 +19,7 @@ from twscrape.queue_client import AbortReqError, GqlFeaturesOutdatedError
 
 from .errors import WorkerError
 from .logins import Logins
-from .protocol import CollectedAccount, CollectProgress, CollectResult, Profile, ReportedCounts
+from .protocol import BioLink, CollectedAccount, CollectProgress, CollectResult, Profile, ReportedCounts
 from .twlog import TWLOG
 
 # 一个限流窗口是 15 分钟，多给一点。超过它说明不是普通的限流，停下来报错，不无限等。
@@ -142,4 +142,32 @@ class Collector:
 
 def to_profile(u: Any) -> Profile:
     """twscrape 的 User → 协议里的 Profile。"""
-    return Profile(id=u.id_str, username=u.username, display_name=u.displayname, avatar_url=u.profileImageUrl or None, protected=bool(u.protected))
+    return Profile(
+        id=u.id_str,
+        username=u.username,
+        display_name=u.displayname,
+        avatar_url=u.profileImageUrl or None,
+        protected=bool(u.protected),
+        description=u.rawDescription or "",
+        description_links=bio_links(u.rawDescription or "", u.descriptionLinks or []),
+        verified=verified_kind(u),
+    )
+
+
+def bio_links(text: str, links: list[Any]) -> list[BioLink]:
+    """简介里 t.co 短链对应的原地址（twscrape 的 descriptionLinks，来自 X 的 entities）。
+    descriptionLinks 里还混着资料里“网站”一栏的链接，不在简介文字里的去掉；同一个短链只留一份。"""
+    out: dict[str, BioLink] = {}
+    for link in links:
+        if link.tcourl and link.url and link.tcourl in text:
+            out.setdefault(link.tcourl, BioLink(short_url=link.tcourl, url=link.url, display=link.text or link.url))
+    return list(out.values())
+
+
+def verified_kind(u: Any) -> Literal["blue", "business", "government"] | None:
+    """X 的认证标记：verified_type 为 Business（金标）、Government（灰标）优先，其次是付费蓝标（is_blue_verified）。
+    老式的 verified 在 2023 年后只剩机构账号还带着，也算蓝标。"""
+    kind = (u.blueType or "").lower()
+    if kind in ("business", "government"):
+        return kind
+    return "blue" if u.blue or u.verified else None

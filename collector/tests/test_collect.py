@@ -262,4 +262,22 @@ def test_hands_over_everyones_profile_once(client, list_api):
     list_api.following_ids = ["900"]
     profiles = collect(client)["result"]["profiles"]
     assert [p["id"] for p in profiles] == ["100", "13", "900"]
-    assert profiles[1] == {"id": "13", "username": "u13", "displayName": "U13", "avatarUrl": "https://pbs.twimg.com/profile_images/13_normal.jpg", "protected": False}
+    assert profiles[1] == {"id": "13", "username": "u13", "displayName": "U13", "avatarUrl": "https://pbs.twimg.com/profile_images/13_normal.jpg", "protected": False, "description": "", "descriptionLinks": [], "verified": None}
+
+
+def test_profile_expands_bio_links_and_reads_the_badge():
+    from types import SimpleNamespace
+
+    from x_follower_worker.collect import to_profile
+
+    from .conftest import user
+
+    link = SimpleNamespace(url="https://example.com/book", text="example.com/book", tcourl="https://t.co/abc")
+    website = SimpleNamespace(url="https://example.com", text="example.com", tcourl="https://t.co/site")
+    p = to_profile(user("13", rawDescription="新书 https://t.co/abc。@someone", descriptionLinks=[link, website, link], blue=True))
+    assert p.description == "新书 https://t.co/abc。@someone"
+    assert [l.model_dump() for l in p.description_links] == [{"shortUrl": "https://t.co/abc", "url": "https://example.com/book", "display": "example.com/book"}]
+    assert p.verified == "blue"
+    assert to_profile(user("13", blue=True, blueType="Business")).verified == "business"
+    assert to_profile(user("13", blueType="Government")).verified == "government"
+    assert to_profile(user("13")).verified is None

@@ -157,7 +157,7 @@ describe("collector routes", () => {
   });
 
   it("serves profiles and validates the ID list", async () => {
-    worker.known.set("11", { id: "11", username: "eleven", displayName: "Eleven", avatarUrl: null, protected: false });
+    worker.known.set("11", { id: "11", username: "eleven", displayName: "Eleven", avatarUrl: null, protected: false, description: "", descriptionLinks: [], verified: null });
     const first = await (await send("POST", "/profiles", { ids: ["11"] })).json();
     expect(first).toEqual({ profiles: {}, pending: ["11"] });
     await new Promise((r) => setTimeout(r, 10));

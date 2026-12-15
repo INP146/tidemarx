@@ -1,9 +1,14 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import "linkify-plugin-hashtag";
+import "linkify-plugin-mention";
+import Linkify from "linkify-react";
+import type { Opts } from "linkifyjs";
+import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import { FiLock, FiUser } from "react-icons/fi";
+import { MdVerified } from "react-icons/md";
 import type { ProfilesBody, ProfilesResponse, UserProfile } from "../shared/api";
 import { sendJson } from "./api";
 
-// 资料（名字、头像）的前端缓存。页面上每个 UserRef 用 useProfile 要自己的资料，
+// 资料（名字、头像、简介）的前端缓存。页面上每个 UserCell 用 useProfile 要自己的资料，
 // 同一时刻要的 ID 攒成一批 POST /api/profiles；后端说还在排队查的，过几秒再要一次，直到不再排队。
 // 后端负责去重、限流和重查的节奏（src/server/profiles.ts），这里只管别重复要。
 
@@ -72,7 +77,7 @@ export function useProfile(userId: string): UserProfile | undefined {
 export const profileName = (p: UserProfile | undefined) => p?.displayName || p?.username || null;
 
 /** 头像：有资料用 X 的头像；加载失败（对方换了头像，旧地址 404）或没有头像时显示名字首字母；连名字都没有时显示灰色人形。 */
-export function UserAvatar({ profile, size }: { profile: UserProfile | undefined; size: 32 | 48 }) {
+export function UserAvatar({ profile, size }: { profile: UserProfile | undefined; size: 32 | 40 | 48 }) {
   const [broken, setBroken] = useState(false);
   const url = profile?.avatarUrl;
   useEffect(() => setBroken(false), [url]);
@@ -91,11 +96,20 @@ export function UserAvatar({ profile, size }: { profile: UserProfile | undefined
   );
 }
 
-/** 名字后面的小标记：锁推、X 上已经查不到。 */
+const VERIFIED_LABEL: Record<NonNullable<UserProfile["verified"]>, string> = {
+  blue: "已认证",
+  business: "已认证机构",
+  government: "政府或多边组织账号",
+};
+
+/** 名字后面的小标记：认证、锁推、X 上已经查不到。顺序同 X。 */
 export function ProfileMarks({ profile }: { profile: UserProfile | undefined }) {
   if (!profile) return null;
   return (
     <>
+      {profile.verified && (
+        <MdVerified className={`x-verified is-${profile.verified}`} aria-label={VERIFIED_LABEL[profile.verified]} title={VERIFIED_LABEL[profile.verified]} />
+      )}
       {profile.protected && <FiLock className="x-profile-lock" aria-label="锁推" title="锁推" />}
       {profile.status === "unavailable" && (
         <span className="x-badge" title="X 上查不到这个人：注销、被封或不存在">
@@ -104,4 +118,45 @@ export function ProfileMarks({ profile }: { profile: UserProfile | undefined }) 
       )}
     </>
   );
+}
+
+// 简介里的 @提及和 #话题用 linkifyjs 识别；网址不让它认：它会把紧跟在网址后面的中文标点和文字也算进去。
+const BIO_TAGS: Opts = {
+  target: "_blank",
+  rel: "noreferrer",
+  className: "x-bio-link",
+  validate: { url: false, email: false },
+  formatHref: {
+    mention: (v) => `https://x.com/${v.slice(1)}`,
+    hashtag: (v) => `https://x.com/hashtag/${encodeURIComponent(v.slice(1))}`,
+  },
+};
+
+/** X 的短链格式是固定的；简介里的网址都被 X 换成了它。 */
+const SHORT_URL = /https?:\/\/t\.co\/[A-Za-z0-9]+/g;
+
+/**
+ * 简介：保留换行。网址以 X 给的为准：简介原文里是 t.co 短链，按 descriptionLinks 换成显示文字（X 截断好的），链接到原地址；
+ * 对不上的短链原样显示、链接到短链本身。其余文字里的 @提及和 #话题变成到 X 的链接。
+ */
+export function ProfileBio({ profile }: { profile: UserProfile }) {
+  const text = profile.description ?? "";
+  const links = new Map(profile.descriptionLinks.map((l) => [l.shortUrl, l]));
+  const parts: ReactNode[] = [];
+  let last = 0;
+  const plain = (end: number) => {
+    if (end > last) parts.push(<Linkify key={`t${last}`} options={BIO_TAGS}>{text.slice(last, end)}</Linkify>);
+  };
+  for (const m of text.matchAll(SHORT_URL)) {
+    plain(m.index);
+    const link = links.get(m[0]);
+    parts.push(
+      <a key={`u${m.index}`} className="x-bio-link" href={link?.url ?? m[0]} target="_blank" rel="noreferrer" title={link?.url}>
+        {link?.display ?? m[0]}
+      </a>,
+    );
+    last = m.index + m[0].length;
+  }
+  plain(text.length);
+  return <p className="x-bio">{parts}</p>;
 }

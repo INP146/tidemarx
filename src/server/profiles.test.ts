@@ -15,6 +15,9 @@ const p = (id: string, extra: Partial<WorkerProfile> = {}): WorkerProfile => ({
   displayName: `U${id}`,
   avatarUrl: `https://pbs.twimg.com/profile_images/${id}_normal.jpg`,
   protected: false,
+  description: "",
+  descriptionLinks: [],
+  verified: null,
   ...extra,
 });
 const ids = (n: number, from = 1) => Array.from({ length: n }, (_, i) => String(from + i));
@@ -32,7 +35,11 @@ afterEach(() => db.close());
 
 describe("profiles", () => {
   it("returns stored profiles without looking them up again", () => {
-    saveProfiles(db, [p("1", { protected: true })], "2026-01-31T00:00:00.000Z");
+    const bio = {
+      description: "bio https://t.co/abc",
+      descriptionLinks: [{ shortUrl: "https://t.co/abc", url: "https://example.com/a", display: "example.com/a" }],
+    };
+    saveProfiles(db, [p("1", { protected: true, verified: "blue", ...bio })], "2026-01-31T00:00:00.000Z");
     const r = profiles.get(["1"]);
     expect(r).toEqual({
       profiles: {
@@ -42,6 +49,8 @@ describe("profiles", () => {
           displayName: "U1",
           avatarUrl: "https://pbs.twimg.com/profile_images/1_normal.jpg",
           protected: true,
+          ...bio,
+          verified: "blue",
           status: "ok",
           seenAt: "2026-01-31T00:00:00.000Z",
           checkedAt: "2026-01-31T00:00:00.000Z",

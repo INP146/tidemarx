@@ -1,8 +1,8 @@
-import type { ProfilesResponse, UserProfile } from "../shared/api";
+import type { BioLink, ProfilesResponse, UserProfile } from "../shared/api";
 import type { DB } from "./db";
 import { LOOKUP_BATCH, type WorkerClient, type WorkerProfile, WorkerRejected, WorkerUnreachable } from "./worker";
 
-// 用户的资料（名字、头像）。设计见 docs/architecture.md「名字、头像等资料」。
+// 用户的资料（名字、头像、简介）。设计见 docs/architecture.md「名字、头像等资料」。
 // - 采集时列表接口顺带返回每个人的资料，collector 拿到就存（saveProfiles）。
 // - 页面上缺资料的 ID：前端来要，这里去重、排队，一批 LOOKUP_BATCH 个交给 worker 的查资料池逐个查。
 //   同一时间只有一批在查；这次没查成的（被限流、没有查资料账号、worker 没运行）一段时间内不再排队，
@@ -20,6 +20,9 @@ interface ProfileRow {
   display_name: string | null;
   avatar_url: string | null;
   protected: number;
+  description: string | null;
+  description_links: string | null;
+  verified: UserProfile["verified"];
   status: "ok" | "unavailable";
   seen_at: string | null;
   checked_at: string;
@@ -31,6 +34,9 @@ const toProfile = (r: ProfileRow): UserProfile => ({
   displayName: r.display_name,
   avatarUrl: r.avatar_url,
   protected: r.protected === 1,
+  description: r.description,
+  descriptionLinks: r.description_links ? (JSON.parse(r.description_links) as BioLink[]) : [],
+  verified: r.verified,
   status: r.status,
   seenAt: r.seen_at,
   checkedAt: r.checked_at,
@@ -39,13 +45,15 @@ const toProfile = (r: ProfileRow): UserProfile => ({
 /** 存一批看到的资料（直接覆盖）。 */
 export function saveProfiles(db: DB, profiles: readonly WorkerProfile[], at: string) {
   const upsert = db.prepare(
-    `INSERT INTO profiles (user_id, username, display_name, avatar_url, protected, status, seen_at, checked_at)
-     VALUES (?, ?, ?, ?, ?, 'ok', ?, ?)
+    `INSERT INTO profiles (user_id, username, display_name, avatar_url, protected, description, description_links, verified, status, seen_at, checked_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ok', ?, ?)
      ON CONFLICT (user_id) DO UPDATE SET username = excluded.username, display_name = excluded.display_name,
-       avatar_url = excluded.avatar_url, protected = excluded.protected, status = 'ok', seen_at = excluded.seen_at, checked_at = excluded.checked_at`,
+       avatar_url = excluded.avatar_url, protected = excluded.protected, description = excluded.description,
+       description_links = excluded.description_links, verified = excluded.verified,
+       status = 'ok', seen_at = excluded.seen_at, checked_at = excluded.checked_at`,
   );
   db.transaction(() => {
-    for (const p of profiles) upsert.run(p.id, p.username, p.displayName, p.avatarUrl, p.protected ? 1 : 0, at, at);
+    for (const p of profiles) upsert.run(p.id, p.username, p.displayName, p.avatarUrl, p.protected ? 1 : 0, p.description, JSON.stringify(p.descriptionLinks), p.verified, at, at);
   })();
 }
 

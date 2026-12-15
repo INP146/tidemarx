@@ -1,10 +1,10 @@
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { FiArrowLeft, FiChevronLeft, FiChevronRight, FiExternalLink } from "react-icons/fi";
 import { Link, useLocation } from "wouter";
 import type { RelationKind } from "../shared/snapshot";
 import { CHANGE_LABEL, type ChangeRow, type ChangeType } from "./changes";
 import { formatCount, formatWindow } from "./format";
-import { ProfileMarks, profileName, UserAvatar, useProfile } from "./profiles";
+import { ProfileBio, ProfileMarks, profileName, UserAvatar, useProfile } from "./profiles";
 
 export const KIND_LABEL: Record<RelationKind, string> = { follower: "Follower", following: "Following" };
 
@@ -87,10 +87,10 @@ export function Deltas({ up, down }: { up: number; down: number }) {
   );
 }
 
-/** 变化类型：带颜色的圆点和文字。 */
-export function ChangeStatus({ type }: { type: ChangeType }) {
+/** 变化类型：带颜色的圆点和文字；pill 时是带底色的圆角标签（用户列表右边，X 放关注按钮的位置）。 */
+export function ChangeStatus({ type, pill }: { type: ChangeType; pill?: boolean }) {
   return (
-    <span className={`x-status is-${type}`}>
+    <span className={`x-status is-${type}${pill ? " is-pill" : ""}`}>
       <i />
       {CHANGE_LABEL[type]}
     </span>
@@ -98,50 +98,63 @@ export function ChangeStatus({ type }: { type: ChangeType }) {
 }
 
 /**
- * 列表里的一个人：头像、名字和 @handle（资料还没查到时先显示 ID），点进去看他和账号之间的历史，
+ * 列表里的一个人，照 X 网页版的用户列表：头像，名字（认证、锁推标记）和 @handle，下面一行补充信息，再下面是简介。
+ * 资料还没查到时先显示 ID。整行点进去看他和账号之间的历史；右边放这一行的状态，
  * 悬停时出现 ↗ 到 X 上看（按 ID 打开，对方改了 handle 也打得开）。
  */
-export function UserRef({ accountId, userId }: { accountId: string; userId: string }) {
+export function UserCell(props: { accountId: string; userId: string; meta?: ReactNode; aside?: ReactNode }) {
+  const { accountId, userId } = props;
   const profile = useProfile(userId);
   const name = profileName(profile);
+  const href = `/accounts/${accountId}/users/${userId}`;
+  const [, navigate] = useLocation();
+  const open = (e: MouseEvent<HTMLElement>) => {
+    // 点到里面的链接、按钮，或者是在选文字，交给它们自己。
+    if ((e.target as Element).closest("a, button") || window.getSelection()?.toString()) return;
+    navigate(href);
+  };
   return (
-    <span className="x-user-ref">
-      <UserAvatar profile={profile} size={32} />
-      <Link className="x-user-ref-name" href={`/accounts/${accountId}/users/${userId}`} title={userId}>
-        {name || profile?.username ? (
-          <>
-            <strong>{name}</strong>
-            {profile?.username && <span className="muted">@{profile.username}</span>}
-          </>
-        ) : (
-          <span className="num">{userId}</span>
-        )}
-      </Link>
-      <ProfileMarks profile={profile} />
-      <a className="x-ext" href={xUserUrl(userId)} target="_blank" rel="noreferrer" title="在 X 上打开" aria-label="在 X 上打开">
-        <FiExternalLink />
-      </a>
-    </span>
+    <div className="x-user-cell" onClick={open}>
+      <UserAvatar profile={profile} size={40} />
+      <div className="x-user-cell-body">
+        <div className="x-user-cell-top">
+          <div className="x-user-cell-names">
+            <Link className="x-user-cell-name" href={href} title={userId}>
+              {name ? <strong>{name}</strong> : <strong className="num">{userId}</strong>}
+              <ProfileMarks profile={profile} />
+            </Link>
+            {profile?.username && <span className="x-user-cell-handle">@{profile.username}</span>}
+          </div>
+          <div className="x-user-cell-aside">
+            {props.aside}
+            <a className="x-ext" href={xUserUrl(userId)} target="_blank" rel="noreferrer" title="在 X 上打开" aria-label="在 X 上打开">
+              <FiExternalLink />
+            </a>
+          </div>
+        </div>
+        {props.meta && <div className="x-user-cell-meta">{props.meta}</div>}
+        {profile?.description && <ProfileBio profile={profile} />}
+      </div>
+    </div>
   );
 }
 
-/** 变化明细表：概览里的“最近变化”和变化页共用。 */
+/** 变化列表：概览里的“最近变化”和变化页共用。 */
 export function ChangeList({ rows, accountId }: { rows: readonly ChangeRow[]; accountId: string }) {
   return (
-    <div className="x-list">
-      <div className="x-list-head x-cols-changes">
-        <span>变化</span>
-        <span>关系</span>
-        <span>用户</span>
-        <span className="right">发生在</span>
-      </div>
+    <div className="x-user-list">
       {rows.map((r) => (
-        <div key={`${r.snapshotId}/${r.kind}/${r.type}/${r.userId}`} className="x-list-row x-cols-changes">
-          <ChangeStatus type={r.type} />
-          <span className="muted">{KIND_LABEL[r.kind]}</span>
-          <UserRef accountId={accountId} userId={r.userId} />
-          <span className="x-time right">{formatWindow(r.notBefore, r.notAfter)}</span>
-        </div>
+        <UserCell
+          key={`${r.snapshotId}/${r.kind}/${r.type}/${r.userId}`}
+          accountId={accountId}
+          userId={r.userId}
+          aside={<ChangeStatus type={r.type} pill />}
+          meta={
+            <>
+              {KIND_LABEL[r.kind]} · {formatWindow(r.notBefore, r.notAfter)}
+            </>
+          }
+        />
       ))}
     </div>
   );

@@ -90,6 +90,12 @@ export interface ApiError {
 export const profilesBodySchema = z.object({ ids: z.array(userIdSchema).min(1).max(500) });
 export type ProfilesBody = z.infer<typeof profilesBodySchema>;
 
+export interface BioLink {
+  shortUrl: string;
+  url: string;
+  display: string;
+}
+
 export interface UserProfile {
   userId: string;
   /** 最近一次看到的资料；从没查到过（只知道 X 上没有这个人）时为空。 */
@@ -97,6 +103,12 @@ export interface UserProfile {
   displayName: string | null;
   avatarUrl: string | null;
   protected: boolean;
+  /** 简介原文，链接是 t.co 短链；从没查到过时为空。 */
+  description: string | null;
+  /** 简介里每个短链对应的原地址和显示文字（X 给的），前端按短链原样替换，不自己从文字里找网址。 */
+  descriptionLinks: BioLink[];
+  /** 认证标记：blue 蓝标、business 金标（机构）、government 灰标（政府）。 */
+  verified: "blue" | "business" | "government" | null;
   /** unavailable：X 上查不到（注销、被封或不存在，分不清），资料是上次看到的。 */
   status: "ok" | "unavailable";
   seenAt: string | null;

@@ -15,6 +15,8 @@
   --muted: #536471;
   --accent: #1d9bf0;
   --danger: #f4212e;
+  --verified-gold: #e2b719;
+  --verified-gray: #829aab;
   --invert-bg: #0f1419;
   --invert-text: #ffffff;
   --header-bg: rgba(255, 255, 255, 0.85);
@@ -1152,16 +1154,8 @@ p {
   justify-self: end;
 }
 
-.x-cols-changes {
-  grid-template-columns: 110px 100px minmax(0, 1fr) 190px;
-}
-
 .x-cols-snapshots {
   grid-template-columns: minmax(0, 1fr) 80px 90px 80px 90px;
-}
-
-.x-cols-relations {
-  grid-template-columns: 56px minmax(0, 1fr) 220px;
 }
 
 .x-cols-events {
@@ -1203,37 +1197,126 @@ p {
   color: var(--muted);
 }
 
-.x-user-ref {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+/* ---- 用户列表（照 X 网页版的关注者列表：头像、名字和 handle、简介，右边是状态） ---- */
+
+.x-user-cell {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 8px;
+  padding: 12px var(--content-gutter);
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.x-user-list > .x-user-cell:last-child {
+  border-bottom: 0;
+}
+
+.x-user-cell:hover {
+  background: var(--hover);
+}
+
+.x-user-cell-body {
   min-width: 0;
 }
 
-.x-user-ref-name {
-  display: inline-flex;
-  align-items: baseline;
+.x-user-cell-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.x-user-cell-names {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.x-user-cell-name {
+  display: flex;
+  align-items: center;
   gap: 4px;
   min-width: 0;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.x-user-cell-name strong {
   overflow: hidden;
+  font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.x-user-ref-name strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-weight: 700;
+.x-user-cell-name:hover strong {
+  text-decoration: underline;
 }
 
-.x-user-ref-name .muted {
+.x-user-cell-handle {
   overflow: hidden;
+  color: var(--muted);
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.x-user-ref-name:hover strong,
-.x-user-ref-name:hover .num {
+.x-user-cell-aside {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.x-user-cell-meta {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.x-bio {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.x-bio-link {
   color: var(--accent);
+  text-decoration: none;
+}
+
+.x-bio-link:hover {
+  text-decoration: underline;
+}
+
+.x-verified {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.x-verified.is-blue {
+  color: var(--accent);
+}
+
+.x-verified.is-business {
+  color: var(--verified-gold);
+}
+
+.x-verified.is-government {
+  color: var(--verified-gray);
+}
+
+.x-status.is-pill {
+  min-height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.x-status.is-pill i {
+  display: none;
 }
 
 .x-profile-lock {
@@ -1264,6 +1347,7 @@ p {
 }
 
 .x-list-row:hover .x-ext,
+.x-user-cell:hover .x-ext,
 .x-ext:focus-visible {
   opacity: 1;
 }
@@ -1351,7 +1435,7 @@ p {
 .x-lead {
   display: grid;
   grid-template-columns: 48px minmax(0, 1fr) auto;
-  align-items: center;
+  align-items: start;
   gap: 14px;
   padding: 16px var(--content-gutter);
   border-bottom: 1px solid var(--line);
@@ -1378,6 +1462,15 @@ p {
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+}
+
+.x-lead h2 .x-verified,
+.x-lead h2 .x-profile-lock {
+  vertical-align: -3px;
+}
+
+.x-lead .x-bio {
+  margin-bottom: 8px;
 }
 
 .x-lead-badges {
@@ -1577,14 +1670,6 @@ p {
     border-top: 1px solid var(--line);
     border-left: 0;
   }
-
-  .x-cols-changes {
-    grid-template-columns: 100px 80px minmax(0, 1fr);
-  }
-
-  .x-cols-changes > :nth-child(4) {
-    display: none;
-  }
 }
 
 @media (max-width: 700px) {
@@ -1619,25 +1704,12 @@ p {
     display: none;
   }
 
-  .x-cols-changes {
-    grid-template-columns: 84px 72px minmax(0, 1fr);
-    gap: 8px;
-  }
-
   .x-cols-snapshots {
     grid-template-columns: minmax(0, 1fr) 64px 64px;
   }
 
   .x-cols-snapshots > :nth-child(2),
   .x-cols-snapshots > :nth-child(4) {
-    display: none;
-  }
-
-  .x-cols-relations {
-    grid-template-columns: 40px minmax(0, 1fr);
-  }
-
-  .x-cols-relations > :nth-child(3) {
     display: none;
   }
 

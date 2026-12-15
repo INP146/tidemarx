@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { AccountSummary, RelationPage } from "../../shared/api";
 import type { RelationKind } from "../../shared/snapshot";
 import { useApi } from "../api";
-import { Empty, ErrorBox, KIND_LABEL, Loading, Pager, Section, UserRef } from "../components";
+import { Empty, ErrorBox, KIND_LABEL, Loading, Pager, Section, UserCell } from "../components";
 import { formatCount, formatWindow } from "../format";
 import { AccountHeader } from "./Overview";
 
@@ -23,18 +23,9 @@ export function RelationsPage({ account, kind }: { account: AccountSummary; kind
           <Empty>现在没有 {KIND_LABEL[kind]}。</Empty>
         ) : (
           <Section title={`共 ${formatCount(page.data.total)} 人`} aside="越靠前越晚关注">
-            <div className="x-list">
-              <div className="x-list-head x-cols-relations">
-                <span className="right">#</span>
-                <span>用户</span>
-                <span className="right">关注发生在</span>
-              </div>
-              {page.data.items.map((e, i) => (
-                <div key={e.userId} className="x-list-row x-cols-relations">
-                  <span className="muted num right">{formatCount(page.data.offset + i + 1)}</span>
-                  <UserRef accountId={account.id} userId={e.userId} />
-                  <span className="x-time right">{formatWindow(e.notBefore, e.notAfter)}</span>
-                </div>
+            <div className="x-user-list">
+              {page.data.items.map((e) => (
+                <UserCell key={e.userId} accountId={account.id} userId={e.userId} meta={<>关注发生在 {formatWindow(e.notBefore, e.notAfter)}</>} />
               ))}
             </div>
             <Pager offset={offset} pageSize={PAGE_SIZE} total={page.data.total} onChange={setOffset} />

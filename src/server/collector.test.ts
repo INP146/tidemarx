@@ -33,7 +33,7 @@ function fetched(takenAt: string, followers: string[], following: string[], coun
     account: { id: ME, username: "me", displayName: "Me", followersCount: counts?.followers ?? followers.length, friendsCount: counts?.friends ?? following.length },
     followers,
     following,
-    profiles: [{ id: ME, username: "me", displayName: "Me", avatarUrl: null, protected: false }],
+    profiles: [{ id: ME, username: "me", displayName: "Me", avatarUrl: null, protected: false, description: "", descriptionLinks: [], verified: null }],
   };
 }
 
@@ -262,12 +262,12 @@ describe("profiles from collection", () => {
   it("stores everyone's profile even when the list is not written", async () => {
     worker.logins = [selfLogin(ME, "me")];
     const r = fetched("2026-02-01T00:00:00.000Z", ["3"], ["5"], { followers: 300 });
-    r.profiles.push({ id: "3", username: "three", displayName: "Three", avatarUrl: null, protected: true });
+    r.profiles.push({ id: "3", username: "three", displayName: "Three", avatarUrl: null, protected: true, description: "bio", descriptionLinks: [], verified: "business" });
     worker.collectFor.set(ME, r);
     await enable();
     await collector.settled();
-    const row = db.prepare("SELECT username, protected, status, seen_at FROM profiles WHERE user_id = '3'").get();
-    expect(row).toEqual({ username: "three", protected: 1, status: "ok", seen_at: "2026-02-01T00:00:00.000Z" });
+    const row = db.prepare("SELECT username, protected, description, verified, status, seen_at FROM profiles WHERE user_id = '3'").get();
+    expect(row).toEqual({ username: "three", protected: 1, description: "bio", verified: "business", status: "ok", seen_at: "2026-02-01T00:00:00.000Z" });
   });
 });
 
