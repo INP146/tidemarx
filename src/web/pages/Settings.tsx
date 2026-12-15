@@ -28,7 +28,7 @@ import {
   type TrialResult,
   type XCookies,
 } from "../../shared/collector";
-import { errorMessage, sendJson, useApi } from "../api";
+import { errorMessage, logout, sendJson, useApi } from "../api";
 import { Avatar, Deltas, Empty, ErrorBox, Header, KIND_LABEL, Loading, Section } from "../components";
 import { formatCount, formatDate, formatTime } from "../format";
 
@@ -57,7 +57,28 @@ export function SettingsPage({ accounts }: { accounts: AccountSummary[] }) {
       {overview.status === "loading" && <Loading />}
       {overview.status === "error" && <ErrorBox message={overview.message} />}
       {overview.status === "ok" && <SettingsBody accounts={accounts} overview={overview.data} reload={reload} />}
+      <LoginSection />
     </>
+  );
+}
+
+/** 退出登录。密码只能在服务器上用 npm run password 改（改了以后所有设备都要重新登录）。 */
+function LoginSection() {
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <Section
+      title="登录"
+      aside={
+        <button type="button" className="x-outline-button" onClick={() => logout().catch((e: unknown) => setError(errorMessage(e)))}>
+          退出登录
+        </button>
+      }
+    >
+      <p className="x-settings-intro">
+        登录 30 天不用会过期。要改密码，在运行服务的机器上到项目目录执行 <code>npm run password</code>，改完所有设备都要重新登录。
+      </p>
+      {error && <p className="x-form-error">{error}</p>}
+    </Section>
   );
 }
 

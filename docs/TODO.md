@@ -10,7 +10,7 @@
 - **多 part 归档的拼接顺序没验证过**：现在假设 part0 最新、按 manifest 顺序首尾相接。拿到一份 follower 多到被拆成多个 part 的真实归档后，确认 part0 末尾和 part1 开头的关注时间是连续的（可以用 Snowflake ID 里的注册时间粗略判断），再删掉这一项。
 - **部分归档（isPartialArchive）直接拒绝**：还不知道部分归档里会缺什么。遇到真实的部分归档时，看它的 manifest 里 follower、following 是否完整，再决定是否支持。
 - **第一版发布前要补的版本机制**：现在数据库只有一份 `schema.sql`，开发期结构变了就重建。发布第一版之前，照 `.local/examples` 的 Readling 实现迁移链（数据版本 = 应用版本、`next`、冻结结构、真实数据夹具和兜底测试），并写发布脚本（prepare / check / build / post-release）和 CI。做法见 `docs/data-versioning.md`“实现”和 `docs/release.md`。
-- **还没部署过**：常开机器上还没装。要定：机器是什么系统；用什么常驻（macOS 用 launchd，Linux 用 systemd）；数据库文件放在哪、怎么备份；Cloudflare Tunnel 和 Access 怎么配。机器上要有 Node >= 22.12，并用 `npx npm@11.6.2 ci` 安装依赖（better-sqlite3 是原生模块，要在那台机器上编译或下载对应的预编译包）。这些都要用户决定或动手。
+- **还没部署过**：常开机器上还没装。要定：机器是什么系统；用什么常驻（macOS 用 launchd，Linux 用 systemd）；数据库文件放在哪、怎么备份；Cloudflare Tunnel 怎么配、要不要再挡一层 Access（网页自己有登录，见 `docs/architecture.md`“登录”；部署后先在机器上执行 `npm run password`）。如果改到公网服务器，Node 仍只监听 127.0.0.1，前面放负责 HTTPS 的反向代理（生产模式的登录 cookie 带 Secure，只能经 HTTPS 用）。机器上要有 Node >= 22.12，并用 `npx npm@11.6.2 ci` 安装依赖（better-sqlite3 是原生模块，要在那台机器上编译或下载对应的预编译包）。这些都要用户决定或动手。
 
 ## 暂缓的改进
 

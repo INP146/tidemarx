@@ -1,6 +1,6 @@
 # x-follower
 
-追踪自己能登录的 X 账号的 follower / following 变化：导入 X 官方的账号数据归档（zip），按导入记录新增、取关和“取关后又关注”。Web App，前端 React，后端 Node（Hono）+ SQLite，跑在用户自己的一台常开机器上，远程访问走 Cloudflare Tunnel + Access，只给自己用。
+追踪自己能登录的 X 账号的 follower / following 变化：导入 X 官方的账号数据归档（zip），按导入记录新增、取关和“取关后又关注”。Web App，前端 React，后端 Node（Hono）+ SQLite，跑在用户自己的一台常开机器上，远程访问走 Cloudflare Tunnel，网页自己有密码登录，只给自己用。
 
 功能边界与设计决定见 `docs/` 下的各份文档，已知缺口和暂缓的改进见 `docs/TODO.md`。
 
@@ -9,17 +9,18 @@
 设计与取舍见 `docs/architecture.md`。前后端代码分目录，但放在同一个包里，生产环境由同一个 Node 进程提供（理由见该文档“形态与部署”）。
 
 - `src/web/`：前端（React），只在浏览器里跑。类型检查用 `tsconfig.web.json`（有 DOM，没有 Node 类型）。
-  - `App.tsx`：外壳（照 X 网页版：左边导航、导入按钮和账号切换，手机上的顶栏、底部导航和抽屉，导入提示）和路由（wouter）。外壳样式搬自 ArchiveX 的前端，见 `docs/architecture.md`“前端”。
-  - `pages/`：`Overview`（指标、趋势图；最近变化、快照历史在右栏，右栏收起时才放在这里）、`Changes`（全部变化，可筛选）、`Relations`（当前 follower/following 列表）、`User`（某个人的关注、取关记录）、`Welcome`（还没有数据时）、`Settings`（自动采集开关和采集账号，见 `docs/architecture.md`“以后的数据源”）、`Tasks`（任务中心：每次采集的进度和结果）。
+  - `App.tsx`：先确认已登录（没登录只显示登录页），再是外壳（照 X 网页版：左边导航、导入按钮和账号切换，手机上的顶栏、底部导航和抽屉，导入提示）和路由（wouter）。外壳样式搬自 ArchiveX 的前端，见 `docs/architecture.md`“前端”。
+  - `pages/`：`Login`（登录页，见 `docs/architecture.md`“登录”）、`Overview`（指标、趋势图；最近变化、快照历史在右栏，右栏收起时才放在这里）、`Changes`（全部变化，可筛选）、`Relations`（当前 follower/following 列表）、`User`（某个人的关注、取关记录）、`Welcome`（还没有数据时）、`Settings`（自动采集开关和采集账号，见 `docs/architecture.md`“以后的数据源”；退出登录）、`Tasks`（任务中心：每次采集的进度和结果）。
   - `aside.tsx`：账号页的右栏（最近变化、快照历史两张卡片），布局见 `docs/architecture.md`“前端”。
   - `profiles.tsx`：资料（名字、头像、简介、认证标记）的前端缓存和 `useProfile`、`UserAvatar`、`ProfileBio`，见 `docs/architecture.md`“名字、头像等资料”。
   - `charts.tsx`：图表（recharts）；`changes.ts`：把每次快照的变化摊平成列表的行，以及“最近变化”取哪几条；`components.tsx`：共用组件（标题栏、指标格、区块、筛选按钮、X 风格的用户行 `UserCell` 和变化列表、分页等）。
-  - `api.ts`：访问 `/api` 的唯一入口和 `useApi`；`format.ts`：时间区间和数字的显示。
+  - `api.ts`：访问 `/api` 的唯一入口和 `useApi`，登录、退出，接口返回“没登录”时通知外壳；`format.ts`：时间区间和数字的显示。
   - `styles.css`：全部样式，颜色只在 `:root` 定义，图表也从这里读（风格见 `docs/architecture.md`“前端”）。
 - `src/server/`：后端。类型检查用 `tsconfig.server.json`（有 Node 类型，没有 DOM）。
   - `main.ts`：进程入口，读环境变量（`X_FOLLOWER_DB`、`PORT`、`HOST`、`X_FOLLOWER_WORKER`）、打开数据库、启动 HTTP 服务和每分钟一次的定时采集；生产模式下同时提供 `dist/web` 的页面。
-  - `app.ts`：所有 `/api` 路由（导入和读取，列表见 `docs/architecture.md`“读取接口”；采集见“以后的数据源”），数据库和采集服务从外面传进来，测试时传内存数据库和假 worker。写请求经过 Hono 的 CSRF 中间件。
+  - `app.ts`：所有 `/api` 路由（除登录接口外都要先登录；导入和读取，列表见 `docs/architecture.md`“读取接口”；采集见“以后的数据源”），数据库和采集服务从外面传进来，测试时传内存数据库和假 worker。写请求经过 Hono 的 CSRF 中间件。
   - `store.ts`：读写事件：`currentList`（从事件算出当前列表）、`importSnapshot`（比对、写入、核对，在一个事务里完成），以及读取接口用的查询（快照时间线、账号汇总、单人历史）。`previewSnapshot` 是只比对不写入的导入（试跑用，同一条代码路径，算完回滚）。
+  - `auth.ts`：登录：密码哈希（scrypt）、会话、登录失败限速、`/api/auth/*` 路由和其余接口前的检查（见 `docs/architecture.md`“登录”）。`password.ts`：`npm run password`，在服务器上设置或重设密码。
   - `profiles.ts`：资料：存采集顺带拿到的资料，缺的排队交给 worker 逐个查（去重、限制重查）。
   - `collector.ts`：自动采集：开关、试跑、确认、定时采集，采集账号的增删（转给 worker）。
   - `worker.ts`：访问 Python worker 的唯一入口和协议（zod 校验请求和响应，和 worker 的一致性见 `collector/contract/`）；`testing/fakeWorker.ts` 是测试用的假 worker。
@@ -56,7 +57,10 @@ npx npm@11.6.2 ci
 # 本地开发：前端（Vite，5173）+ 后端（tsx watch，8787）+ worker（8788）一条命令启动，数据库不存在时后端按 `schema.sql` 新建
 npm run dev
 
-# 构建前端，再以生产模式运行（同一个进程提供页面和 API）
+# 设置或重设网页的登录密码（没设时谁也登录不了；X_FOLLOWER_DB 指定数据库）
+npm run password
+
+# 构建前端，再以生产模式运行（同一个进程提供页面和 API；登录 cookie 带 Secure，要经 HTTPS 访问）
 npm run build
 npm start
 
@@ -72,7 +76,7 @@ npm run test:worker                       # 只跑 worker
 
 - 端口被占（本机常开着一个 `npm run dev`）时不要按端口杀进程，换端口单独起：`PORT=8797 X_FOLLOWER_WORKER=http://127.0.0.1:8798 npx tsx src/server/main.ts` 和 `X_FOLLOWER_WORKER_PORT=8798 npm run worker`，结束时只杀自己起的进程。
 - worker 的数据目录（含 cookie）默认是 `data/worker`；试验时用 `X_FOLLOWER_WORKER_DATA=.local/try/...`。用假 cookie 调添加接口也会真的请求 X，别随手试。
-- 不开浏览器也能验证 API：后台运行 `npm run dev`，用 `curl localhost:5173/api/...` 调用，验证完结束进程。试验时用 `X_FOLLOWER_DB=.local/try/dev.sqlite` 指定一个临时数据库，不要动 `data/` 里的真实数据。
+- 不开浏览器也能验证 API：后台运行 `npm run dev`，用 `curl localhost:5173/api/...` 调用，验证完结束进程。接口要先登录：`echo <密码> | X_FOLLOWER_DB=... npm run -s password` 设好密码，`curl -c jar -H 'content-type: application/json' -d '{"password":"..."}' .../api/auth/login` 拿到 cookie，之后的请求带 `-b jar`。试验时用 `X_FOLLOWER_DB=.local/try/dev.sqlite` 指定一个临时数据库，不要动 `data/` 里的真实数据。
 - 真实归档样例在 `.local/twitter-archive-example/`（已脱敏，只留了几条），不提交。测试用合成数据。用 `npx tsx .local/scripts/read-dir.ts <解压后的目录>` 可以直接解析一个解压后的归档目录，看结果对不对。
 - 前端读 zip 的部分没有自动测试覆盖到浏览器环境（zip.js 在 Node 里的测试关了 Web Worker）。改了 `src/web/` 或 `zip.ts` 后，在浏览器里用 `npm run dev` 选一个真实 zip 走一遍。
 

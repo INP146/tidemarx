@@ -6,10 +6,11 @@ import { openZipArchive } from "../archive/zip";
 import type { AccountSummary, SnapshotChanges } from "../shared/api";
 import type { Snapshot } from "../shared/snapshot";
 import { RightRail } from "./aside";
-import { DataVersion, errorMessage, type Loaded, StartImport, uploadSnapshot, useApi } from "./api";
+import { DataVersion, errorMessage, getAuthStatus, type Loaded, logout, onUnauthorized, StartImport, uploadSnapshot, useApi } from "./api";
 import { Avatar, Deltas, ErrorBox, Loading } from "./components";
 import { formatCount } from "./format";
 import { ChangesPage } from "./pages/Changes";
+import { LoginPage } from "./pages/Login";
 import { OverviewPage } from "./pages/Overview";
 import { RelationsPage } from "./pages/Relations";
 import { SettingsPage } from "./pages/Settings";
@@ -35,7 +36,37 @@ async function readZip(file: File): Promise<Snapshot> {
 /** 账号列表：外壳和各页面共用一份。 */
 const Accounts = createContext<Loaded<AccountSummary[]>>({ status: "loading" });
 
+type AuthState = { status: "loading" } | { status: "in" } | { status: "out"; passwordSet: boolean } | { status: "error"; message: string };
+
 export function App() {
+  const [auth, setAuth] = useState<AuthState>({ status: "loading" });
+  const check = useCallback(
+    () =>
+      getAuthStatus().then(
+        (s) => setAuth(s.authenticated ? { status: "in" } : { status: "out", passwordSet: s.passwordSet }),
+        (e: unknown) => setAuth({ status: "error", message: errorMessage(e) }),
+      ),
+    [],
+  );
+  // 先问一次有没有登录；之后任何接口说“没登录”（会话过期、退出、改了密码）就回到登录页。
+  useEffect(() => {
+    void check();
+    return onUnauthorized(() => void check());
+  }, [check]);
+
+  if (auth.status === "loading") return null;
+  if (auth.status === "error") {
+    return (
+      <main className="x-login">
+        <ErrorBox message={auth.message} />
+      </main>
+    );
+  }
+  if (auth.status === "out") return <LoginPage passwordSet={auth.passwordSet} onLoggedIn={() => setAuth({ status: "in" })} />;
+  return <SignedIn />;
+}
+
+function SignedIn() {
   const [version, setVersion] = useState(0);
   return (
     <DataVersion.Provider value={version}>
@@ -262,6 +293,9 @@ function AccountMenu({ accounts, current, onImport }: { accounts: AccountSummary
       <div className="x-menu-sep" />
       <button type="button" className="x-menu-action" onClick={onImport}>
         导入一份归档
+      </button>
+      <button type="button" className="x-menu-action" onClick={() => logout().catch((e: unknown) => alert(errorMessage(e)))}>
+        退出登录
       </button>
     </>
   );

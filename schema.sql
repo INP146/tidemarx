@@ -77,3 +77,20 @@ CREATE TABLE profiles (
   seen_at      TEXT,                        -- 最近一次拿到资料的时间
   checked_at   TEXT NOT NULL                -- 最近一次看到或查过（查不到也算）；据此决定要不要重查
 );
+
+-- ---- 登录（设计见 docs/architecture.md「登录」） ----
+
+-- 网页的登录密码，只有一行。用 `npm run password` 在服务器上设置，网页上不能设。
+CREATE TABLE auth_password (
+  id         INTEGER PRIMARY KEY CHECK (id = 1),
+  hash       TEXT NOT NULL,                 -- scrypt$N$r$p$<salt>$<hash>（base64url）
+  updated_at TEXT NOT NULL
+);
+
+-- 登录会话。浏览器的 cookie 里是随机令牌，这里只存它的 SHA-256，库泄露了也拿不到能用的令牌。
+-- 改密码时全部删掉。
+CREATE TABLE auth_sessions (
+  token_hash TEXT PRIMARY KEY,              -- 令牌的 SHA-256（hex）
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL                  -- 用着就往后延，见 auth.ts
+);

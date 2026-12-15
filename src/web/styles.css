@@ -1576,6 +1576,51 @@ p {
   color: var(--danger);
 }
 
+/* ---- 登录页（没有会话时代替整个外壳） ---- */
+
+.x-login {
+  display: grid;
+  place-items: center;
+  height: 100vh;
+  height: 100dvh;
+  padding: 16px 16px 15vh;
+  overflow-y: auto;
+}
+
+.x-login-card {
+  display: grid;
+  gap: 20px;
+  width: 100%;
+  max-width: 360px;
+}
+
+.x-login-logo {
+  width: 40px;
+  height: 40px;
+}
+
+.x-login h1 {
+  margin: 0;
+  font-size: 31px;
+  font-weight: 800;
+  line-height: 36px;
+}
+
+.x-login .x-form-error {
+  padding: 0;
+}
+
+.x-login .x-solid-button {
+  width: 100%;
+  height: 44px;
+}
+
+.x-login-hint {
+  margin: 0;
+  color: var(--muted);
+  line-height: 22px;
+}
+
 /* ---- 欢迎页 ---- */
 
 .x-welcome {

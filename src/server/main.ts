@@ -3,6 +3,7 @@ import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import { createApi } from "./app";
+import { createAuth } from "./auth";
 import { createCollector } from "./collector";
 import { createProfiles } from "./profiles";
 import { openDatabase } from "./db";
@@ -24,8 +25,10 @@ const profiles = createProfiles(db, worker);
 collector.recoverInterrupted();
 // 每分钟看一次有没有到点要采集的账号。
 const ticker = setInterval(() => collector.tick(), TICK_MS);
+// 生产环境经 HTTPS 访问（Cloudflare Tunnel 或反向代理），登录 cookie 带 Secure；开发时是 http://localhost。
+const auth = createAuth(db, { secureCookie: process.env.NODE_ENV === "production" });
 const app = new Hono();
-app.route("/api", createApi(db, collector, profiles));
+app.route("/api", createApi(db, collector, profiles, auth));
 
 // 生产模式下由同一个进程提供前端；开发时前端由 Vite 提供。
 if (process.env.NODE_ENV === "production") {
@@ -35,6 +38,7 @@ if (process.env.NODE_ENV === "production") {
 
 const server = serve({ fetch: app.fetch, port: PORT, hostname: HOST }, (info) => {
   console.log(`x-follower 在 http://${HOST}:${info.port}，数据库 ${DB_FILE}`);
+  if (!auth.passwordSet()) console.warn("还没有设置登录密码，网页上谁也登录不了。在项目目录执行 npm run password 设置。");
 });
 
 const shutdown = () => {

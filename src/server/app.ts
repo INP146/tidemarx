@@ -5,6 +5,7 @@ import { type ApiError, importBodySchema, profilesBodySchema, type RelationPage,
 import { addLoginBodySchema, autoCollectBodySchema, replaceCookiesBodySchema, setProxyBodySchema } from "../shared/collector";
 import { userIdSchema } from "../shared/userId";
 import { type Collector, CollectorError } from "./collector";
+import type { Auth } from "./auth";
 import type { DB } from "./db";
 import type { Profiles } from "./profiles";
 import {
@@ -34,10 +35,13 @@ async function parseBody<T>(c: Context, schema: z.ZodType<T>): Promise<{ ok: tru
 /**
  * 所有 API 路由。数据库和采集服务从外面传进来，测试时用内存数据库和假的 worker。
  */
-export function createApi(db: DB, collector: Collector, profiles: Profiles) {
+export function createApi(db: DB, collector: Collector, profiles: Profiles, auth: Auth) {
   const api = new Hono();
-  // 改数据的请求必须来自本站页面（浏览器会带 Sec-Fetch-Site: same-origin），挡住跨站提交表单。
+  // 改数据的请求必须来自本站页面（浏览器会带 Sec-Fetch-Site: same-origin），挡住跨站提交表单（登录也算）。
   api.use(csrf());
+  // 登录接口不用登录；之后注册的路由都要先有会话。Hono 按注册顺序匹配，所以这两行的顺序不能换。
+  api.route("/auth", auth.routes);
+  api.use(auth.requireSession);
 
   api.get("/health", (c) => {
     const n = db.prepare("SELECT COUNT(*) FROM snapshots").pluck().get() as number;

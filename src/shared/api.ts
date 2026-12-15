@@ -121,3 +121,19 @@ export interface ProfilesResponse {
   /** 正在排队查的 ID：过几秒再要一次就可能有了。没在这里的缺资料 ID 暂时查不了（没有查资料账号、被限流等），不用再催。 */
   pending: string[];
 }
+
+// ---- 登录（设计见 docs/architecture.md「登录」） ----
+
+/** POST /api/auth/login 的请求体。 */
+export const loginBodySchema = z.strictObject({ password: z.string().min(1).max(1024) });
+export type LoginBody = z.input<typeof loginBodySchema>;
+
+/** GET /api/auth/session：不用登录也能查，登录页据此决定显示什么。 */
+export interface AuthStatus {
+  authenticated: boolean;
+  /** 服务器上还没用 `npm run password` 设过密码时为 false，这时谁也登录不了。 */
+  passwordSet: boolean;
+}
+
+/** 没登录或会话过期时，除 /api/auth/* 以外的接口都返回 401 和这个错误码。 */
+export const UNAUTHORIZED = "unauthorized";

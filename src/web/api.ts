@@ -1,8 +1,15 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import type { ApiError, ImportBody, SnapshotChanges } from "../shared/api";
+import { type ApiError, type AuthStatus, type ImportBody, type LoginBody, type SnapshotChanges, UNAUTHORIZED } from "../shared/api";
 import type { Snapshot } from "../shared/snapshot";
 
 // 前端访问 /api 的唯一入口。接口类型都来自 src/shared/api.ts。
+
+/** 任何接口返回“没登录”时通知外壳换成登录页（会话过期、在别处退出、改了密码）。 */
+const unauthorizedListeners = new Set<() => void>();
+export function onUnauthorized(listener: () => void) {
+  unauthorizedListeners.add(listener);
+  return () => void unauthorizedListeners.delete(listener);
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
@@ -12,6 +19,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new Error("连不上服务器，检查网络，或者服务是不是在运行。");
   }
   const body = (await res.json().catch(() => null)) as unknown;
+  if (res.status === 401 && (body as ApiError | null)?.error === UNAUTHORIZED) unauthorizedListeners.forEach((l) => l());
   if (!res.ok) throw new Error((body as ApiError | null)?.message ?? fallbackMessage(res.status));
   return body as T;
 }
@@ -43,6 +51,15 @@ export const sendJson = <T>(method: "POST" | "PUT" | "DELETE", path: string, bod
     method,
     ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
   });
+
+// ---- 登录（设计见 docs/architecture.md「登录」） ----
+
+export const getAuthStatus = () => request<AuthStatus>("/auth/session");
+export const login = (password: string) => sendJson<{ ok: true }>("POST", "/auth/login", { password } satisfies LoginBody);
+export async function logout() {
+  await sendJson("POST", "/auth/logout");
+  unauthorizedListeners.forEach((l) => l());
+}
 
 export const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
 

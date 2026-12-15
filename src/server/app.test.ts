@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ProfilesResponse } from "../shared/api";
 import { createApi } from "./app";
+import { createAuth } from "./auth";
 import { createCollector } from "./collector";
 import { createProfiles } from "./profiles";
 import { type DB, openDatabase } from "./db";
@@ -8,11 +9,21 @@ import { FakeWorker, selfLogin } from "./testing/fakeWorker";
 
 let db: DB;
 let worker: FakeWorker;
-let api: ReturnType<typeof createApi>;
+/** 已登录的请求：每个请求都带上会话 cookie（登录本身见 auth.test.ts）。 */
+let api: { request: (path: string, init?: RequestInit) => Promise<Response> };
 beforeEach(() => {
   db = openDatabase(":memory:");
   worker = new FakeWorker();
-  api = createApi(db, createCollector(db, worker), createProfiles(db, worker));
+  const auth = createAuth(db, { secureCookie: false });
+  const raw = createApi(db, createCollector(db, worker), createProfiles(db, worker), auth);
+  const cookie = `${auth.cookieName}=${auth.createSession()}`;
+  api = {
+    request: async (path, init = {}) => {
+      const headers = new Headers(init.headers);
+      headers.set("cookie", cookie);
+      return raw.request(path, { ...init, headers });
+    },
+  };
 });
 afterEach(() => db.close());
 
