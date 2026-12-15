@@ -12,18 +12,21 @@ export const HELP = `用法：x-follower <命令>
   status     服务是否在运行、版本、家目录、数据库大小（在运行时退出码 0，没运行时 3）
   service install | uninstall | restart
              装成当前用户的后台服务（开机或登录后自动运行，macOS 用 launchd，Linux 用 systemd 用户服务）、卸掉、重启
+  uninstall [--purge] [--yes]
+             卸掉后台服务和程序，数据、日志、配置留着（重新安装接着用）；--purge 连数据一起删掉，--yes 不再确认
   update [--version X.Y.Z]
              更新到最新的正式版（或指定的版本）；装成后台服务的会自动重启，前台运行的要自己重启
   help       显示这段说明
 
 家目录由环境变量 X_FOLLOWER_HOME 指定，没设时是 ~/.x-follower。`;
 
-export const COMMANDS = ["start", "password", "status", "service", "update"] as const;
+export const COMMANDS = ["start", "password", "status", "service", "update", "uninstall"] as const;
 export type Command = (typeof COMMANDS)[number];
 
 export type ServiceAction = "install" | "uninstall" | "restart";
 export type Parsed =
-  | { command: Exclude<Command, "service">; version?: string }
+  | { command: Exclude<Command, "service" | "uninstall">; version?: string }
+  | { command: "uninstall"; purge: boolean; yes: boolean }
   | { command: "service"; action: ServiceAction; ifInstalled: boolean }
   | { help: true }
   | { error: string };
@@ -45,8 +48,13 @@ export function parseCommand(argv: string[]): Parsed {
     if (flags.length > 0) return { error: `service ${action} 不接受参数：${flags.join(" ")}` };
     return { command: "service", action, ifInstalled: false };
   }
+  if (first === "uninstall") {
+    const unknown = rest.filter((a) => a !== "--purge" && a !== "--yes");
+    if (unknown.length > 0) return { error: `uninstall 不接受参数：${unknown.join(" ")}` };
+    return { command: "uninstall", purge: rest.includes("--purge"), yes: rest.includes("--yes") };
+  }
   if (rest.length > 0) return { error: `${first} 不接受参数：${rest.join(" ")}` };
-  return { command: first as Exclude<Command, "service"> };
+  return { command: first as Exclude<Command, "service" | "uninstall"> };
 }
 
 async function run(parsed: Exclude<Parsed, { help: true } | { error: string }>): Promise<number> {
@@ -63,6 +71,8 @@ async function run(parsed: Exclude<Parsed, { help: true } | { error: string }>):
       return (await import("./service")).service(paths, parsed.action, { ifInstalled: parsed.ifInstalled });
     case "update":
       return (await import("./update")).update(paths, parsed.version);
+    case "uninstall":
+      return (await import("./uninstall")).uninstall(paths, { purge: parsed.purge, yes: parsed.yes });
   }
 }
 

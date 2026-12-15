@@ -75,7 +75,7 @@ x-follower password           # 设置或重设登录密码
 x-follower status             # 是否在运行、版本、家目录、数据库大小（在运行时退出码 0，没运行时 3）
 x-follower service install    # 装成后台服务并启动；uninstall 卸掉
 x-follower update             # 更新到最新版本
-x-follower uninstall          # 卸掉服务和代码；数据默认保留，--purge 才删
+x-follower uninstall          # 卸掉服务和代码；数据默认保留，--purge 才删（--yes 不再确认）
 ```
 
 - **命令的实现**：入口是 `src/server/cli.ts`，start、password、status 已经有（开发时 `npm run x-follower -- <命令>`），service、update、uninstall 在第 7 步加。子命令自己分发，不用 commander 之类的库：命令只有几个，它们的帮助文本是英文的，要汉化得覆盖内部格式。参数错误退出码 2。
@@ -96,6 +96,7 @@ x-follower uninstall          # 卸掉服务和代码；数据默认保留，--p
   - `service install` 时这个家目录的服务正在前台运行，就拒绝（同一个家目录只能运行一个，装上的服务会一直启动失败）。装好或重启后等控制 socket 回答，给出网址和日志位置；20 秒内没起来就提示看日志。
   - 安装脚本更新完，如果正在运行的服务是后台服务，执行新版本的 `service restart --if-installed` 重启它；前台运行的只提示要重启。
   - `status` 里有一行“后台服务”：装了没有、哪种、服务名。
+- **卸载**（`src/server/uninstall.ts`）：`x-follower uninstall` 卸掉后台服务，删掉 `current`、`versions/`、`bin/`、`tools/`、`cache/`、`run/` 和 `~/.local/bin` 里指向这里的链接（指向别处的不动）；`data/`、`logs/`、`config.env` 留着，重新安装接着用，所以不再确认。`--purge` 连家目录整个删掉（包括采集账号的 cookie），终端里要输入 `purge` 确认，不在终端里时必须加 `--yes`。删之前确认这是 x-follower 的家目录（有 `versions/` 或 `bin/x-follower`，并且不是用户主目录或根目录），这个家目录的服务正在前台运行时拒绝。开发环境里拒绝执行。
 - **配置 `config.env`**（`src/server/config.ts`）：每行一个 `键=值`，只认 `PORT`（默认 8787）和 `HOST`（默认 127.0.0.1），写错的键直接报错，同名环境变量优先。第一次 `start` 时没有这个文件就写一份全是注释的模板。改完重启服务生效。
 - **网页只监听 127.0.0.1**（`config.env` 里可改端口）。远程访问走 Cloudflare Tunnel，或公网服务器上前面放负责 HTTPS 的反向代理（Caddy 等）；生产模式的登录 cookie 带 Secure，只能经 HTTPS 用（见 `docs/architecture.md`“登录”）。安装完成时提示先执行 `x-follower password`。
 
