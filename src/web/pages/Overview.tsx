@@ -1,7 +1,7 @@
 import { Select } from "@base-ui/react/select";
 import { useRef, useState, type ReactNode } from "react";
 import type { IconType } from "react-icons";
-import { FiBarChart2, FiCalendar, FiCheck, FiChevronDown, FiDownload, FiExternalLink, FiTrendingUp, FiX } from "react-icons/fi";
+import { FiBarChart2, FiCalendar, FiCheck, FiChevronDown, FiExternalLink, FiTrendingUp, FiX } from "react-icons/fi";
 import { Link } from "wouter";
 import type { AccountSummary, SnapshotChanges } from "../../shared/api";
 import type { RelationKind } from "../../shared/snapshot";
@@ -12,7 +12,7 @@ import { ChangeBars, ChangeLegend, TrendChart, type TrendStyle } from "../charts
 import { ChangeList, Deltas, Empty, ErrorBox, FilterPills, Header, KIND_LABEL, Loading, Section } from "../components";
 import { formatCount, formatDate, formatSigned, formatTime, formatWindow } from "../format";
 import { DateRangePicker } from "../dateRangePicker";
-import { downloadSnapshots, presetRange, snapshotDay, type DateRange } from "../overviewData";
+import { presetRange, snapshotDay, type DateRange } from "../overviewData";
 
 const KINDS = ["follower", "following"] as const;
 const METRICS = KINDS.map((value) => ({ value, label: `${KIND_LABEL[value]}人数` }));
@@ -107,16 +107,6 @@ function Overview({ account, snapshots }: { account: AccountSummary; snapshots: 
               </button>
             )}
             <FilterPills label="图表范围（截至最新快照）" hideLabel value={range} options={RANGES} onChange={setRange} />
-            <button
-              className="x-pill x-overview-tool"
-              type="button"
-              title="下载 CSV"
-              aria-label="下载 CSV"
-              disabled={!oldest}
-              onClick={() => oldest && downloadSnapshots(account.id, oldest, intervals)}
-            >
-              <FiDownload aria-hidden />
-            </button>
           </div>
         </div>
         {range === "custom" && dates && <p className="x-overview-selected-range">{dates.from} – {dates.to}</p>}
