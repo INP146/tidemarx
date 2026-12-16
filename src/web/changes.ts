@@ -18,6 +18,8 @@ export interface ChangeRow {
   kind: RelationKind;
   type: ChangeType;
   userId: string;
+  /** 这次变化让双方成为互关或不再互关（接口给的 mutual）。 */
+  mutual: boolean;
 }
 
 const TYPES: readonly ChangeType[] = ["followed", "refollowed", "unfollowed"];
@@ -29,9 +31,10 @@ export function changeRows(snapshots: readonly SnapshotChanges[]): ChangeRow[] {
   for (const s of snapshots) {
     if (s.baseline) continue;
     for (const kind of KINDS) {
+      const mutual = new Set(s[kind].mutual);
       for (const type of TYPES) {
         for (const userId of s[kind][type]) {
-          rows.push({ snapshotId: s.snapshotId, notBefore: s.previousTakenAt!, notAfter: s.takenAt, kind, type, userId });
+          rows.push({ snapshotId: s.snapshotId, notBefore: s.previousTakenAt!, notAfter: s.takenAt, kind, type, userId, mutual: mutual.has(userId) });
         }
       }
     }

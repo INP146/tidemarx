@@ -1262,11 +1262,162 @@ p {
 
 .x-filters {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 10px 24px;
-  padding: 14px var(--content-gutter);
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px calc(var(--content-gutter) - 8px) 2px var(--content-gutter);
   border-bottom: 1px solid var(--line);
+}
+
+.x-filter-menu-wrap {
+  position: relative;
+}
+
+.x-filter-button {
+  flex-basis: 32px;
+  width: 32px;
+  height: 32px;
+  font-size: 17px;
+  color: var(--muted);
+}
+
+.x-filter-button:hover,
+.x-filter-button[aria-expanded="true"] {
+  color: var(--text);
+}
+
+.x-filter-button.is-active {
+  color: var(--accent);
+}
+
+/* 下拉菜单，阴影和圆角同账号菜单（.x-menu）。 */
+.x-filter-menu {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 4px);
+  right: 0;
+  width: 280px;
+  max-width: calc(100vw - 32px);
+  padding: 8px 0;
+  border-radius: 16px;
+  background: var(--bg);
+  box-shadow:
+    rgba(101, 119, 134, 0.2) 0 0 15px,
+    rgba(101, 119, 134, 0.15) 0 0 3px 1px;
+}
+
+.x-filter-menu-group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.x-filter-menu-group + .x-filter-menu-group {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+
+.x-filter-menu-group legend {
+  float: left;
+  width: 100%;
+  padding: 8px 16px 4px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* 勾选行：真的 input 透明地盖满整行（同 X），看到的是右边画出来的方框。 */
+.x-check {
+  position: relative;
+  display: flex;
+  clear: both;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.x-check:hover {
+  background: var(--hover);
+}
+
+.x-check.is-disabled {
+  cursor: default;
+}
+
+.x-check input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.x-check-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.x-check-text small {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.x-check-box {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--muted);
+  border-radius: 4px;
+  color: transparent;
+  font-size: 14px;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.x-check-box svg {
+  stroke-width: 3.5;
+}
+
+.x-check input:checked + .x-check-box {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.x-check input:disabled + .x-check-box {
+  opacity: 0.5;
+}
+
+.x-check input:focus-visible + .x-check-box {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.x-filter-menu-reset {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 12px 16px 6px;
+  border-top: 1px solid var(--line);
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 700;
+  text-align: left;
 }
 
 .x-filter-group {
@@ -1304,7 +1455,6 @@ p {
 }
 
 .x-filter-count {
-  margin-left: auto;
   color: var(--muted);
   font-size: 13px;
 }
@@ -1972,10 +2122,6 @@ p {
 
   .x-list-head {
     display: none;
-  }
-
-  .x-filter-count {
-    margin-left: 0;
   }
 
   .x-mobile-topbar {

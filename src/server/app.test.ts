@@ -95,8 +95,8 @@ describe("read endpoints", () => {
       takenAt: "2026-02-01T00:00:00.000Z",
       previousTakenAt: "2026-01-01T00:00:00.000Z",
       baseline: false,
-      follower: { total: 2, followed: ["3"], unfollowed: ["2"], refollowed: [] },
-      following: { total: 1, followed: [], unfollowed: [], refollowed: [] },
+      follower: { total: 2, followed: ["3"], unfollowed: ["2"], refollowed: [], mutual: [] },
+      following: { total: 1, followed: [], unfollowed: [], refollowed: [], mutual: [] },
     });
     expect(body[1]).toMatchObject({ baseline: true, previousTakenAt: null, follower: { total: 2, followed: [] } });
   });

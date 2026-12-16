@@ -178,7 +178,7 @@ function snapshotRows(db: DB, accountId: string): SnapshotRow[] {
     .all({ account: accountId }) as SnapshotRow[];
 }
 
-const emptyChanges = (total: number): KindChanges => ({ total, followed: [], unfollowed: [], refollowed: [] });
+const emptyChanges = (total: number): KindChanges => ({ total, followed: [], unfollowed: [], refollowed: [], mutual: [] });
 
 /** 把快照行和它们写下的事件拼成 SnapshotChanges。基线不列出 ID（就是整个列表）。 */
 function withChanges(db: DB, accountId: string, rows: SnapshotRow[]): SnapshotChanges[] {
@@ -224,7 +224,55 @@ function withChanges(db: DB, accountId: string, rows: SnapshotRow[]): SnapshotCh
       c.followed.unshift(e.user_id); // 按 seq 从小到大遍历，unshift 后越靠前越晚关注
     }
   }
+  markMutual(db, accountId, byId);
   return result;
+}
+
+const OTHER: Record<RelationKind, RelationKind> = { follower: "following", following: "follower" };
+
+/**
+ * 填上每次快照的 mutual：把变化涉及的人的全部事件按 seq 重放一遍，记下每次快照之前和之后两种关系各在不在。
+ * 快照只能按时间顺序导入，每次快照写下的事件 seq 都比更早的快照大，所以 seq 的顺序就是时间顺序。
+ */
+function markMutual(db: DB, accountId: string, byId: Map<number, SnapshotChanges>) {
+  const events = db
+    .prepare(
+      `SELECT snapshot_id, kind, user_id, type FROM events
+       WHERE account_id = @account AND user_id IN (
+         SELECT user_id FROM events WHERE account_id = @account AND snapshot_id IN (SELECT value FROM json_each(@ids))
+       )
+       ORDER BY seq`,
+    )
+    .all({ account: accountId, ids: JSON.stringify([...byId.keys()]) }) as {
+    snapshot_id: number | null;
+    kind: RelationKind;
+    user_id: string;
+    type: "follow" | "unfollow";
+  }[];
+
+  type State = Record<RelationKind, boolean>;
+  const current = new Map<string, State>();
+  const before = new Map<string, State>();
+  const after = new Map<string, State>();
+  for (const e of events) {
+    const state = current.get(e.user_id) ?? { follower: false, following: false };
+    current.set(e.user_id, state);
+    const key = `${e.snapshot_id}/${e.user_id}`;
+    const tracked = e.snapshot_id !== null && byId.has(e.snapshot_id);
+    if (tracked && !before.has(key)) before.set(key, { ...state });
+    state[e.kind] = e.type === "follow";
+    if (tracked) after.set(key, { ...state });
+  }
+
+  for (const s of byId.values()) {
+    for (const kind of KINDS) {
+      const c = s[kind];
+      const other = OTHER[kind];
+      const was = (id: string) => before.get(`${s.snapshotId}/${id}`)![other];
+      const is = (id: string) => after.get(`${s.snapshotId}/${id}`)![other];
+      c.mutual = [...c.followed.filter(is), ...c.refollowed.filter(is), ...c.unfollowed.filter(was)];
+    }
+  }
 }
 
 /** 账号的全部快照及其变化，从新到旧。 */

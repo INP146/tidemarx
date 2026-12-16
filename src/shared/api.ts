@@ -26,6 +26,11 @@ export interface KindChanges {
   unfollowed: string[];
   /** 两次快照之间取关后又关注。 */
   refollowed: string[];
+  /**
+   * 上面三组里，这次变化让双方成为互关或不再互关的人：新关注、取关又关注看变化之后另一种关系在不在，
+   * 取关看变化之前在不在。顺序不定，只用来筛选。
+   */
+  mutual: string[];
 }
 
 /**

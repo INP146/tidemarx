@@ -1,5 +1,5 @@
-import type { MouseEvent, ReactNode } from "react";
-import { FiArrowLeft, FiChevronLeft, FiChevronRight, FiExternalLink } from "react-icons/fi";
+import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { FiArrowLeft, FiCheck, FiChevronLeft, FiChevronRight, FiExternalLink, FiFilter } from "react-icons/fi";
 import { Link, useLocation } from "wouter";
 import type { RelationKind } from "../shared/snapshot";
 import { CHANGE_LABEL, type ChangeRow, type ChangeType } from "./changes";
@@ -94,6 +94,89 @@ export function FilterPills<T extends string>(props: {
         </button>
       ))}
     </div>
+  );
+}
+
+export interface FilterOption {
+  id: string;
+  label: string;
+  /** 选项下面一行灰色的小字。 */
+  hint?: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
+}
+
+/**
+ * 筛选菜单：一个漏斗图标，点开是分组的勾选项（同 X 的下拉菜单）。active 时图标变成强调色，提示现在有筛选。
+ * 点菜单外面或按 Esc 关上。
+ */
+export function FilterMenu(props: { groups: readonly { label: string; options: readonly FilterOption[] }[]; active: boolean; onReset: () => void }) {
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (e: PointerEvent) => {
+      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <div className="x-filter-menu-wrap" ref={wrap}>
+      <button
+        type="button"
+        className={props.active ? "x-icon-button x-filter-button is-active" : "x-icon-button x-filter-button"}
+        aria-label="筛选"
+        title="筛选"
+        aria-expanded={open}
+        aria-haspopup="true"
+        onClick={() => setOpen((o) => !o)}
+      >
+        <FiFilter />
+      </button>
+      {open && (
+        <div className="x-filter-menu">
+          {props.groups.map((g) => (
+            <fieldset key={g.label} className="x-filter-menu-group">
+              <legend>{g.label}</legend>
+              {g.options.map((o) => (
+                <Checkbox key={o.id} {...o} />
+              ))}
+            </fieldset>
+          ))}
+          {props.active && (
+            <button type="button" className="x-filter-menu-reset" onClick={props.onReset}>
+              清除筛选
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 菜单里的一行勾选项：文字在左，方框在右（同 X）。真的 input 透明地盖满整行，键盘和读屏照常可用。 */
+function Checkbox(o: FilterOption) {
+  return (
+    <label className={o.disabled ? "x-check is-disabled" : "x-check"}>
+      <span className="x-check-text">
+        <span>{o.label}</span>
+        {o.hint && <small>{o.hint}</small>}
+      </span>
+      <input type="checkbox" checked={o.checked} disabled={o.disabled} onChange={(e) => o.onChange(e.target.checked)} />
+      <span className="x-check-box" aria-hidden>
+        <FiCheck />
+      </span>
+    </label>
   );
 }
 
