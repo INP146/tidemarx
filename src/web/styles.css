@@ -339,7 +339,7 @@ p {
   width: 52px;
   height: 52px;
   border-radius: 50%;
-  font-size: 28px;
+  font-size: 32px;
   transition: background 0.15s ease;
 }
 
@@ -2147,8 +2147,8 @@ p {
 }
 
 .x-login-logo {
-  width: 40px;
-  height: 40px;
+  width: 46px;
+  height: 46px;
 }
 
 .x-login h1 {
@@ -2446,7 +2446,7 @@ p {
     justify-self: center;
     width: 40px;
     height: 40px;
-    font-size: 24px;
+    font-size: 28px;
   }
 
   .x-mobile-bottom-nav {
