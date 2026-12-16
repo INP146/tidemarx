@@ -2,13 +2,20 @@ import { FiExternalLink } from "react-icons/fi";
 import type { UserEvent, UserHistory } from "../../shared/api";
 import type { RelationKind } from "../../shared/snapshot";
 import { useApi } from "../api";
-import { ChangeStatus, Empty, ErrorBox, Header, KIND_LABEL, Loading, Section, xUserUrl } from "../components";
+import { Empty, ErrorBox, Header, Loading, Section, xUserUrl } from "../components";
 import { formatTime, formatWindow } from "../format";
 import { ProfileBio, ProfileMarks, profileName, UserAvatar, useProfile } from "../profiles";
 
 const STATUS: Record<RelationKind, { yes: string; no: string }> = {
   follower: { yes: "正在关注你", no: "已取关你" },
   following: { yes: "你正在关注", no: "你已取关" },
+};
+
+/** 两张记录的顺序、标题和每条记录的说法（取关后再关注的那次写“又关注”）。 */
+const KINDS = ["following", "follower"] as const;
+const EVENTS: Record<RelationKind, { title: string; follow: string; refollow: string; unfollow: string }> = {
+  following: { title: "你关注 Ta 的记录", follow: "你关注了 Ta", refollow: "你又关注了 Ta", unfollow: "你取关了 Ta" },
+  follower: { title: "Ta 关注你的记录", follow: "Ta 关注了你", refollow: "Ta 又关注了你", unfollow: "Ta 取关了你" },
 };
 
 /** 某个人和账号之间的全部关注、取关记录，上面是他的资料和简介（还没查到时只有 ID）。 */
@@ -35,7 +42,7 @@ export function UserPage({ accountId, userId }: { accountId: string; userId: str
           {profile?.description && <ProfileBio profile={profile} />}
           {data && (
             <div className="x-lead-badges">
-              {(["follower", "following"] as const).map((kind) => {
+              {KINDS.map((kind) => {
                 const last = data[kind].at(-1);
                 if (!last) return null;
                 const on = last.type === "follow";
@@ -56,7 +63,7 @@ export function UserPage({ accountId, userId }: { accountId: string; userId: str
       {history.status === "error" && <ErrorBox message={history.message} />}
       {data && (
         <div className="x-split">
-          {(["follower", "following"] as const).map((kind) => (
+          {KINDS.map((kind) => (
             <EventSection key={kind} kind={kind} events={data[kind]} />
           ))}
         </div>
@@ -65,24 +72,29 @@ export function UserPage({ accountId, userId }: { accountId: string; userId: str
   );
 }
 
+/** 一种关系的全部记录，用和右栏快照历史一样的时间轴，最新的在上面；圆点颜色表示关注（蓝）还是取关（红）。 */
 function EventSection({ kind, events }: { kind: RelationKind; events: UserEvent[] }) {
+  const words = EVENTS[kind];
   return (
-    <Section title={`${KIND_LABEL[kind]} 记录`}>
+    <Section title={words.title}>
       {events.length > 0 ? (
-        <div className="x-list">
-          <div className="x-list-head x-cols-events">
-            <span>记录</span>
-            <span className="right">发生在</span>
-          </div>
-          {[...events].reverse().map((e, i) => (
-            <div key={i} className="x-list-row x-cols-events">
-              <ChangeStatus type={e.type === "follow" ? "followed" : "unfollowed"} />
-              <span className="x-time right">{formatWindow(e.notBefore, e.notAfter)}</span>
-            </div>
-          ))}
-        </div>
+        <ol className="x-timeline">
+          {events
+            .map((e, i) => {
+              const type = e.type === "follow" ? (i > 0 ? "refollowed" : "followed") : "unfollowed";
+              const label = e.type === "unfollow" ? words.unfollow : i > 0 ? words.refollow : words.follow;
+              return { e, type, label };
+            })
+            .reverse()
+            .map(({ e, type, label }, i) => (
+              <li key={i} className={`x-timeline-item is-${type}${i === 0 ? " is-latest" : ""}`}>
+                <strong className="x-timeline-label">{label}</strong>
+                <div className="x-time num">{formatWindow(e.notBefore, e.notAfter)}</div>
+              </li>
+            ))}
+        </ol>
       ) : (
-        <Empty>没有 {KIND_LABEL[kind]} 记录。</Empty>
+        <Empty>没有{words.title}。</Empty>
       )}
     </Section>
   );

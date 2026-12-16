@@ -255,15 +255,31 @@ p {
   width: var(--timeline-dot);
   height: var(--timeline-dot);
   border-radius: 50%;
-  background: var(--outline);
+  background: var(--timeline-color, var(--outline));
   box-shadow: 0 0 0 3px var(--bg);
 }
 
 .x-timeline-item.is-latest::after {
-  background: var(--accent);
+  background: var(--timeline-color, var(--accent));
   box-shadow:
     0 0 0 3px var(--bg),
-    0 0 0 5px color-mix(in srgb, var(--accent) 30%, transparent);
+    0 0 0 5px color-mix(in srgb, var(--timeline-color, var(--accent)) 30%, transparent);
+}
+
+/* 用户页的关注、取关记录：圆点和文字按关注（含取关后又关注）、取关上色。 */
+.x-timeline-item.is-followed,
+.x-timeline-item.is-refollowed {
+  --timeline-color: var(--accent);
+}
+
+.x-timeline-item.is-unfollowed {
+  --timeline-color: var(--danger);
+}
+
+.x-timeline-label {
+  display: block;
+  color: var(--timeline-color, inherit);
+  font-size: 15px;
 }
 
 .x-timeline-item.is-baseline::after {
@@ -1333,10 +1349,6 @@ p {
 
 .x-cols-snapshots {
   grid-template-columns: minmax(0, 1fr) 80px 90px 80px 90px;
-}
-
-.x-cols-events {
-  grid-template-columns: 90px minmax(0, 1fr);
 }
 
 .x-time {
