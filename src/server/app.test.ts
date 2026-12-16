@@ -120,6 +120,15 @@ describe("read endpoints", () => {
       total: 4,
       items: [{ userId: "3" }, { userId: "7" }, { userId: "2" }, { userId: "1" }],
     });
+    // 过去关注过我、现在不再关注的：只有 2。
+    expect((await get("/accounts/100/relations/seen?past=follower,mutual&now=following,none")).body).toMatchObject({
+      total: 1,
+      items: [{ userId: "2" }],
+    });
+    expect((await get("/accounts/100/relations/seen?now=follower&sort=oldest")).body).toMatchObject({
+      total: 2,
+      items: [{ userId: "1" }, { userId: "3" }],
+    });
   });
 
   it("returns one person's history in both relations", async () => {
@@ -141,6 +150,9 @@ describe("read endpoints", () => {
       ["/accounts/100/relations/follower?limit=0", 400],
       ["/accounts/100/relations/follower?offset=-1", 400],
       ["/accounts/100/relations/follower?sort=name", 400],
+      ["/accounts/100/relations/seen?now=friend", 400],
+      ["/accounts/100/relations/seen?past=", 400],
+      ["/accounts/100/relations/follower?now=none", 400],
       ["/accounts/100/users/x", 400],
     ] as const) {
       expect((await get(path)).status, path).toBe(status);

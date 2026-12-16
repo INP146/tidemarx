@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Snapshot } from "../shared/snapshot";
 import { type DB, openDatabase } from "./db";
-import { currentList, ImportRejected, importSnapshot, listAccounts, listSnapshots, mutualEntries, seenEntries, userHistory } from "./store";
+import { currentList, ImportRejected, importSnapshot, listAccounts, listSnapshots, mutualEntries, seenEntries, seenStates, userHistory } from "./store";
 
 let db: DB;
 beforeEach(() => {
@@ -171,6 +171,23 @@ describe("seenEntries", () => {
       { userId: "2", notBefore: null, notAfter: "2026-01-01T00:00:00.000Z" },
       { userId: "1", notBefore: null, notAfter: "2026-01-01T00:00:00.000Z" },
     ]);
+  });
+});
+
+describe("seenStates", () => {
+  it("records every state after each snapshot and the current one", () => {
+    // 基线：1 和我互关（基线先写 follower，不能因此记成“只关注我”），2 只关注我，我只关注 3。
+    importSnapshot(db, snap("2026-01-01T00:00:00Z", ["2", "1"], ["3", "1"]), "archive");
+    // 2 月：1 取关了我，2 取关了我，3 回关了我。
+    importSnapshot(db, snap("2026-02-01T00:00:00Z", [], ["3", "1"]), "archive");
+    // 3 月：我也取关了 1，2 又关注了我。
+    importSnapshot(db, snap("2026-03-01T00:00:00Z", ["3", "2"], ["3"]), "archive");
+    const states = Object.fromEntries([...seenStates(db, "100")].map(([id, s]) => [id, { past: [...s.past].sort(), now: s.now }]));
+    expect(states).toEqual({
+      "1": { past: ["following", "mutual", "none"], now: "none" },
+      "2": { past: ["follower", "none"], now: "follower" },
+      "3": { past: ["following", "mutual"], now: "mutual" },
+    });
   });
 });
 

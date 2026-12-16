@@ -2,6 +2,7 @@ import type {
   AccountSummary,
   KindChanges,
   RelationEntry,
+  RelationState,
   SnapshotChanges,
   SnapshotSource,
   UserEvent,
@@ -57,6 +58,50 @@ export function seenEntries(db: DB, accountId: string): RelationEntry[] {
     )
     .all(accountId) as { user_id: string; not_before: string | null; not_after: string }[];
   return rows.map((r) => ({ userId: r.user_id, notBefore: r.not_before, notAfter: r.not_after }));
+}
+
+/** 出现过的人的关系状态：过去有过的（每次快照之后看一次，含现在）和现在的。 */
+export interface SeenState {
+  past: Set<RelationState>;
+  now: RelationState;
+}
+
+const stateOf = (s: Record<RelationKind, boolean>): RelationState =>
+  s.follower && s.following ? "mutual" : s.follower ? "follower" : s.following ? "following" : "none";
+
+/**
+ * 按 seq 重放全部事件，算出每个出现过的人有过哪些关系状态。同一次快照里的事件一起算完再看状态
+ * （基线先写 follower 再写 following，逐条看会把互关的人误记成“只关注我”）；不属于快照的事件逐条看。
+ */
+export function seenStates(db: DB, accountId: string): Map<string, SeenState> {
+  const events = db
+    .prepare("SELECT snapshot_id, kind, user_id, type FROM events WHERE account_id = ? ORDER BY seq")
+    .all(accountId) as { snapshot_id: number | null; kind: RelationKind; user_id: string; type: "follow" | "unfollow" }[];
+  const current = new Map<string, Record<RelationKind, boolean>>();
+  const result = new Map<string, SeenState>();
+  let group: number | null = null;
+  const touched = new Set<string>();
+  const flush = () => {
+    for (const id of touched) {
+      const now = stateOf(current.get(id)!);
+      const seen = result.get(id);
+      if (seen) {
+        seen.past.add(now);
+        seen.now = now;
+      } else result.set(id, { past: new Set([now]), now });
+    }
+    touched.clear();
+  };
+  for (const e of events) {
+    if (e.snapshot_id === null || e.snapshot_id !== group) flush();
+    group = e.snapshot_id;
+    const state = current.get(e.user_id) ?? { follower: false, following: false };
+    current.set(e.user_id, state);
+    state[e.kind] = e.type === "follow";
+    touched.add(e.user_id);
+  }
+  flush();
+  return result;
 }
 
 /** 当前列表：每个人最近一条事件是 follow 的那些，越靠前越晚关注。 */

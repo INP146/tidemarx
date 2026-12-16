@@ -1,8 +1,8 @@
-import type { AccountSummary, RelationList, RelationPage } from "../../shared/api";
+import type { AccountSummary, RelationList, RelationPage, RelationState } from "../../shared/api";
 import { useApi } from "../api";
-import { Empty, ErrorBox, Header, Loading, Pager, querySort, SORT_OPTIONS, SortMenu, sortParam, UserCell } from "../components";
+import { Empty, ErrorBox, FilterMenu, type FilterOption, Header, Loading, Pager, querySort, SORT_OPTIONS, SortMenu, sortParam, UserCell } from "../components";
 import { formatCount, formatWindow } from "../format";
-import { offsetParam, queryOffset, useQuery } from "../history";
+import { offsetParam, parseSet, queryOffset, setParam, useQuery } from "../history";
 
 const PAGE_SIZE = 100;
 
@@ -14,17 +14,46 @@ export const RELATION_LISTS: { list: RelationList; path: string; label: string; 
   { list: "seen", path: "seen", label: "出现过", empty: "还没有出现过任何人。", when: "第一次出现在" },
 ];
 
+/** “出现过”的筛选项：四种关系状态，过去和现在两组共用。 */
+const STATE_OPTIONS: readonly { value: RelationState; label: string }[] = [
+  { value: "mutual", label: "互关" },
+  { value: "follower", label: "只关注我" },
+  { value: "following", label: "只被我关注" },
+  { value: "none", label: "都没有" },
+];
+const STATES = STATE_OPTIONS.map((o) => o.value);
+
 /**
  * 当前的关注者、正在关注、互关列表，或出现过的所有人（顶部 tab 切换），服务端分页。tab 下面的工具栏同变化页：左边人数，右边排列方式
  * （默认越靠前越晚关注，互关是越晚成为互关，出现过是越晚第一次出现；从旧到新整个倒过来）。
- * 排列和翻页在地址里（`?sort=oldest&offset=`），点进某人再返回时还在。
+ * 出现过的人另有筛选菜单，按过去有过的（每次快照之后，含现在）和现在的关系状态勾选，每组至少留一项，由服务端筛。
+ * 筛选、排列和翻页在地址里（`?past=&now=&sort=oldest&offset=`），点进某人再返回时还在。
  */
 export function RelationsPage({ account, list }: { account: AccountSummary; list: RelationList }) {
   const [query, setQuery] = useQuery();
   const offset = queryOffset(query.get("offset"));
   const sort = querySort(query.get("sort"));
   const setOffset = (v: number) => setQuery({ offset: offsetParam(v) });
-  const page = useApi<RelationPage>(`/accounts/${account.id}/relations/${list}?offset=${offset}&limit=${PAGE_SIZE}&sort=${sort}`);
+  const seen = list === "seen";
+  const past = parseSet(query.get("past"), STATES);
+  const now = parseSet(query.get("now"), STATES);
+  const filtered = seen && (past.length < STATES.length || now.length < STATES.length);
+  const filterParams = filtered
+    ? [["past", setParam(past, STATES)], ["now", setParam(now, STATES)]].map(([k, v]) => (v ? `&${k}=${v}` : "")).join("")
+    : "";
+  const page = useApi<RelationPage>(`/accounts/${account.id}/relations/${list}?offset=${offset}&limit=${PAGE_SIZE}&sort=${sort}${filterParams}`);
+  const stateGroup = (param: "past" | "now", label: string, values: RelationState[]) => ({
+    label,
+    options: STATE_OPTIONS.map(
+      (o): FilterOption => ({
+        id: `${param}-${o.value}`,
+        label: o.label,
+        checked: values.includes(o.value),
+        disabled: values.length === 1 && values[0] === o.value,
+        onChange: (on) => setQuery({ [param]: setParam(on ? [...values, o.value] : values.filter((v) => v !== o.value), STATES), offset: undefined }),
+      }),
+    ),
+  });
   const current = RELATION_LISTS.find((l) => l.list === list)!;
   const tabs = RELATION_LISTS.map((l) => ({ href: `/accounts/${account.id}/${l.path}`, label: l.label, active: l.list === list }));
 
@@ -32,14 +61,23 @@ export function RelationsPage({ account, list }: { account: AccountSummary; list
     <>
       <Header tabs={tabs} tabsLabel="列表" />
       <div className="x-filters">
-        <span className="x-filter-count">{page.status === "ok" && `共 ${formatCount(page.data.total)} 人`}</span>
-        <SortMenu options={SORT_OPTIONS} value={sort} onChange={(v) => setQuery({ sort: sortParam(v), offset: undefined })} />
+        <span className="x-filter-count">{page.status === "ok" && `${filtered ? "筛选后 " : "共 "}${formatCount(page.data.total)} 人`}</span>
+        <div className="x-filter-actions">
+          <SortMenu options={SORT_OPTIONS} value={sort} onChange={(v) => setQuery({ sort: sortParam(v), offset: undefined })} />
+          {seen && (
+            <FilterMenu
+              groups={[stateGroup("past", "过去（有过）", past), stateGroup("now", "现在", now)]}
+              active={filtered}
+              onReset={() => setQuery({ past: undefined, now: undefined, offset: undefined })}
+            />
+          )}
+        </div>
       </div>
       {page.status === "loading" && <Loading />}
       {page.status === "error" && <ErrorBox message={page.message} />}
       {page.status === "ok" &&
         (page.data.total === 0 ? (
-          <Empty>{current.empty}</Empty>
+          <Empty>{filtered ? "没有符合条件的人。" : current.empty}</Empty>
         ) : (
           <>
             <div className="x-user-list">

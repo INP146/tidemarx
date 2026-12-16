@@ -13,9 +13,16 @@ export type ImportBody = z.input<typeof importBodySchema>;
 /** 快照来自哪里。浏览器只能上传归档；graphql 由采集服务（twscrape worker）拉取，只在后端产生。 */
 export type SnapshotSource = "archive" | "graphql";
 
-/** 列表页的三种列表：follower、following，以及两边都有的人（互关）。 */
+/** 列表页的四种列表：follower、following、两边都有的人（互关），以及在任一列表里出现过的所有人。 */
 export const relationListSchema = z.enum(["follower", "following", "mutual", "seen"]);
 export type RelationList = z.infer<typeof relationListSchema>;
+
+/**
+ * 某个人在某一时刻和账号的关系，四种互不重叠：互关、只有对方关注我、只有我关注对方、都没有。
+ * “出现过”列表按它筛选：过去（每次快照之后有过的状态，含现在）和现在各勾几种。
+ */
+export const relationStateSchema = z.enum(["mutual", "follower", "following", "none"]);
+export type RelationState = z.infer<typeof relationStateSchema>;
 
 /** 列表的排列方式：按关注（变化）的时间从新到旧，或从旧到新。列表页由服务端排，变化页在前端排。 */
 export const listSortSchema = z.enum(["newest", "oldest"]);

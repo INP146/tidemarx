@@ -5,7 +5,7 @@ import { useApi } from "../api";
 import { type ChangeType, changeRows } from "../changes";
 import { ChangeList, Empty, ErrorBox, FilterMenu, type FilterOption, Loading, Pager, querySort, SORT_OPTIONS, SortMenu, sortParam } from "../components";
 import { formatCount } from "../format";
-import { offsetParam, queryOffset, useQuery } from "../history";
+import { offsetParam, parseSet, queryOffset, setParam, useQuery } from "../history";
 import { AccountHeader } from "./Overview";
 
 const PAGE_SIZE = 100;
@@ -21,15 +21,6 @@ const TYPE_OPTIONS: readonly { value: ChangeType; label: string }[] = [
 ];
 const KINDS = KIND_OPTIONS.map((o) => o.value);
 const TYPES = TYPE_OPTIONS.map((o) => o.value);
-
-/** 地址里的多选（`a,b`）：只认得 allowed 里的，一个都没有时当作全选。 */
-function parseSet<T extends string>(raw: string | null, allowed: readonly T[]): T[] {
-  const picked = allowed.filter((a) => raw?.split(",").includes(a));
-  return picked.length > 0 ? picked : [...allowed];
-}
-/** 写回地址：全选时去掉，其余按 allowed 的顺序用逗号连起来。 */
-const setParam = <T extends string>(values: readonly T[], allowed: readonly T[]) =>
-  values.length === allowed.length ? undefined : allowed.filter((a) => values.includes(a)).join(",");
 
 /**
  * 全部变化的明细，右上角的筛选菜单按关系（关注者、正在关注，可再限定互关）和类型勾选，每组至少留一项。

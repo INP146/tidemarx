@@ -130,3 +130,12 @@ export const queryOffset = (raw: string | null): number => (raw && /^\d+$/.test(
 /** 写回查询参数：等于默认值（选项的第一个、翻页的 0）时去掉。 */
 export const choiceParam = <T extends string>(value: T, allowed: readonly T[]) => (value === allowed[0] ? undefined : value);
 export const offsetParam = (offset: number) => (offset === 0 ? undefined : String(offset));
+
+/** 地址里的多选（`a,b`）：只认得 allowed 里的，一个都没有时当作全选。 */
+export function parseSet<T extends string>(raw: string | null, allowed: readonly T[]): T[] {
+  const picked = allowed.filter((a) => raw?.split(",").includes(a));
+  return picked.length > 0 ? picked : [...allowed];
+}
+/** 写回地址：全选时去掉，其余按 allowed 的顺序用逗号连起来。 */
+export const setParam = <T extends string>(values: readonly T[], allowed: readonly T[]) =>
+  values.length === allowed.length ? undefined : allowed.filter((a) => values.includes(a)).join(",");
