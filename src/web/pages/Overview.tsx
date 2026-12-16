@@ -20,12 +20,12 @@ const CHART_STYLES = [
   { value: "line", label: "折线图", icon: FiTrendingUp },
 ] as const;
 const RANGES = [
-  { value: "7", label: "7 天" },
-  { value: "14", label: "2 周" },
-  { value: "28", label: "4 周" },
-  { value: "90", label: "90 天" },
-  { value: "365", label: "1 年" },
-  { value: "all", label: "全部" },
+  { value: "7", label: "7D" },
+  { value: "14", label: "2W" },
+  { value: "28", label: "4W" },
+  { value: "90", label: "3M" },
+  { value: "365", label: "1Y" },
+  { value: "all", label: "ALL" },
 ] as const;
 type RangeChoice = (typeof RANGES)[number]["value"] | "custom";
 
