@@ -410,12 +410,12 @@ function MobileBars({ accounts, current, importing, onImport, topbar }: NavProps
                 <strong>{displayName(current)}</strong>
                 <span>@{current.username}</span>
                 <small>
-                  <span>
+                  <Link href={`/accounts/${current.id}/following`}>
                     <b>{formatCount(current.following)}</b> 正在关注
-                  </span>
-                  <span>
+                  </Link>
+                  <Link href={`/accounts/${current.id}/followers`}>
                     <b>{formatCount(current.followers)}</b> 关注者
-                  </span>
+                  </Link>
                 </small>
               </div>
             )}

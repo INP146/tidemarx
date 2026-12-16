@@ -2274,6 +2274,15 @@ p {
     font-weight: 700;
   }
 
+  .x-drawer-identity small a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .x-drawer-identity small a:hover {
+    text-decoration: underline;
+  }
+
   .x-drawer-nav {
     display: flex;
     flex-direction: column;
