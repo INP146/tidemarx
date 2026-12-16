@@ -17,6 +17,10 @@ export type SnapshotSource = "archive" | "graphql";
 export const relationListSchema = z.enum(["follower", "following", "mutual"]);
 export type RelationList = z.infer<typeof relationListSchema>;
 
+/** 列表的排列方式：按关注（变化）的时间从新到旧，或从旧到新。列表页由服务端排，变化页在前端排。 */
+export const listSortSchema = z.enum(["newest", "oldest"]);
+export type ListSort = z.infer<typeof listSortSchema>;
+
 /** 一次快照里某一种关系的变化。三组 ID 互不重叠，都从事件算出。 */
 export interface KindChanges {
   /** 这次快照之后的人数。 */

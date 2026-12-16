@@ -2,6 +2,7 @@ import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "re
 import { FiArrowLeft, FiCheck, FiChevronLeft, FiChevronRight, FiExternalLink, FiFilter } from "react-icons/fi";
 import { LuArrowDownUp } from "react-icons/lu";
 import { Link, useLocation } from "wouter";
+import type { ListSort } from "../shared/api";
 import type { RelationKind } from "../shared/snapshot";
 import { CHANGE_LABEL, type ChangeRow, type ChangeType } from "./changes";
 import { formatCount, formatWindow } from "./format";
@@ -173,6 +174,15 @@ export function FilterMenu(props: { groups: readonly { label: string; options: r
     </MenuButton>
   );
 }
+
+/** 变化页和列表页共用的排列方式，第一项是默认（地址里不写）。 */
+export const SORT_OPTIONS: readonly { value: ListSort; label: string }[] = [
+  { value: "newest", label: "从新到旧" },
+  { value: "oldest", label: "从旧到新" },
+];
+/** 地址里的 `sort`：只认 oldest，其余都是默认；写回时默认的去掉。 */
+export const querySort = (raw: string | null): ListSort => (raw === "oldest" ? "oldest" : "newest");
+export const sortParam = (sort: ListSort) => (sort === "newest" ? undefined : sort);
 
 /** 排列方式菜单：单选，选中的一项右边打勾，选完就关。不是第一项（默认）时图标变成强调色。 */
 export function SortMenu<T extends string>(props: { options: readonly { value: T; label: string }[]; value: T; onChange: (value: T) => void }) {

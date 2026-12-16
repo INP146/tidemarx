@@ -3,7 +3,7 @@ import type { AccountSummary, SnapshotChanges } from "../../shared/api";
 import type { RelationKind } from "../../shared/snapshot";
 import { useApi } from "../api";
 import { type ChangeType, changeRows } from "../changes";
-import { ChangeList, Empty, ErrorBox, FilterMenu, type FilterOption, Loading, Pager, SortMenu } from "../components";
+import { ChangeList, Empty, ErrorBox, FilterMenu, type FilterOption, Loading, Pager, querySort, SORT_OPTIONS, SortMenu, sortParam } from "../components";
 import { formatCount } from "../format";
 import { offsetParam, queryOffset, useQuery } from "../history";
 import { AccountHeader } from "./Overview";
@@ -18,12 +18,6 @@ const TYPE_OPTIONS: readonly { value: ChangeType; label: string }[] = [
   { value: "followed", label: "新关注" },
   { value: "unfollowed", label: "取关" },
   { value: "refollowed", label: "取关又关注" },
-];
-type Sort = "newest" | "oldest";
-/** 第一项是默认，地址里不写。 */
-const SORT_OPTIONS: readonly { value: Sort; label: string }[] = [
-  { value: "newest", label: "从新到旧" },
-  { value: "oldest", label: "从旧到新" },
 ];
 const KINDS = KIND_OPTIONS.map((o) => o.value);
 const TYPES = TYPE_OPTIONS.map((o) => o.value);
@@ -48,7 +42,7 @@ export function ChangesPage({ account }: { account: AccountSummary }) {
   const kinds = parseSet(query.get("kind"), KINDS);
   const types = parseSet(query.get("type"), TYPES);
   const mutualOnly = query.get("mutual") === "1";
-  const sort: Sort = query.get("sort") === "oldest" ? "oldest" : "newest";
+  const sort = querySort(query.get("sort"));
   const offset = queryOffset(query.get("offset"));
   const filtered = kinds.length < KINDS.length || types.length < TYPES.length || mutualOnly;
 
@@ -106,7 +100,7 @@ export function ChangesPage({ account }: { account: AccountSummary }) {
       <div className="x-filters">
         <span className="x-filter-count">{snapshots.status === "ok" && `${filtered ? "筛选后 " : "共 "}${formatCount(rows.length)} 条`}</span>
         <div className="x-filter-actions">
-          <SortMenu options={SORT_OPTIONS} value={sort} onChange={(v) => setQuery({ sort: v === "newest" ? undefined : v, offset: undefined })} />
+          <SortMenu options={SORT_OPTIONS} value={sort} onChange={(v) => setQuery({ sort: sortParam(v), offset: undefined })} />
           <FilterMenu
             groups={groups}
             active={filtered}

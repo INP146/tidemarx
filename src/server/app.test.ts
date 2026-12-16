@@ -112,6 +112,8 @@ describe("read endpoints", () => {
     });
     const page = (await get("/accounts/100/relations/follower?offset=1&limit=1")).body;
     expect(page).toMatchObject({ total: 2, offset: 1, items: [{ userId: "1" }] });
+    const oldest = (await get("/accounts/100/relations/follower?sort=oldest&limit=1")).body;
+    expect(oldest).toMatchObject({ total: 2, offset: 0, items: [{ userId: "1" }] });
     expect((await get("/accounts/100/relations/mutual")).body).toEqual({ total: 0, offset: 0, items: [] });
   });
 
@@ -133,6 +135,7 @@ describe("read endpoints", () => {
       ["/accounts/100/relations/friends", 400],
       ["/accounts/100/relations/follower?limit=0", 400],
       ["/accounts/100/relations/follower?offset=-1", 400],
+      ["/accounts/100/relations/follower?sort=name", 400],
       ["/accounts/100/users/x", 400],
     ] as const) {
       expect((await get(path)).status, path).toBe(status);
