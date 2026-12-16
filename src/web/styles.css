@@ -30,6 +30,7 @@
   --analytics-chart-cursor: rgba(0, 0, 0, 0.1);
   --analytics-blue: #1d9bf0;
   --analytics-muted: #666666;
+  --analytics-tertiary: #b3b3b3;
   --analytics-positive: #00805d;
   color-scheme: light;
 }
@@ -56,6 +57,7 @@
     --analytics-hover: rgba(255, 255, 255, 0.08);
     --analytics-chart-cursor: rgba(255, 255, 255, 0.1);
     --analytics-muted: #999999;
+    --analytics-tertiary: #4d4d4d;
     --analytics-positive: #00ba7c;
     color-scheme: dark;
   }
@@ -796,27 +798,6 @@ p {
   margin-bottom: 12px;
 }
 
-.x-overview-dialog > form {
-  display: grid;
-  gap: 16px;
-}
-
-.x-overview-dialog label {
-  display: grid;
-  gap: 6px;
-}
-
-.x-overview-dialog input {
-  width: 100%;
-  min-width: 0;
-  padding: 8px 12px;
-  border: 1px solid var(--analytics-outline);
-  border-radius: 8px;
-  background: var(--bg);
-  color: inherit;
-  font: inherit;
-}
-
 .x-overview-toolbar .x-pill.is-active {
   border-color: transparent;
   background: var(--analytics-text);
@@ -966,9 +947,295 @@ p {
   color: var(--analytics-blue);
 }
 
+/*
+ * 日期范围选择器（src/web/dateRangePicker.tsx），尺寸、颜色和动效照 X 账号分析页的那个（读的是它的 DOM 和计算后的样式）。
+ * 日历是 react-day-picker 的表格（.rdp-*），没有引它自带的样式。选中的区间用每格左右两半（::before、::after）拼成一条带，
+ * 一行最左、最右一格的带淡出，同 X。
+ */
+.x-date-positioner {
+  z-index: 70;
+}
+
+.x-date-popup {
+  width: 300px;
+  max-width: var(--available-width);
+  padding: 12px;
+  border: 0.5px solid var(--analytics-line);
+  border-radius: 16px;
+  background: var(--analytics-card);
+  color: var(--analytics-text);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+  outline: none;
+  transform-origin: var(--transform-origin);
+  transition:
+    opacity 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    scale 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    translate 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.x-date-popup[data-starting-style],
+.x-date-popup[data-ending-style] {
+  opacity: 0;
+  scale: 0.96;
+  translate: 0 -4px;
+}
+
+.x-date-popup[data-ending-style] {
+  transition-duration: 120ms;
+  transition-timing-function: cubic-bezier(0.4, 0, 1, 1);
+}
+
+.x-date-fields {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.x-date-field {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  padding: 6px 12px;
+  border: 1px solid var(--analytics-line);
+  border-radius: 16px;
+  color: var(--analytics-text);
+  text-align: start;
+  transition:
+    background-color 150ms cubic-bezier(0.4, 0, 0.2, 1),
+    border-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.x-date-field span {
+  color: var(--analytics-tertiary);
+  font-size: 13px;
+  line-height: 16px;
+}
+
+.x-date-field strong {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.x-date-field[aria-pressed="true"] {
+  border-color: var(--analytics-blue);
+  background: color-mix(in oklab, var(--analytics-blue) 5%, transparent);
+}
+
+.x-date-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
+.x-date-nav {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9999px;
+  color: var(--analytics-text);
+  transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.x-date-nav svg {
+  width: 16px;
+  height: 16px;
+  transition: scale 200ms;
+}
+
+.x-date-nav:active:not(:disabled) {
+  background: var(--analytics-chart-cursor);
+}
+
+.x-date-nav:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.x-date-month {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 12px;
+  border-radius: 9999px;
+  color: var(--analytics-text);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.x-date-month svg {
+  width: 14px;
+  height: 14px;
+  color: var(--analytics-tertiary);
+}
+
+.x-date-month[data-popup-open] {
+  background: var(--analytics-hover);
+}
+
+.x-date-month-popup .x-overview-select-list {
+  max-height: min(320px, var(--available-height));
+}
+
+.x-date-calendar .rdp-month_grid {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.x-date-calendar .rdp-weekday {
+  height: 28px;
+  padding: 0;
+  color: var(--analytics-tertiary);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 16px;
+}
+
+.x-date-calendar .rdp-day {
+  position: relative;
+  height: 36px;
+  padding: 0;
+  text-align: center;
+}
+
+.x-date-calendar .rdp-week + .rdp-week .rdp-day {
+  height: 40px;
+  padding-top: 4px;
+}
+
+.x-date-calendar .rdp-day::before,
+.x-date-calendar .rdp-day::after {
+  position: absolute;
+  bottom: 0;
+  width: 50%;
+  height: 36px;
+  background: color-mix(in oklab, var(--analytics-blue) 15%, transparent);
+  content: "";
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms cubic-bezier(0, 0, 0.2, 1);
+}
+
+.x-date-calendar .rdp-day::before {
+  left: 0;
+}
+
+.x-date-calendar .rdp-day::after {
+  right: 0;
+}
+
+.x-date-calendar .rdp-range_middle::before,
+.x-date-calendar .rdp-range_middle::after,
+.x-date-calendar .rdp-range_end:not(.rdp-range_start)::before,
+.x-date-calendar .rdp-range_start:not(.rdp-range_end)::after {
+  opacity: 1;
+}
+
+/* 一行两头的带淡出：整格从透明到实（或反过来），拆到左右两半上。 */
+.x-date-calendar .rdp-day:first-child::before {
+  mask-image: linear-gradient(to right, transparent, rgba(0, 0, 0, 0.5));
+}
+
+.x-date-calendar .rdp-day:first-child::after {
+  mask-image: linear-gradient(to right, rgba(0, 0, 0, 0.5), #000);
+}
+
+.x-date-calendar .rdp-day:last-child::before {
+  mask-image: linear-gradient(to right, #000, rgba(0, 0, 0, 0.5));
+}
+
+.x-date-calendar .rdp-day:last-child::after {
+  mask-image: linear-gradient(to right, rgba(0, 0, 0, 0.5), transparent);
+}
+
+.x-date-calendar .rdp-day_button {
+  position: relative;
+  z-index: 1;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9999px;
+  color: var(--analytics-text);
+  font-size: 15px;
+  line-height: 20px;
+  vertical-align: bottom;
+  transition:
+    color 150ms cubic-bezier(0.4, 0, 0.2, 1),
+    background-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.x-date-calendar .rdp-day_button:focus-visible {
+  outline: 2px solid var(--analytics-blue);
+  outline-offset: 2px;
+}
+
+.x-date-calendar .rdp-range_start .rdp-day_button,
+.x-date-calendar .rdp-range_end .rdp-day_button {
+  background: var(--analytics-blue);
+  color: #fff;
+  font-weight: 500;
+}
+
+.x-date-calendar .rdp-disabled .rdp-day_button {
+  color: var(--analytics-tertiary);
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* 相邻月份的日子只是占位：灰、点不了（同 X）；在选中范围里的照样画带，表示接到下个月，但不画两头的圆。 */
+.x-date-calendar .rdp-day.rdp-outside .rdp-day_button {
+  background: none;
+  color: var(--analytics-tertiary);
+  font-weight: 400;
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+@media (hover: hover) {
+  .x-date-field:hover,
+  .x-date-nav:hover:not(:disabled),
+  .x-date-month:hover,
+  .x-date-calendar .rdp-day:not(.rdp-range_start, .rdp-range_end, .rdp-disabled, .rdp-outside) .rdp-day_button:hover {
+    background: var(--analytics-hover);
+  }
+
+  .x-date-field[aria-pressed="true"]:hover {
+    background: color-mix(in oklab, var(--analytics-blue) 5%, transparent);
+  }
+
+  .x-date-nav:hover:not(:disabled) svg {
+    scale: 1.1;
+  }
+}
+
+@supports (corner-shape: squircle) {
+  .x-date-popup {
+    border-radius: 28.8px;
+    corner-shape: squircle;
+  }
+
+  .x-date-field {
+    border-radius: 43.2px;
+    corner-shape: squircle;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .x-overview-select,
-  .x-overview-select-popup {
+  .x-overview-select-popup,
+  .x-date-popup,
+  .x-date-calendar .rdp-day::before,
+  .x-date-calendar .rdp-day::after {
     transition: none;
   }
 }

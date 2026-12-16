@@ -11,6 +11,7 @@ import { recentChanges } from "../changes";
 import { ChangeBars, ChangeLegend, TrendChart, type TrendStyle } from "../charts";
 import { ChangeList, Deltas, Empty, ErrorBox, FilterPills, Header, KIND_LABEL, Loading, Section } from "../components";
 import { formatCount, formatDate, formatSigned, formatTime, formatWindow } from "../format";
+import { DateRangePicker } from "../dateRangePicker";
 import { downloadSnapshots, presetRange, snapshotDay, type DateRange } from "../overviewData";
 
 const KINDS = ["follower", "following"] as const;
@@ -69,8 +70,6 @@ function Overview({ account, snapshots }: { account: AccountSummary; snapshots: 
   const [chartStyle, setChartStyle] = useState<TrendStyle>("bar");
   const [range, setRange] = useState<RangeChoice>("all");
   const [custom, setCustom] = useState<DateRange>();
-  const [dateError, setDateError] = useState("");
-  const dateDialog = useRef<HTMLDialogElement>(null);
   const allLatest = snapshots[0];
   const allOldest = snapshots.at(-1);
   const bounds = allLatest && allOldest ? { from: snapshotDay(allOldest.takenAt), to: snapshotDay(allLatest.takenAt) } : undefined;
@@ -92,22 +91,21 @@ function Overview({ account, snapshots }: { account: AccountSummary; snapshots: 
         <div className="x-overview-toolbar">
           <h2 id="account-overview-heading">账号概览</h2>
           <div className="x-overview-range-controls">
-            <button
-              className={range === "custom" ? "x-pill x-overview-tool is-active" : "x-pill x-overview-tool"}
-              type="button"
-              aria-label="选择日期范围"
-              aria-haspopup="dialog"
-              aria-pressed={range === "custom"}
-              title={dates ? `${dates.from} – ${dates.to}` : "选择日期范围"}
-              disabled={!bounds}
-              onClick={() => {
-                setDateError("");
-                dateDialog.current?.querySelector("form")?.reset();
-                dateDialog.current?.showModal();
-              }}
-            >
-              <FiCalendar aria-hidden />
-            </button>
+            {bounds ? (
+              <DateRangePicker
+                bounds={bounds}
+                value={dates ? { from: dates.from > bounds.from ? dates.from : bounds.from, to: dates.to } : bounds}
+                active={range === "custom"}
+                onChange={(next) => {
+                  setCustom(next);
+                  setRange("custom");
+                }}
+              />
+            ) : (
+              <button className="x-pill x-overview-tool" type="button" aria-label="选择日期范围" disabled>
+                <FiCalendar aria-hidden />
+              </button>
+            )}
             <FilterPills label="图表范围（截至最新快照）" hideLabel value={range} options={RANGES} onChange={setRange} />
             <button
               className="x-pill x-overview-tool"
@@ -123,35 +121,6 @@ function Overview({ account, snapshots }: { account: AccountSummary; snapshots: 
         </div>
         {range === "custom" && dates && <p className="x-overview-selected-range">{dates.from} – {dates.to}</p>}
 
-        <dialog ref={dateDialog} className="x-overview-dialog" aria-labelledby="x-overview-date-title">
-          <div className="x-overview-dialog-head">
-            <h3 id="x-overview-date-title">日期范围</h3>
-            <button type="button" className="x-icon-button" aria-label="关闭" onClick={() => dateDialog.current?.close()}><FiX /></button>
-          </div>
-          <form onSubmit={(event) => {
-            event.preventDefault();
-            const fields = new FormData(event.currentTarget);
-            const from = String(fields.get("from"));
-            const to = String(fields.get("to"));
-            if (from > to) {
-              setDateError("结束日期不能早于开始日期。");
-              return;
-            }
-            setCustom({ from, to });
-            setRange("custom");
-            dateDialog.current?.close();
-          }}>
-            <label>开始日期
-              <input name="from" type="date" required min={bounds?.from} max={bounds?.to}
-                defaultValue={dates && bounds && dates.from > bounds.from ? dates.from : bounds?.from} />
-            </label>
-            <label>结束日期
-              <input name="to" type="date" required min={bounds?.from} max={bounds?.to} defaultValue={dates?.to ?? bounds?.to} />
-            </label>
-            {dateError && <p role="alert">{dateError}</p>}
-            <button className="x-solid-button" type="submit">应用</button>
-          </form>
-        </dialog>
 
         <div className="x-overview-chart x-overview-trend">
           <div className="x-overview-chart-head">
