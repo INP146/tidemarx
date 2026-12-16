@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from "react";
-import { FiActivity } from "react-icons/fi";
 import { errorMessage, login } from "../api";
+import { Logo } from "../logo";
 
 /** 登录页：没有会话时代替整个外壳显示。密码只能在服务器上用 `tidemarx password` 设置。 */
 export function LoginPage({ passwordSet, onLoggedIn }: { passwordSet: boolean; onLoggedIn: () => void }) {
@@ -24,7 +24,7 @@ export function LoginPage({ passwordSet, onLoggedIn }: { passwordSet: boolean; o
   return (
     <main className="x-login">
       <div className="x-login-card">
-        <FiActivity className="x-login-logo" />
+        <Logo className="x-login-logo" />
         <h1>登录 Tidemarx</h1>
         {passwordSet ? (
           <form className="x-form" onSubmit={(e) => void submit(e)}>

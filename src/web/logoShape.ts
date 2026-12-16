@@ -1,0 +1,94 @@
+/**
+ * Tidemarx 的标志：一段脉搏折线，骤降那一笔照 X 标志那一捺画成空心的平行带。
+ *
+ * 形状由几何算出：先定几条中心线（平线、上升、回升、带子），按粗细平移出各条边，
+ * 边的交点就是轮廓的顶点（拐角是尖的），带子的空心用 evenodd 挖掉。
+ * 最后按轮廓的范围定 viewBox，所以改粗细不会让尖角被切掉。
+ *
+ * 不依赖 DOM 和 React：页面里的 `Logo`（logo.tsx）和 favicon（vite.config.ts 生成）都从这里取形状。
+ */
+
+/** 线条粗细（平线、上升、回升，以及带子两侧的线，一样粗）。单位是下面中心线所在的约 24 宽的网格。 */
+const LINE = 2.2;
+/** 带子中间空心的宽度（垂直于带子量）。 */
+const GAP = 1.6;
+/** 横向拉宽的比例：中心线的 x 以 12 为中心乘上它，再按粗细平移出边，所以斜线的粗细不受影响。1 是不拉。 */
+const STRETCH = 1.15;
+
+/** 中心线：平线的高度、平线和上升线的拐点、上升线朝向的点、回升线的拐点和起点、带子经过的点和斜率（每往下 1 往右多少）。 */
+const FLAT_Y = 11;
+const LEFT = [4.5, 11] as const;
+const PEAK_DIR = [11, 2] as const;
+const RIGHT = [18.5, 11] as const;
+const RISE = [13.5, 22] as const;
+const BAND_AT = { x: 12, y: 11, slope: 0.22 };
+/** 平线两端的 x。 */
+const FLAT_START = 1;
+const FLAT_END = 23;
+
+type Point = readonly [number, number];
+type Line = { p: Point; d: Point };
+
+const unit = (x: number, y: number): Point => {
+  const l = Math.hypot(x, y);
+  return [x / l, y / l];
+};
+
+/** 过点 p、方向 d 的直线，沿左手法线 (dy, -dx) 平移 off。 */
+const line = (p: Point, d: Point, off: number): Line => ({ p: [p[0] + d[1] * off, p[1] - d[0] * off], d });
+
+const meet = (a: Line, b: Line): Point => {
+  const den = a.d[0] * b.d[1] - a.d[1] * b.d[0];
+  const s = ((b.p[0] - a.p[0]) * b.d[1] - (b.p[1] - a.p[1]) * b.d[0]) / den;
+  return [a.p[0] + a.d[0] * s, a.p[1] + a.d[1] * s];
+};
+
+function shape(lineWidth: number, gap: number, stretch: number) {
+  const sx = (x: number) => 12 + (x - 12) * stretch;
+  const at = (q: readonly [number, number]): Point => [sx(q[0]), q[1]];
+  const LEFT_TURN = at(LEFT), UP_TOWARD = at(PEAK_DIR), RIGHT_TURN = at(RIGHT), RISE_FROM = at(RISE);
+  const BAND = { x: sx(BAND_AT.x), y: BAND_AT.y, slope: BAND_AT.slope * stretch };
+  const X_START = sx(FLAT_START), X_END = sx(FLAT_END);
+  const w = lineWidth / 2;
+  const band = lineWidth + gap / 2; // 带子中心线到外侧边
+  const up = unit(UP_TOWARD[0] - LEFT_TURN[0], UP_TOWARD[1] - LEFT_TURN[1]); // 往右上
+  const rise = unit(RIGHT_TURN[0] - RISE_FROM[0], RIGHT_TURN[1] - RISE_FROM[1]); // 往右上
+  const down = unit(BAND.slope, 1); // 往右下
+  const flat: Point = [1, 0];
+  const bandAt: Point = [BAND.x, BAND.y];
+  const vertical = (x: number): Line => ({ p: [x, 0], d: [0, 1] });
+
+  // 往右上的线，左手法线指向左上；往右下的线，左手法线指向右；水平线指向上。
+  const upHi = line(LEFT_TURN, up, w), upLo = line(LEFT_TURN, up, -w);
+  const riseHi = line(RIGHT_TURN, rise, w), riseLo = line(RIGHT_TURN, rise, -w);
+  const flatTop = line([0, FLAT_Y], flat, w), flatBottom = line([0, FLAT_Y], flat, -w);
+  const outerRight = line(bandAt, down, band), gapRight = line(bandAt, down, gap / 2);
+  const gapLeft = line(bandAt, down, -gap / 2), outerLeft = line(bandAt, down, -band);
+
+  const outline = [
+    meet(vertical(X_START), flatTop), meet(flatTop, upHi), meet(upHi, outerRight), // 尖顶
+    meet(outerRight, riseHi), meet(riseHi, flatTop), meet(vertical(X_END), flatTop),
+    meet(vertical(X_END), flatBottom), meet(flatBottom, riseLo), meet(riseLo, outerLeft), // 底部尖角
+    meet(outerLeft, upLo), meet(upLo, flatBottom), meet(vertical(X_START), flatBottom),
+  ];
+  const hole = [meet(gapLeft, upLo), meet(gapRight, upLo), meet(gapRight, riseHi), meet(gapLeft, riseHi)];
+
+  // viewBox 取轮廓的范围，补成正方形并居中，四周留 1/24 的边（同 react-icons 的 24 格里画在 1..23）。
+  const xs = outline.map((q) => q[0]), ys = outline.map((q) => q[1]);
+  const size = (Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * 24) / 22;
+  const left = (Math.min(...xs) + Math.max(...xs) - size) / 2;
+  const top = (Math.min(...ys) + Math.max(...ys) - size) / 2;
+  const path = (pts: Point[]) => `M${pts.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join("L")}Z`;
+  return { d: path(outline) + path(hole), viewBox: [left, top, size, size].map((n) => n.toFixed(2)).join(" ") };
+}
+
+/** 标志的形状：path 的 d 和 viewBox。 */
+export const logoShape = shape(LINE, GAP, STRETCH);
+
+/**
+ * favicon 的 SVG 原文。浏览器标签页不给 favicon 传文字颜色，颜色写死成 styles.css 里 `--text` 的两套值，
+ * 跟着系统亮暗切换。
+ */
+export function faviconSvg(): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${logoShape.viewBox}"><style>path{fill:#0f1419}@media (prefers-color-scheme:dark){path{fill:#e7e9ea}}</style><path fill-rule="evenodd" d="${logoShape.d}"/></svg>\n`;
+}

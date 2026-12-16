@@ -13,6 +13,7 @@
   - `pages/`：`Login`（登录页，见 `docs/architecture.md`“登录”）、`Overview`（指标、趋势图；最近变化、快照历史在右栏，右栏收起时才放在这里）、`Changes`（全部变化，可筛选）、`Relations`（列表：关注者、正在关注、互关三个 tab）、`User`（某个人的关注、取关记录）、`Welcome`（还没有数据时）、`Settings`（自动采集开关和采集账号，见 `docs/architecture.md`“以后的数据源”；退出登录）、`Tasks`（任务中心：每次采集的进度和结果）。
   - `aside.tsx`：账号页的右栏（最近变化、快照历史两张卡片；快照历史的时间轴 `SnapshotTimeline` 概览页在右栏收起时也用），布局见 `docs/architecture.md`“前端”。
   - `profiles.tsx`：资料（名字、头像、简介、认证标记）的前端缓存和 `useProfile`、`UserAvatar`、`ProfileBio`，见 `docs/architecture.md`“名字、头像等资料”。
+  - `logo.tsx`：标志（左上角、登录页）；`logoShape.ts`：标志的形状，按文件开头的粗细常量算出，favicon 也由它生成（`vite.config.ts`），见 `docs/architecture.md`“前端”。
   - `dateRangePicker.tsx`：概览的日期范围选择器（照 X 账号分析页的，月历用 react-day-picker，弹出层用 Base UI）。
   - `charts.tsx`：图表（recharts）；`changes.ts`：把每次快照的变化摊平成列表的行，以及“最近变化”取哪几条；`components.tsx`：共用组件（标题栏、指标格、区块、筛选按钮、X 风格的用户行 `UserCell` 和变化列表、分页等）。
   - `api.ts`：访问 `/api` 的唯一入口和 `useApi`，登录、退出，接口返回“没登录”时通知外壳；`format.ts`：时间区间和数字的显示；`history.ts`：给浏览器历史记站内序号（返回箭头据此决定后退还是去默认页）和离开时的滚动位置，以及放在地址里的页面状态（筛选、翻页）。
@@ -52,7 +53,7 @@
 - `scripts/`：`release.ts`（发布脚本，现在只有 `build`：构建可复现的发布物和填好版本的安装脚本，见 `docs/release.md`）、`install.sh`（安装和更新脚本的原文件，发布时填上版本和仓库，见 `docs/install.md`“安装渠道”）、`runtime.sh`（下载、核对运行时，开发和以后的安装脚本共用）、`dev-setup.sh`（准备开发环境）、`dev-env.sh`（把开发环境的运行时放进 PATH，家目录设成 `.dev/home`）、`check-runtime.mjs`（npm 脚本开头核对版本）。`.envrc` 给 direnv 用。
 - `.dev/`：开发环境的运行时（`tools/`）、uv 缓存和开发用的家目录（`home/`：数据库、worker 数据（含 cookie）、socket），已被 git 忽略。删掉 `tools/` 重跑 `scripts/dev-setup.sh` 就是全新的运行时；删掉 `home/` 就是空的数据。
 - `schema.sql`：当前的表结构，只有这一份。第一版发布前直接改，开发用的数据库（`.dev/home/data/tidemarx.sqlite`）删掉重建。
-- 配置：`vite.config.ts` 管前端开发和构建（开发时把 `/api` 转发到 8787 端口）；`vite.server.config.ts` 把后端打包成 `dist/server`（生产运行和发布物用）；`vitest.config.ts` 管测试。
+- 配置：`vite.config.ts` 管前端开发和构建（开发时把 `/api` 转发到 8787 端口；favicon 由标志的形状生成）；`vite.server.config.ts` 把后端打包成 `dist/server`（生产运行和发布物用）；`vitest.config.ts` 管测试。
 - `dist/`：构建输出（已被 git 忽略）：`web/` 前端、`server/` 后端、`release/` 发布物。
 - `.local/` 只留在本机的文件（已被 git 忽略）：临时脚本、调试输出、截图、下载的数据等，不提交。
 

@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, type RefObject, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { FiActivity, FiBell, FiCheck, FiHome, FiList, FiLogOut, FiMoreHorizontal, FiSettings, FiUpload, FiUsers, FiX } from "react-icons/fi";
+import { FiBell, FiCheck, FiHome, FiList, FiLogOut, FiMoreHorizontal, FiSettings, FiUpload, FiUsers, FiX } from "react-icons/fi";
 import { Link, Redirect, Route, Switch, useLocation } from "wouter";
 import { readSnapshot } from "../archive";
 import { openZipArchive } from "../archive/zip";
@@ -8,6 +8,7 @@ import type { Snapshot } from "../shared/snapshot";
 import { RightRail } from "./aside";
 import { DataVersion, errorMessage, getAuthStatus, type Loaded, logout, onUnauthorized, StartImport, uploadSnapshot, useApi } from "./api";
 import { Avatar, Deltas, ErrorBox, Loading } from "./components";
+import { Logo } from "./logo";
 import { formatCount } from "./format";
 import { restoreScroll } from "./history";
 import { ChangesPage } from "./pages/Changes";
@@ -286,7 +287,7 @@ function Sidebar({ accounts, current, importing, onImport }: NavProps) {
     <aside className="x-left-rail">
       <div className="x-sidebar">
         <Link href="/" className="x-logo" aria-label="Tidemarx 首页">
-          <FiActivity />
+          <Logo />
         </Link>
         <nav className="x-nav" aria-label="主导航">
           {sections.map((s) => (
@@ -374,7 +375,7 @@ function MobileBars({ accounts, current, importing, onImport, topbar }: NavProps
           <span />
         )}
         <Link href="/" className="x-logo" aria-label="Tidemarx 首页">
-          <FiActivity />
+          <Logo />
         </Link>
         <span />
       </header>
