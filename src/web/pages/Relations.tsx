@@ -1,9 +1,8 @@
 import type { AccountSummary, RelationList, RelationPage } from "../../shared/api";
 import { useApi } from "../api";
-import { Empty, ErrorBox, Loading, Pager, Section, UserCell } from "../components";
+import { Empty, ErrorBox, Header, Loading, Pager, Section, UserCell } from "../components";
 import { formatCount, formatWindow } from "../format";
 import { offsetParam, queryOffset, useQuery } from "../history";
-import { AccountHeader } from "./Overview";
 
 const PAGE_SIZE = 100;
 
@@ -25,7 +24,7 @@ export function RelationsPage({ account, list }: { account: AccountSummary; list
 
   return (
     <>
-      <AccountHeader account={account} tabs={tabs} />
+      <Header tabs={tabs} tabsLabel="列表" />
       {page.status === "loading" && <Loading />}
       {page.status === "error" && <ErrorBox message={page.message} />}
       {page.status === "ok" &&
