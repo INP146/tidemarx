@@ -4,6 +4,7 @@ import { Link, useLocation } from "wouter";
 import type { RelationKind } from "../shared/snapshot";
 import { CHANGE_LABEL, type ChangeRow, type ChangeType } from "./changes";
 import { formatCount, formatWindow } from "./format";
+import { goBack } from "./history";
 import { ProfileBio, ProfileMarks, profileName, UserAvatar, useProfile } from "./profiles";
 
 export const KIND_LABEL: Record<RelationKind, string> = { follower: "Follower", following: "Following" };
@@ -25,14 +26,14 @@ export interface HeaderTab {
   active: boolean;
 }
 
-/** 内容区顶部吸顶的标题栏：可选的返回箭头、标题和一行补充信息，右边放操作；下面可带一排切换 tab，和标题栏一起吸顶。 */
+/** 内容区顶部吸顶的标题栏：可选的返回箭头（站内有上一页就后退，否则去 back 给的页面）、标题和一行补充信息，右边放操作；下面可带一排切换 tab，和标题栏一起吸顶。 */
 export function Header(props: { title: ReactNode; subtitle?: ReactNode; back?: string; actions?: ReactNode; tabs?: HeaderTab[]; tabsLabel?: string }) {
   const [, navigate] = useLocation();
   return (
     <header className="x-header">
       <div className="x-header-bar">
         {props.back && (
-          <button type="button" className="x-icon-button" aria-label="返回" title="返回" onClick={() => navigate(props.back!)}>
+          <button type="button" className="x-icon-button" aria-label="返回" title="返回" onClick={() => goBack(props.back!, navigate)}>
             <FiArrowLeft />
           </button>
         )}

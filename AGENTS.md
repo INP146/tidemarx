@@ -14,7 +14,7 @@
   - `aside.tsx`：账号页的右栏（最近变化、快照历史两张卡片），布局见 `docs/architecture.md`“前端”。
   - `profiles.tsx`：资料（名字、头像、简介、认证标记）的前端缓存和 `useProfile`、`UserAvatar`、`ProfileBio`，见 `docs/architecture.md`“名字、头像等资料”。
   - `charts.tsx`：图表（recharts）；`changes.ts`：把每次快照的变化摊平成列表的行，以及“最近变化”取哪几条；`components.tsx`：共用组件（标题栏、指标格、区块、筛选按钮、X 风格的用户行 `UserCell` 和变化列表、分页等）。
-  - `api.ts`：访问 `/api` 的唯一入口和 `useApi`，登录、退出，接口返回“没登录”时通知外壳；`format.ts`：时间区间和数字的显示。
+  - `api.ts`：访问 `/api` 的唯一入口和 `useApi`，登录、退出，接口返回“没登录”时通知外壳；`format.ts`：时间区间和数字的显示；`history.ts`：给浏览器历史记站内序号（返回箭头据此决定后退还是去默认页）和离开时的滚动位置，以及放在地址里的页面状态（筛选、翻页）。
   - `styles.css`：全部样式，颜色只在 `:root` 定义，图表也从这里读（风格见 `docs/architecture.md`“前端”）。
 - `src/server/`：后端。类型检查用 `tsconfig.server.json`（有 Node 类型，没有 DOM）。
   - `cli.ts`：`tidemarx` 命令的入口，分发子命令（start、password、status），由家目录得出路径后交给各命令（见 `docs/install.md`“统一的命令”）。

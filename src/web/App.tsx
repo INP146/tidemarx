@@ -9,6 +9,7 @@ import { RightRail } from "./aside";
 import { DataVersion, errorMessage, getAuthStatus, type Loaded, logout, onUnauthorized, StartImport, uploadSnapshot, useApi } from "./api";
 import { Avatar, Deltas, ErrorBox, Loading } from "./components";
 import { formatCount } from "./format";
+import { restoreScroll } from "./history";
 import { ChangesPage } from "./pages/Changes";
 import { LoginPage } from "./pages/Login";
 import { OverviewPage } from "./pages/Overview";
@@ -96,10 +97,8 @@ function Shell({ onImported }: { onImported: () => void }) {
 
   const aside = currentId ? current : undefined;
 
-  // 内容区自己滚动，换页时回到顶部。
-  useEffect(() => {
-    content.current?.scrollTo({ top: 0 });
-  }, [location]);
+  // 内容区自己滚动：换页时回到顶部，后退、前进时回到离开时的位置。
+  useEffect(() => (content.current ? restoreScroll(content.current) : undefined), [location]);
 
   // 手机上往下翻时顶栏跟着收起、往回翻时露出来（照 X 手机版）。顶栏和标题栏都浮在内容上面，
   // 只用 transform 挪动，内容区的尺寸不变，所以收起时内容不跳。收起的量记在 --bar-collapse 上，
