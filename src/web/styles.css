@@ -205,10 +205,6 @@ p {
   line-height: 24px;
 }
 
-.x-card .x-user-cell {
-  border-bottom: 0;
-}
-
 /* 快照历史的时间轴：竖线和圆点都画在每一项左边的轨道里，竖线从本项圆点连到下一项圆点。 */
 .x-timeline {
   --timeline-track: 20px;
@@ -1386,20 +1382,15 @@ p {
   color: var(--muted);
 }
 
-/* ---- 用户列表（照 X 网页版的关注者列表：头像、名字和 handle、简介，右边是状态） ---- */
+/* ---- 用户列表（照 X 网页版的关注者列表：头像、名字和 handle、简介，右边是状态；行与行之间没有分割线，同 X） ---- */
 
 .x-user-cell {
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr);
   gap: 8px;
   padding: 12px var(--content-gutter);
-  border-bottom: 1px solid var(--line);
   cursor: pointer;
   transition: background 0.15s ease;
-}
-
-.x-user-list > .x-user-cell:last-child {
-  border-bottom: 0;
 }
 
 .x-user-cell:hover {
@@ -1441,6 +1432,18 @@ p {
 
 .x-user-cell-name:hover strong {
   text-decoration: underline;
+}
+
+/* handle 和后面的时间一行：handle 太长时截断 handle，时间留全。 */
+.x-user-cell-sub {
+  display: flex;
+  min-width: 0;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.x-user-cell-when {
+  flex: none;
 }
 
 .x-user-cell-handle {

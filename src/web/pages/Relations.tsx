@@ -34,7 +34,7 @@ export function RelationsPage({ account, list }: { account: AccountSummary; list
           <Section title={`共 ${formatCount(page.data.total)} 人`} aside={list === "mutual" ? "越靠前越晚成为互关" : "越靠前越晚关注"}>
             <div className="x-user-list">
               {page.data.items.map((e) => (
-                <UserCell key={e.userId} accountId={account.id} userId={e.userId} meta={<>{current.when} {formatWindow(e.notBefore, e.notAfter)}</>} />
+                <UserCell key={e.userId} accountId={account.id} userId={e.userId} when={<span title={`${current.when} ${formatWindow(e.notBefore, e.notAfter)}`}>{formatWindow(e.notBefore, e.notAfter)}</span>} />
               ))}
             </div>
             <Pager offset={offset} pageSize={PAGE_SIZE} total={page.data.total} onChange={setOffset} />
