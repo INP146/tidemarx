@@ -61,19 +61,24 @@ function SnapshotsCard({ snapshots }: { snapshots: Loaded<SnapshotChanges[]> }) 
   const shown = all ? list : list.slice(0, SNAPSHOTS_SHOWN);
   return (
     <Card id="aside-snapshots" title="快照历史" snapshots={snapshots}>
-      {shown.map((s) => (
-        <div key={s.snapshotId} className="x-card-snapshot">
-          <strong className="num">{formatTime(s.takenAt)}</strong>
-          <div className="x-card-snapshot-counts">
-            {(["follower", "following"] as RelationKind[]).map((kind) => (
-              <span key={kind}>
-                <span className="muted">{KIND_LABEL[kind]}</span> <span className="num">{formatCount(s[kind].total)}</span>{" "}
-                {s.baseline ? <span className="muted">基线</span> : <Deltas up={s[kind].followed.length} down={s[kind].unfollowed.length} />}
-              </span>
-            ))}
-          </div>
-        </div>
-      ))}
+      {shown.length > 0 && (
+        // 时间轴：左边一条竖线串起每次快照的圆点，最新一次实心高亮，基线空心。还有没列出的快照时竖线不收尾，表示往下还有。
+        <ol className={`x-timeline${shown.length < list.length ? " is-truncated" : ""}`}>
+          {shown.map((s, i) => (
+            <li key={s.snapshotId} className={`x-timeline-item${i === 0 ? " is-latest" : ""}${s.baseline ? " is-baseline" : ""}`}>
+              <strong className="num">{formatTime(s.takenAt)}</strong>
+              <div className="x-card-snapshot-counts">
+                {(["follower", "following"] as RelationKind[]).map((kind) => (
+                  <span key={kind}>
+                    <span className="muted">{KIND_LABEL[kind]}</span> <span className="num">{formatCount(s[kind].total)}</span>{" "}
+                    {s.baseline ? <span className="muted">基线</span> : <Deltas up={s[kind].followed.length} down={s[kind].unfollowed.length} />}
+                  </span>
+                ))}
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
       {list.length > SNAPSHOTS_SHOWN && (
         <button type="button" className="x-card-more" onClick={() => setAll((v) => !v)}>
           {all ? "收起" : `显示全部 ${formatCount(list.length)} 次`}

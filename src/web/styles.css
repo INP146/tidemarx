@@ -209,8 +209,66 @@ p {
   border-bottom: 0;
 }
 
-.x-card-snapshot {
-  padding: 12px 16px;
+/* 快照历史的时间轴：竖线和圆点都画在每一项左边的轨道里，竖线从本项圆点连到下一项圆点。 */
+.x-timeline {
+  --timeline-track: 20px;
+  --timeline-dot: 10px;
+  --timeline-dot-top: 17px;
+  margin: 0;
+  padding: 0 0 4px;
+  list-style: none;
+}
+
+.x-timeline-item {
+  position: relative;
+  padding: 12px 16px 12px calc(16px + var(--timeline-track) + 4px);
+}
+
+.x-timeline-item::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--timeline-dot-top) + var(--timeline-dot) / 2);
+  bottom: calc(-1 * var(--timeline-dot-top) - var(--timeline-dot) / 2);
+  left: calc(16px + var(--timeline-track) / 2 - 1px);
+  width: 2px;
+  background: var(--line);
+}
+
+.x-timeline-item:last-child::before {
+  display: none;
+}
+
+/* 还有没列出的快照：最后一项的竖线淡出到卡片底部。 */
+.x-timeline.is-truncated .x-timeline-item:last-child::before {
+  display: block;
+  bottom: 0;
+  background: linear-gradient(var(--line), transparent);
+}
+
+.x-timeline-item::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: var(--timeline-dot-top);
+  left: calc(16px + (var(--timeline-track) - var(--timeline-dot)) / 2);
+  box-sizing: border-box;
+  width: var(--timeline-dot);
+  height: var(--timeline-dot);
+  border-radius: 50%;
+  background: var(--outline);
+  box-shadow: 0 0 0 3px var(--bg);
+}
+
+.x-timeline-item.is-latest::after {
+  background: var(--accent);
+  box-shadow:
+    0 0 0 3px var(--bg),
+    0 0 0 5px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.x-timeline-item.is-baseline::after {
+  border: 2px solid var(--outline);
+  background: var(--bg);
 }
 
 .x-card-snapshot-counts {
