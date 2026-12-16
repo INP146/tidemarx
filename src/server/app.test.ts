@@ -112,6 +112,7 @@ describe("read endpoints", () => {
     });
     const page = (await get("/accounts/100/relations/follower?offset=1&limit=1")).body;
     expect(page).toMatchObject({ total: 2, offset: 1, items: [{ userId: "1" }] });
+    expect((await get("/accounts/100/relations/mutual")).body).toEqual({ total: 0, offset: 0, items: [] });
   });
 
   it("returns one person's history in both relations", async () => {

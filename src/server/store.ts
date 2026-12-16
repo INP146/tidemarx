@@ -26,6 +26,21 @@ export function currentEntries(db: DB, accountId: string, kind: RelationKind): R
   return rows.map((r) => ({ userId: r.user_id, notBefore: r.not_before, notAfter: r.not_after }));
 }
 
+/**
+ * 互关：当前同时在 follower 和 following 里的人。时间区间取两边较晚的那次关注（成为互关的时候），
+ * 越晚成为互关越靠前；同一次快照里两边都关注的，按 follower 列表的顺序。
+ */
+export function mutualEntries(db: DB, accountId: string): RelationEntry[] {
+  const following = new Map(currentEntries(db, accountId, "following").map((e) => [e.userId, e]));
+  const rows: RelationEntry[] = [];
+  for (const f of currentEntries(db, accountId, "follower")) {
+    const g = following.get(f.userId);
+    if (g) rows.push(Date.parse(g.notAfter) > Date.parse(f.notAfter) ? g : f);
+  }
+  // sort 是稳定的：notAfter 相同的保持 follower 的顺序。
+  return rows.sort((a, b) => Date.parse(b.notAfter) - Date.parse(a.notAfter));
+}
+
 /** 当前列表：每个人最近一条事件是 follow 的那些，越靠前越晚关注。 */
 export function currentList(db: DB, accountId: string, kind: RelationKind): string[] {
   return currentEntries(db, accountId, kind).map((e) => e.userId);

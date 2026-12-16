@@ -8,7 +8,7 @@ import type { RelationKind } from "../../shared/snapshot";
 import { useApi } from "../api";
 import { recentChanges } from "../changes";
 import { ChangeBars, ChangeLegend, TrendChart, type TrendStyle } from "../charts";
-import { ChangeList, Deltas, Empty, ErrorBox, FilterPills, Header, KIND_LABEL, Loading, Section } from "../components";
+import { ChangeList, Deltas, Empty, ErrorBox, FilterPills, Header, type HeaderTab, KIND_LABEL, Loading, Section } from "../components";
 import { formatCount, formatDate, formatSigned, formatTime, formatWindow } from "../format";
 import { downloadSnapshots, presetRange, snapshotDay, type DateRange } from "../overviewData";
 
@@ -41,7 +41,7 @@ export function OverviewPage({ account }: { account: AccountSummary }) {
 }
 
 /** 账号下各页共用的标题栏：概览页标题是账号名，其他页是页面名；下面一行是 @handle 和最近快照时间。 */
-export function AccountHeader({ account, section, back }: { account: AccountSummary; section?: string; back?: string }) {
+export function AccountHeader({ account, section, back, tabs }: { account: AccountSummary; section?: string; back?: string; tabs?: HeaderTab[] }) {
   return (
     <Header
       title={section ?? (account.displayName || account.username)}
@@ -52,6 +52,8 @@ export function AccountHeader({ account, section, back }: { account: AccountSumm
         </>
       }
       back={back}
+      tabs={tabs}
+      tabsLabel="列表"
       actions={
         <a className="x-outline-button" href={`https://x.com/${account.username}`} target="_blank" rel="noreferrer" title="在 X 上打开">
           <span>在 X 上打开</span>

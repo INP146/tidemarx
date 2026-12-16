@@ -19,21 +19,38 @@ export function Avatar({ name, size = 40 }: { name: string; size?: 32 | 40 | 48 
   );
 }
 
-/** 内容区顶部吸顶的标题栏：可选的返回箭头、标题和一行补充信息，右边放操作。 */
-export function Header(props: { title: ReactNode; subtitle?: ReactNode; back?: string; actions?: ReactNode }) {
+export interface HeaderTab {
+  href: string;
+  label: string;
+  active: boolean;
+}
+
+/** 内容区顶部吸顶的标题栏：可选的返回箭头、标题和一行补充信息，右边放操作；下面可带一排切换 tab，和标题栏一起吸顶。 */
+export function Header(props: { title: ReactNode; subtitle?: ReactNode; back?: string; actions?: ReactNode; tabs?: HeaderTab[]; tabsLabel?: string }) {
   const [, navigate] = useLocation();
   return (
     <header className="x-header">
-      {props.back && (
-        <button type="button" className="x-icon-button" aria-label="返回" title="返回" onClick={() => navigate(props.back!)}>
-          <FiArrowLeft />
-        </button>
-      )}
-      <div className="x-header-copy">
-        <h1>{props.title}</h1>
-        {props.subtitle && <span>{props.subtitle}</span>}
+      <div className="x-header-bar">
+        {props.back && (
+          <button type="button" className="x-icon-button" aria-label="返回" title="返回" onClick={() => navigate(props.back!)}>
+            <FiArrowLeft />
+          </button>
+        )}
+        <div className="x-header-copy">
+          <h1>{props.title}</h1>
+          {props.subtitle && <span>{props.subtitle}</span>}
+        </div>
+        {props.actions}
       </div>
-      {props.actions}
+      {props.tabs && (
+        <nav className="x-tabs" aria-label={props.tabsLabel}>
+          {props.tabs.map((t) => (
+            <Link key={t.href} href={t.href} className={t.active ? "is-active" : undefined} aria-current={t.active ? "page" : undefined}>
+              <span>{t.label}</span>
+            </Link>
+          ))}
+        </nav>
+      )}
     </header>
   );
 }

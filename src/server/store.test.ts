@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Snapshot } from "../shared/snapshot";
 import { type DB, openDatabase } from "./db";
-import { currentList, ImportRejected, importSnapshot, listAccounts, listSnapshots, userHistory } from "./store";
+import { currentList, ImportRejected, importSnapshot, listAccounts, listSnapshots, mutualEntries, userHistory } from "./store";
 
 let db: DB;
 beforeEach(() => {
@@ -135,6 +135,23 @@ describe("read queries", () => {
       ["follow", "2026-01-01T00:00:00.000Z"],
     ]);
     expect(userHistory(db, "100", "42")).toEqual({ userId: "42", follower: [], following: [] });
+  });
+});
+
+describe("mutualEntries", () => {
+  it("lists people on both lists, latest to become mutual first, with the later follow's window", () => {
+    // 基线：1、2、3 关注我，我关注 3、4。3 从基线起就是互关。
+    importSnapshot(db, snap("2026-01-01T00:00:00Z", ["3", "2", "1"], ["4", "3"]), "archive");
+    // 2 月：我关注了 1（1 早就关注我），4 关注了我（我早就关注 4）。
+    importSnapshot(db, snap("2026-02-01T00:00:00Z", ["4", "3", "2", "1"], ["1", "4", "3"]), "archive");
+    // 3 月：我关注了 2（2 早就关注我），3 取关了我，不再是互关。
+    importSnapshot(db, snap("2026-03-01T00:00:00Z", ["4", "2", "1"], ["2", "1", "4", "3"]), "archive");
+    expect(mutualEntries(db, "100")).toEqual([
+      { userId: "2", notBefore: "2026-02-01T00:00:00.000Z", notAfter: "2026-03-01T00:00:00.000Z" },
+      // 1 和 4 同在 2 月成为互关，按 follower 列表的顺序（4 更晚关注我）。
+      { userId: "4", notBefore: "2026-01-01T00:00:00.000Z", notAfter: "2026-02-01T00:00:00.000Z" },
+      { userId: "1", notBefore: "2026-01-01T00:00:00.000Z", notAfter: "2026-02-01T00:00:00.000Z" },
+    ]);
   });
 });
 

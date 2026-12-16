@@ -1,7 +1,7 @@
 import { type Context, Hono } from "hono";
 import { csrf } from "hono/csrf";
 import { z } from "zod";
-import { type ApiError, importBodySchema, profilesBodySchema, type RelationPage, relationKindSchema } from "../shared/api";
+import { type ApiError, importBodySchema, profilesBodySchema, type RelationPage, relationListSchema } from "../shared/api";
 import { addLoginBodySchema, autoCollectBodySchema, replaceCookiesBodySchema, setProxyBodySchema } from "../shared/collector";
 import { userIdSchema } from "../shared/userId";
 import { type Collector, CollectorError } from "./collector";
@@ -11,6 +11,7 @@ import type { Profiles } from "./profiles";
 import {
   accountExists,
   currentEntries,
+  mutualEntries,
   ImportRejected,
   importSnapshot,
   listAccounts,
@@ -81,14 +82,15 @@ export function createApi(db: DB, collector: Collector, profiles: Profiles, auth
   /** 全部快照及每次的变化，从新到旧。 */
   account.get("/snapshots", (c) => c.json(listSnapshots(db, c.get("accountId"))));
 
-  /** 当前列表（分页），越靠前越晚关注。 */
-  account.get("/relations/:kind", (c) => {
-    const kind = relationKindSchema.safeParse(c.req.param("kind"));
-    if (!kind.success) return fail(c, 400, "bad-request", "关系只能是 follower 或 following");
+  /** 当前列表（分页），越靠前越晚关注；mutual 是互关。 */
+  account.get("/relations/:list", (c) => {
+    const list = relationListSchema.safeParse(c.req.param("list"));
+    if (!list.success) return fail(c, 400, "bad-request", "列表只能是 follower、following 或 mutual");
     const page = pageQuerySchema.safeParse(c.req.query());
     if (!page.success) return fail(c, 400, "bad-request", z.prettifyError(page.error));
     const { offset, limit } = page.data;
-    const all = currentEntries(db, c.get("accountId"), kind.data);
+    const id = c.get("accountId");
+    const all = list.data === "mutual" ? mutualEntries(db, id) : currentEntries(db, id, list.data);
     return c.json({ total: all.length, offset, items: all.slice(offset, offset + limit) } satisfies RelationPage);
   });
 

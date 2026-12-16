@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, type RefObject, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { FiActivity, FiBell, FiCheck, FiHome, FiList, FiMoreHorizontal, FiSettings, FiUpload, FiUserCheck, FiUsers, FiX } from "react-icons/fi";
+import { FiActivity, FiBell, FiCheck, FiHome, FiList, FiMoreHorizontal, FiSettings, FiUpload, FiUsers, FiX } from "react-icons/fi";
 import { Link, Redirect, Route, Switch, useLocation } from "wouter";
 import { readSnapshot } from "../archive";
 import { openZipArchive } from "../archive/zip";
@@ -12,7 +12,7 @@ import { formatCount } from "./format";
 import { ChangesPage } from "./pages/Changes";
 import { LoginPage } from "./pages/Login";
 import { OverviewPage } from "./pages/Overview";
-import { RelationsPage } from "./pages/Relations";
+import { RELATION_LISTS, RelationsPage } from "./pages/Relations";
 import { SettingsPage } from "./pages/Settings";
 import { TasksPage } from "./pages/Tasks";
 import { UserPage } from "./pages/User";
@@ -251,18 +251,18 @@ interface NavProps {
 function useSections(current?: AccountSummary) {
   const [location] = useLocation();
   const base = current && `/accounts/${current.id}`;
-  const sections: { href: string; label: string; icon: ReactNode; count?: number }[] =
+  const sections: { href: string; label: string; icon: ReactNode; also?: string[] }[] =
     current && base
       ? [
           { href: base, label: "概览", icon: <FiHome /> },
           { href: `${base}/changes`, label: "变化", icon: <FiBell /> },
-          { href: `${base}/followers`, label: "Follower", icon: <FiUsers />, count: current.followers },
-          { href: `${base}/following`, label: "Following", icon: <FiUserCheck />, count: current.following },
+          // 列表：关注者、正在关注、互关三个 tab 都算在这一项里，点进去先看关注者。
+          { href: `${base}/followers`, label: "列表", icon: <FiUsers />, also: RELATION_LISTS.map((l) => `${base}/${l.path}`) },
         ]
       : [];
   sections.push({ href: "/tasks", label: "任务", icon: <FiList /> });
   sections.push({ href: "/settings", label: "设置", icon: <FiSettings /> });
-  return sections.map((s) => ({ ...s, active: location === s.href }));
+  return sections.map(({ also, ...s }) => ({ ...s, active: location === s.href || (also?.includes(location) ?? false) }));
 }
 
 const displayName = (a: AccountSummary) => a.displayName || a.username;
@@ -293,10 +293,7 @@ function Sidebar({ accounts, current, importing, onImport }: NavProps) {
           {sections.map((s) => (
             <Link key={s.href} href={s.href} className={s.active ? "x-nav-item is-active" : "x-nav-item"} title={s.label}>
               {s.icon}
-              <span>
-                {s.label}
-                {s.count !== undefined && <span className="x-nav-count"> {formatCount(s.count)}</span>}
-              </span>
+              <span>{s.label}</span>
             </Link>
           ))}
         </nav>
@@ -484,12 +481,11 @@ function AccountRoutes({ accountId, section }: { accountId: string; section?: st
       return <OverviewPage account={account} />;
     case "changes":
       return <ChangesPage account={account} />;
-    case "followers":
-      return <RelationsPage key="follower" account={account} kind="follower" />;
-    case "following":
-      return <RelationsPage key="following" account={account} kind="following" />;
-    default:
-      return <ErrorBox message="没有这个页面" />;
+    default: {
+      const list = RELATION_LISTS.find((l) => l.path === section);
+      if (!list) return <ErrorBox message="没有这个页面" />;
+      return <RelationsPage key={list.list} account={account} list={list.list} />;
+    }
   }
 }
 

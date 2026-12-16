@@ -13,7 +13,9 @@ export type ImportBody = z.input<typeof importBodySchema>;
 /** 快照来自哪里。浏览器只能上传归档；graphql 由采集服务（twscrape worker）拉取，只在后端产生。 */
 export type SnapshotSource = "archive" | "graphql";
 
-export const relationKindSchema = z.enum(["follower", "following"]);
+/** 列表页的三种列表：follower、following，以及两边都有的人（互关）。 */
+export const relationListSchema = z.enum(["follower", "following", "mutual"]);
+export type RelationList = z.infer<typeof relationListSchema>;
 
 /** 一次快照里某一种关系的变化。三组 ID 互不重叠，都从事件算出。 */
 export interface KindChanges {
@@ -53,7 +55,7 @@ export interface AccountSummary {
   following: number;
 }
 
-/** 当前列表里的一个人，以及他最近一次关注发生的时间区间。 */
+/** 当前列表里的一个人，以及他最近一次关注发生的时间区间（互关列表里是成为互关的那次，即两边较晚的一次）。 */
 export interface RelationEntry {
   userId: string;
   /** 空 = 基线，不知道。 */
@@ -61,7 +63,7 @@ export interface RelationEntry {
   notAfter: string;
 }
 
-/** GET /api/accounts/:id/relations/:kind 的响应。越靠前越晚关注。 */
+/** GET /api/accounts/:id/relations/:list 的响应。越靠前越晚关注（互关：越晚成为互关越靠前）。 */
 export interface RelationPage {
   total: number;
   offset: number;
