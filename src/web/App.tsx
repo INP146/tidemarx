@@ -411,10 +411,10 @@ function MobileBars({ accounts, current, importing, onImport, topbar }: NavProps
                 <span>@{current.username}</span>
                 <small>
                   <span>
-                    <b>{formatCount(current.following)}</b> Following
+                    <b>{formatCount(current.following)}</b> 正在关注
                   </span>
                   <span>
-                    <b>{formatCount(current.followers)}</b> Follower
+                    <b>{formatCount(current.followers)}</b> 关注者
                   </span>
                 </small>
               </div>
@@ -506,11 +506,11 @@ function ImportToast({ state, onClose }: { state: ImportState; onClose: () => vo
           <strong>已导入 @{state.snapshot.account.username}</strong>
           {state.changes.baseline ? (
             <span className="muted">
-              基线 · Follower {formatCount(state.changes.follower.total)} · Following {formatCount(state.changes.following.total)}
+              基线 · 关注者 {formatCount(state.changes.follower.total)} · 正在关注 {formatCount(state.changes.following.total)}
             </span>
           ) : (
             <span className="muted">
-              Follower <Deltas up={state.changes.follower.followed.length} down={state.changes.follower.unfollowed.length} /> · Following{" "}
+              关注者 <Deltas up={state.changes.follower.followed.length} down={state.changes.follower.unfollowed.length} /> · 正在关注{" "}
               <Deltas up={state.changes.following.followed.length} down={state.changes.following.unfollowed.length} />
             </span>
           )}

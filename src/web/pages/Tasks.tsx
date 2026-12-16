@@ -128,9 +128,9 @@ function phaseText(p: CollectProgress): string {
     case "profile":
       return "正在读取资料…";
     case "followers":
-      return "正在拉 Follower 列表…";
+      return "正在拉取关注者列表…";
     case "following":
-      return "正在拉 Following 列表…";
+      return "正在拉取关注列表…";
   }
 }
 

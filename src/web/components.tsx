@@ -7,7 +7,7 @@ import { formatCount, formatWindow } from "./format";
 import { goBack } from "./history";
 import { ProfileBio, ProfileMarks, profileName, UserAvatar, useProfile } from "./profiles";
 
-export const KIND_LABEL: Record<RelationKind, string> = { follower: "Follower", following: "Following" };
+export const KIND_LABEL: Record<RelationKind, string> = { follower: "关注者", following: "正在关注" };
 
 export const xUserUrl = (userId: string) => `https://x.com/i/user/${userId}`;
 

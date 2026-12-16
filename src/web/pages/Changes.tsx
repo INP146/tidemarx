@@ -11,8 +11,8 @@ import { AccountHeader } from "./Overview";
 const PAGE_SIZE = 100;
 
 const KIND_OPTIONS: readonly { value: RelationKind; label: string }[] = [
-  { value: "follower", label: "Follower" },
-  { value: "following", label: "Following" },
+  { value: "follower", label: "关注者" },
+  { value: "following", label: "正在关注" },
 ];
 const TYPE_OPTIONS: readonly { value: ChangeType; label: string }[] = [
   { value: "followed", label: "新关注" },
@@ -32,7 +32,7 @@ const setParam = <T extends string>(values: readonly T[], allowed: readonly T[])
   values.length === allowed.length ? undefined : allowed.filter((a) => values.includes(a)).join(",");
 
 /**
- * 全部变化的明细，右上角的筛选菜单按关系（Follower、Following，可再限定互关）和类型勾选，每组至少留一项。
+ * 全部变化的明细，右上角的筛选菜单按关系（关注者、正在关注，可再限定互关）和类型勾选，每组至少留一项。
  * 筛选和翻页在地址里（`?kind=&mutual=1&type=&offset=`），点进某人再返回时还在。
  */
 export function ChangesPage({ account }: { account: AccountSummary }) {

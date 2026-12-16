@@ -99,7 +99,7 @@ function SettingsBody({ accounts, overview, reload }: { accounts: AccountSummary
 
       <Section title="自动采集" aside="默认关闭">
         <p className="x-settings-intro">
-          打开后，用这个账号自己的登录定时拉它的 follower 和 following，和上一次快照比对。第一次会先试跑、只比对不写入，你确认结果后才开始。
+          打开后，用这个账号自己的登录定时拉它的关注者和正在关注列表，和上一次快照比对。第一次会先试跑、只比对不写入，你确认结果后才开始。
           关闭时，这个账号不会通过 twscrape 发出任何请求，只靠导入归档。
         </p>
         {accounts.length === 0 ? (
@@ -596,7 +596,7 @@ function AddLoginDialog(props: { open: boolean; onOpenChange: (open: boolean) =>
                 key={a.id}
                 value={`self:${a.id}`}
                 title={`采集 @${a.username} 自己的列表`}
-                description={`粘贴 @${a.username} 本人的 cookie，只拉它自己的 follower 和 following。`}
+                description={`粘贴 @${a.username} 本人的 cookie，只拉它自己的关注者和正在关注列表。`}
               />
             ))}
           </RadioGroup>

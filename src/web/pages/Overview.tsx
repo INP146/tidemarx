@@ -14,7 +14,7 @@ import { formatCount, formatDate, formatSigned, formatTime, formatWindow } from 
 import { downloadSnapshots, presetRange, snapshotDay, type DateRange } from "../overviewData";
 
 const KINDS = ["follower", "following"] as const;
-const METRICS = KINDS.map((value) => ({ value, label: `${KIND_LABEL[value]} 人数` }));
+const METRICS = KINDS.map((value) => ({ value, label: `${KIND_LABEL[value]}人数` }));
 const CHART_STYLES = [
   { value: "bar", label: "柱状图", icon: FiBarChart2 },
   { value: "line", label: "折线图", icon: FiTrendingUp },
@@ -175,7 +175,7 @@ function Overview({ account, snapshots }: { account: AccountSummary; snapshots: 
           {KINDS.map((relation) => (
             <section key={relation} className="x-overview-chart">
               <div className="x-overview-chart-head">
-                <h3>{KIND_LABEL[relation]} 增减</h3>
+                <h3>{KIND_LABEL[relation]}增减</h3>
                 <ChangeLegend />
               </div>
               <div className="x-overview-plot">
@@ -197,10 +197,10 @@ function Overview({ account, snapshots }: { account: AccountSummary; snapshots: 
             />;
           })}
           <OverviewMetric
-            label="Follower 净变化"
+            label="关注者净变化"
             value={latest && oldest && period ? formatSigned(latest.follower.total - oldest.follower.total) : "—"}
             note={period ?? "至少需要两份快照"}
-            description="所选范围内最后一份快照的 Follower 人数，减去第一份快照的 Follower 人数。"
+            description="所选范围内最后一份快照的关注者人数，减去第一份快照的关注者人数。"
           />
           <OverviewMetric label="快照" value={formatCount(chartSnapshots.length)} note={latest && `最近 ${formatDate(latest.takenAt)}`}
             description="所选日期范围内包含的快照份数。" />

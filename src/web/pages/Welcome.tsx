@@ -17,7 +17,7 @@ export function WelcomePage() {
           </li>
           <li>
             <strong>导入</strong>
-            <span>只在浏览器里读出 follower 和 following 的 ID 列表上传，私信等内容不离开浏览器。</span>
+            <span>只在浏览器里读出关注者和正在关注的 ID 列表上传，私信等内容不离开浏览器。</span>
           </li>
           <li>
             <strong>以后定期再导入</strong>
