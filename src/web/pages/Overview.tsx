@@ -6,6 +6,7 @@ import { Link } from "wouter";
 import type { AccountSummary, SnapshotChanges } from "../../shared/api";
 import type { RelationKind } from "../../shared/snapshot";
 import { useApi } from "../api";
+import { SnapshotTimeline } from "../aside";
 import { recentChanges } from "../changes";
 import { ChangeBars, ChangeLegend, TrendChart, type TrendStyle } from "../charts";
 import { ChangeList, Deltas, Empty, ErrorBox, FilterPills, Header, KIND_LABEL, Loading, Section } from "../components";
@@ -219,7 +220,7 @@ function Overview({ account, snapshots }: { account: AccountSummary; snapshots: 
           {recent.length > 0 ? <ChangeList rows={recent} accountId={account.id} /> : <Empty>目前没有关注或取关记录。</Empty>}
         </Section>
         <Section title="快照历史">
-          <SnapshotList snapshots={snapshots} />
+          <SnapshotTimeline snapshots={snapshots} />
         </Section>
       </div>
     </>
@@ -285,29 +286,6 @@ function OverviewMetric({ label, value, change, note, description }: {
         <p className="x-overview-metric-note">{description ?? "此范围内没有快照。"}</p>
         <div className="x-overview-metric-value"><strong>{value}</strong></div>
       </dialog>
-    </div>
-  );
-}
-
-function SnapshotList({ snapshots }: { snapshots: SnapshotChanges[] }) {
-  return (
-    <div className="x-list">
-      <div className="x-list-head x-cols-snapshots">
-        <span>快照时间</span>
-        <span className="right">Follower</span>
-        <span className="right">变化</span>
-        <span className="right">Following</span>
-        <span className="right">变化</span>
-      </div>
-      {snapshots.map((s) => (
-        <div key={s.snapshotId} className="x-list-row x-cols-snapshots">
-          <span className="num">{formatTime(s.takenAt)}</span>
-          <span className="num right">{formatCount(s.follower.total)}</span>
-          <span className="right">{s.baseline ? <span className="muted">基线</span> : <Deltas up={s.follower.followed.length} down={s.follower.unfollowed.length} />}</span>
-          <span className="num right">{formatCount(s.following.total)}</span>
-          <span className="right">{s.baseline ? <span className="muted">基线</span> : <Deltas up={s.following.followed.length} down={s.following.unfollowed.length} />}</span>
-        </div>
-      ))}
     </div>
   );
 }

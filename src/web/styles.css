@@ -713,7 +713,6 @@ p {
   display: grid;
   gap: 16px;
   padding: 16px var(--content-gutter);
-  border-bottom: 1px solid var(--line);
   color: var(--analytics-text);
 }
 
@@ -1143,6 +1142,11 @@ p {
   border-bottom: 1px solid var(--line);
 }
 
+/* 分割线只用来隔开相邻的区块，页面最后一块下面不画（同 X）。 */
+.x-section:last-child {
+  border-bottom: 0;
+}
+
 .x-section-head {
   display: flex;
   align-items: center;
@@ -1341,10 +1345,6 @@ p {
 .x-list .right {
   text-align: right;
   justify-self: end;
-}
-
-.x-cols-snapshots {
-  grid-template-columns: minmax(0, 1fr) 80px 90px 80px 90px;
 }
 
 .x-time {
@@ -1912,6 +1912,11 @@ p {
   .x-narrow-only {
     display: block;
   }
+
+  /* 右栏收起时最近变化、快照历史接在概览下面，这时才要一条线隔开。 */
+  .x-overview {
+    border-bottom: 1px solid var(--line);
+  }
 }
 
 @container content (max-width: 700px) {
@@ -1966,15 +1971,6 @@ p {
   }
 
   .x-list-head {
-    display: none;
-  }
-
-  .x-cols-snapshots {
-    grid-template-columns: minmax(0, 1fr) 64px 64px;
-  }
-
-  .x-cols-snapshots > :nth-child(2),
-  .x-cols-snapshots > :nth-child(4) {
     display: none;
   }
 
