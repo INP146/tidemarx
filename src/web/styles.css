@@ -1408,6 +1408,21 @@ p {
   outline-offset: 2px;
 }
 
+/* 单选（排列方式）：没有方框，选中的一项只显示强调色的勾（同 X 的排序菜单）。 */
+.x-check-box.is-radio,
+.x-check input:checked + .x-check-box.is-radio {
+  border-color: transparent;
+  background: transparent;
+}
+
+.x-check input:checked + .x-check-box.is-radio {
+  color: var(--accent);
+}
+
+.x-check-box.is-radio svg {
+  font-size: 18px;
+}
+
 .x-filter-menu-reset {
   display: block;
   width: 100%;
@@ -1452,6 +1467,11 @@ p {
   border-color: var(--invert-bg);
   background: var(--invert-bg);
   color: var(--invert-text);
+}
+
+.x-filter-actions {
+  display: flex;
+  align-items: center;
 }
 
 .x-filter-count {

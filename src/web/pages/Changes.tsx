@@ -3,7 +3,7 @@ import type { AccountSummary, SnapshotChanges } from "../../shared/api";
 import type { RelationKind } from "../../shared/snapshot";
 import { useApi } from "../api";
 import { type ChangeType, changeRows } from "../changes";
-import { ChangeList, Empty, ErrorBox, FilterMenu, type FilterOption, Loading, Pager } from "../components";
+import { ChangeList, Empty, ErrorBox, FilterMenu, type FilterOption, Loading, Pager, SortMenu } from "../components";
 import { formatCount } from "../format";
 import { offsetParam, queryOffset, useQuery } from "../history";
 import { AccountHeader } from "./Overview";
@@ -19,6 +19,12 @@ const TYPE_OPTIONS: readonly { value: ChangeType; label: string }[] = [
   { value: "unfollowed", label: "取关" },
   { value: "refollowed", label: "取关又关注" },
 ];
+type Sort = "newest" | "oldest";
+/** 第一项是默认，地址里不写。 */
+const SORT_OPTIONS: readonly { value: Sort; label: string }[] = [
+  { value: "newest", label: "从新到旧" },
+  { value: "oldest", label: "从旧到新" },
+];
 const KINDS = KIND_OPTIONS.map((o) => o.value);
 const TYPES = TYPE_OPTIONS.map((o) => o.value);
 
@@ -33,7 +39,8 @@ const setParam = <T extends string>(values: readonly T[], allowed: readonly T[])
 
 /**
  * 全部变化的明细，右上角的筛选菜单按关系（关注者、正在关注，可再限定互关）和类型勾选，每组至少留一项。
- * 筛选和翻页在地址里（`?kind=&mutual=1&type=&offset=`），点进某人再返回时还在。
+ * 旁边的排列方式按快照时间从新到旧（默认）或从旧到新；同一次快照里的先后不变。
+ * 筛选、排列和翻页在地址里（`?kind=&mutual=1&type=&sort=oldest&offset=`），点进某人再返回时还在。
  */
 export function ChangesPage({ account }: { account: AccountSummary }) {
   const snapshots = useApi<SnapshotChanges[]>(`/accounts/${account.id}/snapshots`);
@@ -41,10 +48,16 @@ export function ChangesPage({ account }: { account: AccountSummary }) {
   const kinds = parseSet(query.get("kind"), KINDS);
   const types = parseSet(query.get("type"), TYPES);
   const mutualOnly = query.get("mutual") === "1";
+  const sort: Sort = query.get("sort") === "oldest" ? "oldest" : "newest";
   const offset = queryOffset(query.get("offset"));
   const filtered = kinds.length < KINDS.length || types.length < TYPES.length || mutualOnly;
 
-  const all = useMemo(() => (snapshots.status === "ok" ? changeRows(snapshots.data) : []), [snapshots]);
+  const all = useMemo(() => {
+    if (snapshots.status !== "ok") return [];
+    const rows = changeRows(snapshots.data);
+    // changeRows 从新到旧；倒过来时按快照整块倒，块里的顺序（关系、类型）不变。sort 是稳定的。
+    return sort === "oldest" ? rows.toSorted((a, b) => (a.notAfter < b.notAfter ? -1 : a.notAfter > b.notAfter ? 1 : 0)) : rows;
+  }, [snapshots, sort]);
   const rows = all.filter((r) => kinds.includes(r.kind) && types.includes(r.type) && (!mutualOnly || r.mutual));
   // 换筛选时回到第一页。
   const toggle = <T extends string>(param: string, values: readonly T[], allowed: readonly T[], value: T, on: boolean) =>
@@ -92,11 +105,14 @@ export function ChangesPage({ account }: { account: AccountSummary }) {
       <AccountHeader account={account} section="变化" />
       <div className="x-filters">
         <span className="x-filter-count">{snapshots.status === "ok" && `${filtered ? "筛选后 " : "共 "}${formatCount(rows.length)} 条`}</span>
-        <FilterMenu
-          groups={groups}
-          active={filtered}
-          onReset={() => setQuery({ kind: undefined, type: undefined, mutual: undefined, offset: undefined })}
-        />
+        <div className="x-filter-actions">
+          <SortMenu options={SORT_OPTIONS} value={sort} onChange={(v) => setQuery({ sort: v === "newest" ? undefined : v, offset: undefined })} />
+          <FilterMenu
+            groups={groups}
+            active={filtered}
+            onReset={() => setQuery({ kind: undefined, type: undefined, mutual: undefined, offset: undefined })}
+          />
+        </div>
       </div>
       {snapshots.status === "loading" && <Loading />}
       {snapshots.status === "error" && <ErrorBox message={snapshots.message} />}

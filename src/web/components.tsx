@@ -1,5 +1,6 @@
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { FiArrowLeft, FiCheck, FiChevronLeft, FiChevronRight, FiExternalLink, FiFilter } from "react-icons/fi";
+import { LuArrowDownUp } from "react-icons/lu";
 import { Link, useLocation } from "wouter";
 import type { RelationKind } from "../shared/snapshot";
 import { CHANGE_LABEL, type ChangeRow, type ChangeType } from "./changes";
@@ -108,10 +109,10 @@ export interface FilterOption {
 }
 
 /**
- * 筛选菜单：一个漏斗图标，点开是分组的勾选项（同 X 的下拉菜单）。active 时图标变成强调色，提示现在有筛选。
- * 点菜单外面或按 Esc 关上。
+ * 工具栏上的图标按钮，点开是一个下拉菜单（同 X 的下拉菜单）。active 时图标变成强调色，提示现在不是默认状态。
+ * 点菜单外面或按 Esc 关上；children 拿到 close，选完就关的菜单（单选）用得上。
  */
-export function FilterMenu(props: { groups: readonly { label: string; options: readonly FilterOption[] }[]; active: boolean; onReset: () => void }) {
+function MenuButton(props: { icon: ReactNode; label: string; active: boolean; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -135,16 +136,25 @@ export function FilterMenu(props: { groups: readonly { label: string; options: r
       <button
         type="button"
         className={props.active ? "x-icon-button x-filter-button is-active" : "x-icon-button x-filter-button"}
-        aria-label="筛选"
-        title="筛选"
+        aria-label={props.label}
+        title={props.label}
         aria-expanded={open}
         aria-haspopup="true"
         onClick={() => setOpen((o) => !o)}
       >
-        <FiFilter />
+        {props.icon}
       </button>
-      {open && (
-        <div className="x-filter-menu">
+      {open && <div className="x-filter-menu">{props.children(() => setOpen(false))}</div>}
+    </div>
+  );
+}
+
+/** 筛选菜单：一个漏斗图标，点开是分组的勾选项。 */
+export function FilterMenu(props: { groups: readonly { label: string; options: readonly FilterOption[] }[]; active: boolean; onReset: () => void }) {
+  return (
+    <MenuButton icon={<FiFilter />} label="筛选" active={props.active}>
+      {() => (
+        <>
           {props.groups.map((g) => (
             <fieldset key={g.label} className="x-filter-menu-group">
               <legend>{g.label}</legend>
@@ -158,9 +168,41 @@ export function FilterMenu(props: { groups: readonly { label: string; options: r
               清除筛选
             </button>
           )}
-        </div>
+        </>
       )}
-    </div>
+    </MenuButton>
+  );
+}
+
+/** 排列方式菜单：单选，选中的一项右边打勾，选完就关。不是第一项（默认）时图标变成强调色。 */
+export function SortMenu<T extends string>(props: { options: readonly { value: T; label: string }[]; value: T; onChange: (value: T) => void }) {
+  return (
+    <MenuButton icon={<LuArrowDownUp />} label="排列方式" active={props.value !== props.options[0]?.value}>
+      {(close) => (
+        <fieldset className="x-filter-menu-group">
+          <legend>排列方式</legend>
+          {props.options.map((o) => (
+            <label key={o.value} className="x-check">
+              <span className="x-check-text">
+                <span>{o.label}</span>
+              </span>
+              <input
+                type="radio"
+                name="sort"
+                checked={o.value === props.value}
+                onChange={() => {
+                  props.onChange(o.value);
+                  close();
+                }}
+              />
+              <span className="x-check-box is-radio" aria-hidden>
+                <FiCheck />
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+    </MenuButton>
   );
 }
 
