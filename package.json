@@ -10,6 +10,8 @@
   "scripts": {
     "predev": "node scripts/check-runtime.mjs && uv sync --project collector --frozen --quiet",
     "dev": "concurrently -k -n server,web -c blue,green \"tsx watch --include 'collector/src/**/*.py' src/server/cli.ts start\" \"vite\"",
+    "predev:lan": "node scripts/check-runtime.mjs && uv sync --project collector --frozen --quiet",
+    "dev:lan": "concurrently -k -n server,web -c blue,green \"tsx watch --include 'collector/src/**/*.py' src/server/cli.ts start\" \"vite --host\"",
     "prebuild": "node scripts/check-runtime.mjs",
     "build": "vite build && vite build --config vite.server.config.ts",
     "prestart": "node scripts/check-runtime.mjs && uv sync --project collector --frozen --quiet && npm run build",

@@ -72,6 +72,10 @@ source scripts/dev-env.sh
 # 改了 src/server 或 collector/src 的代码，后端连同 worker 一起重启。数据库（.dev/home/data/tidemarx.sqlite）不存在时按 `schema.sql` 新建
 npm run dev
 
+# 同上，但前端监听所有网卡，手机在同一局域网里打开 http://<本机 IP>:5173（后端仍只听本机，/api 由 Vite 转发）。
+# 不要用 npm start 从手机经 http 访问：生产模式的登录 cookie 带 Secure，http 下存不住
+npm run dev:lan
+
 # 设置或重设网页的登录密码（没设时谁也登录不了）
 npm run tidemarx -- password
 
