@@ -1885,6 +1885,16 @@ p {
     opacity: calc(1 - var(--bar-progress, 0));
   }
 
+  /* 停在半路时收回去的那一下有过渡；手指一动就去掉，跟手时不能有延迟。 */
+  .is-bar-snapping .x-mobile-topbar,
+  .is-bar-snapping .x-header {
+    transition: transform 0.2s ease-out;
+  }
+
+  .is-bar-snapping .x-mobile-topbar > * {
+    transition: opacity 0.2s ease-out;
+  }
+
   .x-mobile-topbar .x-logo {
     justify-self: center;
     width: 40px;
