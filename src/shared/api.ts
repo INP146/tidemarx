@@ -14,7 +14,7 @@ export type ImportBody = z.input<typeof importBodySchema>;
 export type SnapshotSource = "archive" | "graphql";
 
 /** 列表页的三种列表：follower、following，以及两边都有的人（互关）。 */
-export const relationListSchema = z.enum(["follower", "following", "mutual"]);
+export const relationListSchema = z.enum(["follower", "following", "mutual", "seen"]);
 export type RelationList = z.infer<typeof relationListSchema>;
 
 /** 列表的排列方式：按关注（变化）的时间从新到旧，或从旧到新。列表页由服务端排，变化页在前端排。 */
@@ -64,7 +64,10 @@ export interface AccountSummary {
   following: number;
 }
 
-/** 当前列表里的一个人，以及他最近一次关注发生的时间区间（互关列表里是成为互关的那次，即两边较晚的一次）。 */
+/**
+ * 列表里的一个人，以及他最近一次关注发生的时间区间（互关列表里是成为互关的那次，即两边较晚的一次；
+ * 出现过的人列表里是第一次出现的那次）。
+ */
 export interface RelationEntry {
   userId: string;
   /** 空 = 基线，不知道。 */
@@ -72,7 +75,7 @@ export interface RelationEntry {
   notAfter: string;
 }
 
-/** GET /api/accounts/:id/relations/:list 的响应。越靠前越晚关注（互关：越晚成为互关越靠前）。 */
+/** GET /api/accounts/:id/relations/:list 的响应。越靠前越晚关注（互关：越晚成为互关越靠前；出现过：越晚第一次出现越靠前）。 */
 export interface RelationPage {
   total: number;
   offset: number;

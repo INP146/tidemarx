@@ -115,6 +115,11 @@ describe("read endpoints", () => {
     const oldest = (await get("/accounts/100/relations/follower?sort=oldest&limit=1")).body;
     expect(oldest).toMatchObject({ total: 2, offset: 0, items: [{ userId: "1" }] });
     expect((await get("/accounts/100/relations/mutual")).body).toEqual({ total: 0, offset: 0, items: [] });
+    // 出现过的人包括已经取关的 2。
+    expect((await get("/accounts/100/relations/seen")).body).toMatchObject({
+      total: 4,
+      items: [{ userId: "3" }, { userId: "7" }, { userId: "2" }, { userId: "1" }],
+    });
   });
 
   it("returns one person's history in both relations", async () => {

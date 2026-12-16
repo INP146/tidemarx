@@ -41,6 +41,24 @@ export function mutualEntries(db: DB, accountId: string): RelationEntry[] {
   return rows.sort((a, b) => Date.parse(b.notAfter) - Date.parse(a.notAfter));
 }
 
+/**
+ * 出现过的人：在 follower 或 following 里出现过的所有人（包括后来已经不在的），时间区间取第一次出现
+ * （两种关系里最早的一条事件），越晚第一次出现越靠前；同一次快照里的按事件的先后（即列表顺序）。
+ */
+export function seenEntries(db: DB, accountId: string): RelationEntry[] {
+  const rows = db
+    .prepare(
+      `SELECT user_id, not_before, not_after FROM (
+         SELECT user_id, seq, not_before, not_after,
+                ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY seq) AS rn
+         FROM events WHERE account_id = ?
+       ) WHERE rn = 1
+       ORDER BY seq DESC`,
+    )
+    .all(accountId) as { user_id: string; not_before: string | null; not_after: string }[];
+  return rows.map((r) => ({ userId: r.user_id, notBefore: r.not_before, notAfter: r.not_after }));
+}
+
 /** 当前列表：每个人最近一条事件是 follow 的那些，越靠前越晚关注。 */
 export function currentList(db: DB, accountId: string, kind: RelationKind): string[] {
   return currentEntries(db, accountId, kind).map((e) => e.userId);

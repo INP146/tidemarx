@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Snapshot } from "../shared/snapshot";
 import { type DB, openDatabase } from "./db";
-import { currentList, ImportRejected, importSnapshot, listAccounts, listSnapshots, mutualEntries, userHistory } from "./store";
+import { currentList, ImportRejected, importSnapshot, listAccounts, listSnapshots, mutualEntries, seenEntries, userHistory } from "./store";
 
 let db: DB;
 beforeEach(() => {
@@ -151,6 +151,25 @@ describe("mutualEntries", () => {
       // 1 和 4 同在 2 月成为互关，按 follower 列表的顺序（4 更晚关注我）。
       { userId: "4", notBefore: "2026-01-01T00:00:00.000Z", notAfter: "2026-02-01T00:00:00.000Z" },
       { userId: "1", notBefore: "2026-01-01T00:00:00.000Z", notAfter: "2026-02-01T00:00:00.000Z" },
+    ]);
+  });
+});
+
+describe("seenEntries", () => {
+  it("lists everyone who ever appeared on either list, latest first appearance first", () => {
+    // 基线：1、2 关注我，我关注 3。
+    importSnapshot(db, snap("2026-01-01T00:00:00Z", ["2", "1"], ["3"]), "archive");
+    // 2 月：2 取关了我，4 关注了我，我关注了 1（1 早就出现过）。
+    importSnapshot(db, snap("2026-02-01T00:00:00Z", ["4", "1"], ["1", "3"]), "archive");
+    // 3 月：我取关了 3，又关注了 5。
+    importSnapshot(db, snap("2026-03-01T00:00:00Z", ["4", "1"], ["5", "1"]), "archive");
+    expect(seenEntries(db, "100")).toEqual([
+      { userId: "5", notBefore: "2026-02-01T00:00:00.000Z", notAfter: "2026-03-01T00:00:00.000Z" },
+      { userId: "4", notBefore: "2026-01-01T00:00:00.000Z", notAfter: "2026-02-01T00:00:00.000Z" },
+      // 基线里的按列表顺序（follower 先写入，越靠前越晚关注），已经不在的 2、3 也在。
+      { userId: "3", notBefore: null, notAfter: "2026-01-01T00:00:00.000Z" },
+      { userId: "2", notBefore: null, notAfter: "2026-01-01T00:00:00.000Z" },
+      { userId: "1", notBefore: null, notAfter: "2026-01-01T00:00:00.000Z" },
     ]);
   });
 });

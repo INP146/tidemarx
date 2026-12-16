@@ -12,6 +12,7 @@ import {
   accountExists,
   currentEntries,
   mutualEntries,
+  seenEntries,
   ImportRejected,
   importSnapshot,
   listAccounts,
@@ -83,15 +84,16 @@ export function createApi(db: DB, collector: Collector, profiles: Profiles, auth
   /** 全部快照及每次的变化，从新到旧。 */
   account.get("/snapshots", (c) => c.json(listSnapshots(db, c.get("accountId"))));
 
-  /** 当前列表（分页），默认越靠前越晚关注，sort=oldest 整个倒过来；mutual 是互关。 */
+  /** 当前列表（分页），默认越靠前越晚关注，sort=oldest 整个倒过来；mutual 是互关，seen 是出现过的所有人。 */
   account.get("/relations/:list", (c) => {
     const list = relationListSchema.safeParse(c.req.param("list"));
-    if (!list.success) return fail(c, 400, "bad-request", "列表只能是 follower、following 或 mutual");
+    if (!list.success) return fail(c, 400, "bad-request", "列表只能是 follower、following、mutual 或 seen");
     const page = relationQuerySchema.safeParse(c.req.query());
     if (!page.success) return fail(c, 400, "bad-request", z.prettifyError(page.error));
     const { offset, limit, sort } = page.data;
     const id = c.get("accountId");
-    const newest = list.data === "mutual" ? mutualEntries(db, id) : currentEntries(db, id, list.data);
+    const newest =
+      list.data === "mutual" ? mutualEntries(db, id) : list.data === "seen" ? seenEntries(db, id) : currentEntries(db, id, list.data);
     const all = sort === "oldest" ? newest.toReversed() : newest;
     return c.json({ total: all.length, offset, items: all.slice(offset, offset + limit) } satisfies RelationPage);
   });
