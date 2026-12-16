@@ -2290,7 +2290,7 @@ p {
   }
 
   .x-drawer-nav a,
-  .x-drawer-import {
+  .x-drawer-logout {
     display: flex;
     align-items: center;
     gap: 20px;
@@ -2304,12 +2304,12 @@ p {
   }
 
   .x-drawer-nav a:active,
-  .x-drawer-import:not(:disabled):active {
+  .x-drawer-logout:not(:disabled):active {
     background: var(--hover);
   }
 
   .x-drawer-nav svg,
-  .x-drawer-import svg {
+  .x-drawer-logout svg {
     flex: 0 0 24px;
     width: 24px;
     height: 24px;
@@ -2320,8 +2320,23 @@ p {
     stroke-width: 2.8;
   }
 
+  /* 和侧边栏的导入按钮一样，只是占满抽屉宽度、显示文字（1279px 以下侧边栏只显示图标）。 */
+  .x-drawer .x-post-button {
+    flex: 0 0 auto;
+    width: 100%;
+    margin-top: 12px;
+  }
+
+  .x-drawer .x-post-button span {
+    display: inline;
+  }
+
+  .x-drawer .x-post-button svg {
+    display: none;
+  }
+
   .x-drawer-accounts {
-    margin: 8px -16px 0;
+    margin: 16px -16px 0;
     padding-top: 8px;
     border-top: 1px solid var(--line);
   }
@@ -2333,7 +2348,7 @@ p {
     font-weight: 400;
   }
 
-  .x-drawer-import {
+  .x-drawer-logout {
     width: calc(100% + 16px);
     margin: auto -8px 0;
     padding-top: 4px;

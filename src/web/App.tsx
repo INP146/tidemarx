@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, type RefObject, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { FiActivity, FiBell, FiCheck, FiHome, FiList, FiMoreHorizontal, FiSettings, FiUpload, FiUsers, FiX } from "react-icons/fi";
+import { FiActivity, FiBell, FiCheck, FiHome, FiList, FiLogOut, FiMoreHorizontal, FiSettings, FiUpload, FiUsers, FiX } from "react-icons/fi";
 import { Link, Redirect, Route, Switch, useLocation } from "wouter";
 import { readSnapshot } from "../archive";
 import { openZipArchive } from "../archive/zip";
@@ -349,7 +349,7 @@ function AccountMenu({ accounts, current, onImport }: { accounts: AccountSummary
   );
 }
 
-/** 手机上：顶栏（头像打开抽屉：当前账号、带文字的导航、切换账号、导入）+ 底部导航。 */
+/** 手机上：顶栏（头像打开抽屉：当前账号、带文字的导航、导入、切换账号、退出登录）+ 底部导航。 */
 function MobileBars({ accounts, current, importing, onImport, topbar }: NavProps & { topbar: RefObject<HTMLElement | null> }) {
   const sections = useSections(current);
   const [drawer, setDrawer] = useState(false);
@@ -427,6 +427,10 @@ function MobileBars({ accounts, current, importing, onImport, topbar }: NavProps
                 </Link>
               ))}
             </nav>
+            <button type="button" className="x-post-button" disabled={importing} onClick={onImport}>
+              <FiUpload />
+              <span>{importing ? "导入中…" : "导入归档"}</span>
+            </button>
             {accounts.length > 1 && (
               <div className="x-drawer-accounts">
                 <h2>切换账号</h2>
@@ -442,9 +446,9 @@ function MobileBars({ accounts, current, importing, onImport, topbar }: NavProps
                 ))}
               </div>
             )}
-            <button type="button" className="x-drawer-import" disabled={importing} onClick={onImport}>
-              <FiUpload />
-              <span>{importing ? "导入中…" : "导入一份归档"}</span>
+            <button type="button" className="x-drawer-logout" onClick={() => logout().catch((e: unknown) => alert(errorMessage(e)))}>
+              <FiLogOut />
+              <span>退出登录</span>
             </button>
           </aside>
         </div>
