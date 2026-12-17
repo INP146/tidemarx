@@ -50,6 +50,7 @@ CREATE TABLE auto_collect (
   via            TEXT NOT NULL CHECK (via IN ('alt', 'self')),         -- 用哪个池拉：alt 小号池（只能拉公开账号），self 这个账号自己的登录
   interval_hours INTEGER NOT NULL,
   jitter_percent INTEGER NOT NULL,                                     -- 下次采集时间在间隔上下随机浮动的百分比，0 = 不浮动
+  align_to_day   INTEGER NOT NULL CHECK (align_to_day IN (0, 1)),       -- 1：对齐到设置时区里 0 点起每隔一个间隔的整点，浮动只往后推
   phase          TEXT NOT NULL CHECK (phase IN ('off', 'trial', 'on')), -- trial：已打开，等试跑结果确认
   next_run_at    TEXT                                                  -- phase = 'on' 时的下次采集时间
 );

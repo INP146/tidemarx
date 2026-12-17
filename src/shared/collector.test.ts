@@ -80,14 +80,16 @@ describe("request bodies", () => {
     expect(normalizeProxy("  SOCKS5://127.0.0.1:1080/ ")).toBe("socks5://127.0.0.1:1080");
   });
 
-  it("accepts only the offered pools, intervals and jitters", () => {
-    expect(autoCollectBodySchema.safeParse({ enabled: true, via: "self", intervalHours: 6, jitterPercent: 15 }).success).toBe(true);
-    expect(autoCollectBodySchema.safeParse({ enabled: true, via: "lookup", intervalHours: 6, jitterPercent: 15 }).success).toBe(false);
-    expect(autoCollectBodySchema.safeParse({ enabled: true, intervalHours: 6, jitterPercent: 15 }).success).toBe(false);
-    expect(autoCollectBodySchema.safeParse({ enabled: true, via: "alt", intervalHours: 6, jitterPercent: 15 }).success).toBe(true);
-    expect(autoCollectBodySchema.safeParse({ enabled: true, via: "alt", intervalHours: 6, jitterPercent: 0 }).success).toBe(true);
-    expect(autoCollectBodySchema.safeParse({ enabled: true, via: "alt", intervalHours: 5, jitterPercent: 15 }).success).toBe(false);
-    expect(autoCollectBodySchema.safeParse({ enabled: true, via: "alt", intervalHours: 6, jitterPercent: 20 }).success).toBe(false);
+  it("accepts only the offered pools, intervals and jitters, and requires the alignment choice", () => {
+    expect(autoCollectBodySchema.safeParse({ enabled: true, via: "self", intervalHours: 6, jitterPercent: 15, alignToDay: false }).success).toBe(true);
+    expect(autoCollectBodySchema.safeParse({ enabled: true, via: "lookup", intervalHours: 6, jitterPercent: 15, alignToDay: false }).success).toBe(false);
+    expect(autoCollectBodySchema.safeParse({ enabled: true, intervalHours: 6, jitterPercent: 15, alignToDay: false }).success).toBe(false);
+    expect(autoCollectBodySchema.safeParse({ enabled: true, via: "alt", intervalHours: 6, jitterPercent: 15, alignToDay: false }).success).toBe(true);
+    expect(autoCollectBodySchema.safeParse({ enabled: true, via: "alt", intervalHours: 6, jitterPercent: 0, alignToDay: false }).success).toBe(true);
+    expect(autoCollectBodySchema.safeParse({ enabled: true, via: "alt", intervalHours: 5, jitterPercent: 15, alignToDay: false }).success).toBe(false);
+    expect(autoCollectBodySchema.safeParse({ enabled: true, via: "alt", intervalHours: 6, jitterPercent: 20, alignToDay: false }).success).toBe(false);
     expect(autoCollectBodySchema.safeParse({ enabled: true, via: "alt", intervalHours: 6 }).success).toBe(false);
+    expect(autoCollectBodySchema.safeParse({ enabled: true, via: "alt", intervalHours: 6, jitterPercent: 15, alignToDay: true }).success).toBe(true);
+    expect(autoCollectBodySchema.safeParse({ enabled: true, via: "alt", intervalHours: 6, jitterPercent: 15 }).success).toBe(false);
   });
 });

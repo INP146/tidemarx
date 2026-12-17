@@ -17,11 +17,21 @@ import { errorMessage, sendJson } from "../../api";
 import { Deltas, KIND_LABEL } from "../../components";
 import { formatCount, formatDate, formatTime } from "../../format";
 import { AccountAvatar } from "../../profiles";
+import { timeZoneLabel } from "../../timeZone";
 import { DeleteAccountDialog } from "./deleteAccountDialog";
 import { ChoiceSelect, Notice } from "./parts";
 
 const INTERVAL_ITEMS = COLLECT_INTERVALS.map((h) => ({ value: h, label: `每 ${h} 小时` }));
-const JITTER_ITEMS = COLLECT_JITTERS.map((p) => ({ value: p, label: p === 0 ? "准点" : `浮动 ±${p}%` }));
+/** 对齐到整点时浮动只往后推，标签跟着变。 */
+const jitterItems = (aligned: boolean) =>
+  COLLECT_JITTERS.map((p) => ({ value: p, label: p === 0 ? "准点" : aligned ? `往后浮动 ${p}%` : `浮动 ±${p}%` }));
+/** 对齐到整点：设置的时区里 0 点起每隔一个间隔的整点（见 docs/architecture.md「时区」）。 */
+const ALIGN_ITEMS = [
+  { value: "free", label: "不对齐" },
+  { value: "aligned", label: "对齐整点" },
+] as const;
+/** 对齐的整点，比如每 6 小时是“0、6、12、18 点”。 */
+const slotHours = (interval: number) => `${Array.from({ length: 24 / interval }, (_, k) => k * interval).join("、")} 点`;
 const VIA_LABEL: Record<CollectVia, string> = { alt: "用小号", self: "用它自己的号" };
 
 /** 用 via 这个池采这个账号现在还缺什么；能采时为空。 */
@@ -65,7 +75,7 @@ export function AutoCollectRow(props: {
   };
   const base = `/collector/accounts/${account.id}`;
   const save = (body: AutoCollectBody) => run(() => sendJson("PUT", `${base}/auto`, body));
-  const schedule = { via: auto.via, intervalHours: auto.intervalHours, jitterPercent: auto.jitterPercent };
+  const schedule = { via: auto.via, intervalHours: auto.intervalHours, jitterPercent: auto.jitterPercent, alignToDay: auto.alignToDay };
 
   // 打开需要：采集服务在运行，并且选的池能用（小号池里有可用的号；self 有这个账号自己的、cookie 还有效的登录）。关闭总是可以。
   const blocker = !workerUp ? "采集服务没有运行" : sourceBlocker(auto.via, account, login, alts);
@@ -102,10 +112,17 @@ export function AutoCollectRow(props: {
           />
           <ChoiceSelect
             label="采集时间的随机浮动"
-            items={JITTER_ITEMS}
+            items={jitterItems(auto.alignToDay)}
             value={auto.jitterPercent}
             disabled={busy}
             onChange={(p) => void save({ ...schedule, enabled, jitterPercent: p })}
+          />
+          <ChoiceSelect<(typeof ALIGN_ITEMS)[number]["value"]>
+            label={`对齐到整点（${timeZoneLabel()}的 ${slotHours(auto.intervalHours)}）`}
+            items={[...ALIGN_ITEMS]}
+            value={auto.alignToDay ? "aligned" : "free"}
+            disabled={busy}
+            onChange={(v) => void save({ ...schedule, enabled, alignToDay: v === "aligned" })}
           />
         </div>
         <div className="x-auto-end">
@@ -191,7 +208,10 @@ function autoStatus(auto: AutoCollect, blocker: string | null, noSnapshot: boole
     case "on":
       return (
         <>
-          {auto.jitterPercent > 0 ? "约" : ""}每 {auto.intervalHours} 小时 · 下次 {formatTime(auto.phase.nextRunAt)}
+          {auto.alignToDay
+            ? `每 ${auto.intervalHours} 小时，对齐 ${slotHours(auto.intervalHours)}${auto.jitterPercent > 0 ? "之后" : ""}`
+            : `${auto.jitterPercent > 0 ? "约" : ""}每 ${auto.intervalHours} 小时`}{" "}
+          · 下次 {formatTime(auto.phase.nextRunAt)}
           {last && <> · {last}</>}
         </>
       );

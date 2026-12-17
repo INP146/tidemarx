@@ -3429,7 +3429,8 @@ p {
   font-size: 12px;
 }
 
-@media (max-width: 700px) {
+/* 自动采集那一行：四个下拉连同名字和开关一行要 870px 左右，内容区窄于 900px 时下拉挪到名字下面（按内容区自己的宽度）。 */
+@container content (max-width: 900px) {
   .x-auto-row {
     grid-template-columns: 40px minmax(0, 1fr) auto;
   }
@@ -3439,7 +3440,9 @@ p {
     grid-row: 2;
     justify-self: start;
   }
+}
 
+@media (max-width: 700px) {
   .x-auto-actions,
   .x-trial {
     padding-left: 0;

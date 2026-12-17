@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Snapshot } from "../shared/snapshot";
-import { type Collector, CollectorError, createCollector, looksComplete, nextRunAt } from "./collector";
+import { alignedRunAt, type Collector, CollectorError, createCollector, looksComplete, nextRunAt } from "./collector";
 import { type DB, openDatabase } from "./db";
 import { saveProfiles } from "./profiles";
+import { setTimeZone } from "./settings";
 import { accountExists, importSnapshot, listSnapshots } from "./store";
 import { altLogin, FakeWorker, selfLogin } from "./worker/testing/fakeWorker";
 import { type CollectResult, WorkerRejected } from "./worker/worker";
@@ -61,7 +62,7 @@ describe("nextRunAt", () => {
   });
 });
 
-const enable = (intervalHours: 3 | 6 | 12 | 24 = 6) => collector.setAuto(ME, { enabled: true, via: "self", intervalHours, jitterPercent: 15 });
+const enable = (intervalHours: 3 | 6 | 12 | 24 = 6) => collector.setAuto(ME, { enabled: true, via: "self", intervalHours, jitterPercent: 15, alignToDay: false });
 const autoOf = async () => (await collector.overview()).autoCollect.find((a) => a.accountId === ME)!;
 
 async function expectRejected(p: Promise<unknown> | (() => unknown), code: string) {
@@ -92,7 +93,7 @@ describe("overview", () => {
   it("lists every tracked account as off by default", async () => {
     const o = await collector.overview();
     expect(o.worker).toEqual({ status: "ok", twscrapeVersion: "0.21.1" });
-    expect(o.autoCollect).toEqual([{ accountId: ME, via: "alt", intervalHours: 6, jitterPercent: 15, phase: { kind: "off" }, lastRun: null }]);
+    expect(o.autoCollect).toEqual([{ accountId: ME, via: "alt", intervalHours: 6, jitterPercent: 15, alignToDay: false, phase: { kind: "off" }, lastRun: null }]);
   });
 
   it("still answers when the worker is down", async () => {
@@ -228,7 +229,7 @@ describe("trial", () => {
     let release!: () => void;
     worker.collectFor.set(ME, () => new Promise((r) => (release = () => r(fetched("2026-02-01T00:00:00.000Z", ["3", "2", "1"], ["5"])))));
     await enable();
-    await collector.setAuto(ME, { enabled: false, via: "self", intervalHours: 6, jitterPercent: 15 });
+    await collector.setAuto(ME, { enabled: false, via: "self", intervalHours: 6, jitterPercent: 15, alignToDay: false });
     release();
     await collector.settled();
     expect((await autoOf()).phase).toEqual({ kind: "off" });
@@ -288,21 +289,38 @@ describe("scheduled collection", () => {
 
   it("reschedules from the last run when the interval changes", async () => {
     clock = new Date("2026-02-01T01:00:00.000Z");
-    expect((await collector.setAuto(ME, { enabled: true, via: "self", intervalHours: 24, jitterPercent: 15 })).phase).toEqual({ kind: "on", nextRunAt: "2026-02-02T00:00:00.000Z" });
+    expect((await collector.setAuto(ME, { enabled: true, via: "self", intervalHours: 24, jitterPercent: 15, alignToDay: false })).phase).toEqual({ kind: "on", nextRunAt: "2026-02-02T00:00:00.000Z" });
+  });
+
+  it("aligns to whole hours in the configured time zone when asked, pushing jitter only later", async () => {
+    setTimeZone(db, "Asia/Shanghai");
+    // 上次采集（试跑）在 00:00Z，即上海 08:00；过半个间隔是 11:00，之后第一个 6 小时的整点是上海 12:00 = 04:00Z。
+    const exact = createCollector(db, worker, { now: () => clock, random: () => 0 });
+    clock = new Date("2026-02-01T01:00:00.000Z");
+    expect(await exact.setAuto(ME, { enabled: true, via: "self", intervalHours: 6, jitterPercent: 0, alignToDay: true })).toMatchObject({
+      alignToDay: true,
+      phase: { kind: "on", nextRunAt: "2026-02-01T04:00:00.000Z" },
+    });
+    // 浮动只往后：random 取一半，25% 的一半是 45 分钟。
+    const late = createCollector(db, worker, { now: () => clock, random: () => 0.5 });
+    expect((await late.setAuto(ME, { enabled: true, via: "self", intervalHours: 6, jitterPercent: 25, alignToDay: true })).phase).toEqual({
+      kind: "on",
+      nextRunAt: "2026-02-01T04:45:00.000Z",
+    });
   });
 
   it("schedules with the account's own jitter", async () => {
     // 同一个库，random 取最小值：下次时间 = 上次 + 间隔 ×（1 − 浮动）。上次采集在 00:00（试跑）。
     const early = createCollector(db, worker, { now: () => clock, random: () => 0 });
     clock = new Date("2026-02-01T01:00:00.000Z");
-    expect(await early.setAuto(ME, { enabled: true, via: "self", intervalHours: 6, jitterPercent: 25 })).toMatchObject({
+    expect(await early.setAuto(ME, { enabled: true, via: "self", intervalHours: 6, jitterPercent: 25, alignToDay: false })).toMatchObject({
       jitterPercent: 25,
       phase: { kind: "on", nextRunAt: "2026-02-01T04:30:00.000Z" },
     });
-    expect((await early.setAuto(ME, { enabled: true, via: "self", intervalHours: 6, jitterPercent: 0 })).phase).toEqual({ kind: "on", nextRunAt: "2026-02-01T06:00:00.000Z" });
+    expect((await early.setAuto(ME, { enabled: true, via: "self", intervalHours: 6, jitterPercent: 0, alignToDay: false })).phase).toEqual({ kind: "on", nextRunAt: "2026-02-01T06:00:00.000Z" });
 
     // 定时采集开始时也按这个账号的浮动算。
-    await early.setAuto(ME, { enabled: true, via: "self", intervalHours: 6, jitterPercent: 10 });
+    await early.setAuto(ME, { enabled: true, via: "self", intervalHours: 6, jitterPercent: 10, alignToDay: false });
     clock = new Date("2026-02-01T06:00:00.000Z");
     worker.collectFor.set(ME, fetched("2026-02-01T06:00:00.000Z", ["3", "2", "1"], ["5"]));
     early.tick();
@@ -386,7 +404,7 @@ describe("task center", () => {
 
 describe("collecting through the alt pool", () => {
   const OTHER = "200";
-  const enableAlt = (accountId = ME) => collector.setAuto(accountId, { enabled: true, via: "alt", intervalHours: 6, jitterPercent: 15 });
+  const enableAlt = (accountId = ME) => collector.setAuto(accountId, { enabled: true, via: "alt", intervalHours: 6, jitterPercent: 15, alignToDay: false });
   const protectedError = () => new WorkerRejected(502, "@me 是锁推账号，小号看不到它的列表。", "protected");
 
   beforeEach(() => {
@@ -441,10 +459,10 @@ describe("collecting through the alt pool", () => {
     await collector.settled();
     collector.confirmTrial(ME);
 
-    await expectRejected(collector.setAuto(ME, { enabled: true, via: "self", intervalHours: 6, jitterPercent: 15 }), "no-login");
+    await expectRejected(collector.setAuto(ME, { enabled: true, via: "self", intervalHours: 6, jitterPercent: 15, alignToDay: false }), "no-login");
     expect((await autoOf()).via).toBe("alt");
     worker.logins.push(selfLogin(ME, "me"));
-    expect(await collector.setAuto(ME, { enabled: true, via: "self", intervalHours: 6, jitterPercent: 15 })).toMatchObject({ via: "self", phase: { kind: "on" } });
+    expect(await collector.setAuto(ME, { enabled: true, via: "self", intervalHours: 6, jitterPercent: 15, alignToDay: false })).toMatchObject({ via: "self", phase: { kind: "on" } });
 
     clock = new Date("2026-02-01T06:00:00.000Z");
     worker.collectFor.set(ME, fetched("2026-02-01T06:00:00.000Z", ["3", "2", "1"], ["5"]));
@@ -590,7 +608,7 @@ describe("tracking a public account by handle", () => {
     await collector.previewAccount("someone");
     collector.addAccount(SOMEONE);
     worker.collectFor.set(SOMEONE, theirList("2026-02-01T00:00:00.000Z", ["3", "2", "1"], ["5"]));
-    await collector.setAuto(SOMEONE, { enabled: true, via: "alt", intervalHours: 6, jitterPercent: 15 });
+    await collector.setAuto(SOMEONE, { enabled: true, via: "alt", intervalHours: 6, jitterPercent: 15, alignToDay: false });
     await collector.settled();
     const auto = (await collector.overview()).autoCollect.find((a) => a.accountId === SOMEONE)!;
     expect(auto.phase).toMatchObject({ trial: { status: "ready", result: { previousTakenAt: null, follower: { fetched: 3, followed: 0, unfollowed: 0 } } } });
@@ -604,7 +622,7 @@ describe("tracking a public account by handle", () => {
     worker.collectFor.set(SOMEONE, () => {
       throw new Error("boom");
     });
-    await collector.setAuto(SOMEONE, { enabled: true, via: "alt", intervalHours: 6, jitterPercent: 15 });
+    await collector.setAuto(SOMEONE, { enabled: true, via: "alt", intervalHours: 6, jitterPercent: 15, alignToDay: false });
     await collector.settled();
     collector.deleteAccount(SOMEONE);
     expect(accountExists(db, SOMEONE)).toBe(false);
@@ -620,7 +638,24 @@ describe("tracking a public account by handle", () => {
     await collector.previewAccount("someone");
     collector.addAccount(SOMEONE);
     worker.collectFor.set(SOMEONE, () => new Promise<never>(() => {}));
-    await collector.setAuto(SOMEONE, { enabled: true, via: "alt", intervalHours: 6, jitterPercent: 15 });
+    await collector.setAuto(SOMEONE, { enabled: true, via: "alt", intervalHours: 6, jitterPercent: 15, alignToDay: false });
     await expectRejected(() => collector.deleteAccount(SOMEONE), "busy");
+  });
+});
+
+describe("alignedRunAt", () => {
+  it("picks the first whole-hour slot after half an interval, in the given zone", () => {
+    // 上海 2026-02-01 08:00 采过；每 24 小时：过半个间隔是 20:00，下一个整点是次日 0 点 = 16:00Z。
+    expect(alignedRunAt("2026-02-01T00:00:00.000Z", 24, 0, () => 0, "Asia/Shanghai")).toBe("2026-02-01T16:00:00.000Z");
+    // 每 3 小时，上海 08:00 采过：过半个间隔是 09:30，下一个整点是 12:00 = 04:00Z（不是 09:00）。
+    expect(alignedRunAt("2026-02-01T00:00:00.000Z", 3, 0, () => 0, "Asia/Shanghai")).toBe("2026-02-01T04:00:00.000Z");
+  });
+
+  it("counts slots on the wall clock across a daylight saving change", () => {
+    // 纽约 2026-03-08 凌晨 2 点跳到 3 点。0 点（EST，05:00Z）采过，每 6 小时：下一个是当天 06:00 EDT = 10:00Z。
+    expect(alignedRunAt("2026-03-08T05:00:00.000Z", 6, 0, () => 0, "America/New_York")).toBe("2026-03-08T10:00:00.000Z");
+    // 每 24 小时：3 月 7 日 10:00 EST 采过，下一个是 3 月 8 日 0 点 EST = 05:00Z；再下一个是 3 月 9 日 0 点 EDT = 04:00Z。
+    expect(alignedRunAt("2026-03-07T15:00:00.000Z", 24, 0, () => 0, "America/New_York")).toBe("2026-03-08T05:00:00.000Z");
+    expect(alignedRunAt("2026-03-08T05:00:00.000Z", 24, 0, () => 0, "America/New_York")).toBe("2026-03-09T04:00:00.000Z");
   });
 });

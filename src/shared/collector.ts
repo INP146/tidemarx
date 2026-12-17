@@ -180,6 +180,8 @@ export const autoCollectBodySchema = z.object({
   via: z.enum(COLLECT_VIAS),
   intervalHours: z.union(COLLECT_INTERVALS.map((h) => z.literal(h))),
   jitterPercent: z.union(COLLECT_JITTERS.map((p) => z.literal(p))),
+  /** 对齐到整点：下次采集落在设置的时区里 0 点起每隔一个间隔的整点之后（浮动只往后推）。见 docs/architecture.md「时区」。 */
+  alignToDay: z.boolean(),
 });
 export type AutoCollectBody = z.infer<typeof autoCollectBodySchema>;
 
@@ -256,6 +258,8 @@ export interface AutoCollect {
   via: CollectVia;
   intervalHours: (typeof COLLECT_INTERVALS)[number];
   jitterPercent: (typeof COLLECT_JITTERS)[number];
+  /** 对齐到整点（见 autoCollectBodySchema）。 */
+  alignToDay: boolean;
   /** off：关闭（默认）；trial：已打开，等试跑结果确认；on：定时采集中。 */
   phase: { kind: "off" } | { kind: "trial"; trial: TrialState } | { kind: "on"; nextRunAt: string };
   /** skipped：走小号池时对方锁推了，这次没采（不算失败）。 */

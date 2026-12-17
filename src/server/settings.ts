@@ -5,7 +5,7 @@ import type { DB } from "./db";
 export const serverTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /**
- * 全站设置。时区：按哪个时区算日子（概览的分段、日期范围，以后采集对齐到整点），浏览器和服务器都用这一个，
+ * 全站设置。时区：按哪个时区算日子（日期的显示、日期范围、概览的分段，以及采集对齐到整点），浏览器和服务器都用这一个，
  * 不各用各的本地时间。没设过就跟着服务器的时区。见 docs/architecture.md「时区」。
  */
 export function getSettings(db: DB): SiteSettings {

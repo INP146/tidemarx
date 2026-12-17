@@ -17,8 +17,10 @@ import {
   type XCookies,
 } from "../shared/collector";
 import { type Snapshot, snapshotSchema } from "../shared/snapshot";
+import { TZDate } from "@date-fns/tz";
 import type { DB } from "./db";
 import { getProfile, profileByHandle, saveProfiles } from "./profiles";
+import { getSettings } from "./settings";
 import type { AccountSummary } from "../shared/api";
 import { accountExists, addAccount, deleteEmptyAccount, ImportRejected, importSnapshot, listAccounts, previewSnapshot } from "./store";
 import {
@@ -66,6 +68,7 @@ interface SettingRow {
   via: CollectVia;
   interval_hours: number;
   jitter_percent: number;
+  align_to_day: 0 | 1;
   phase: Phase;
   next_run_at: string | null;
 }
@@ -106,6 +109,19 @@ const addHours = (iso: string, h: number) => new Date(Date.parse(iso) + h * 3600
 /** 下次采集时间：from + 间隔 ×（1 ± 浮动百分比）。random 返回 [0, 1)。 */
 export const nextRunAt = (from: string, hours: number, jitterPercent: number, random: () => number) =>
   addHours(from, hours * (1 + (jitterPercent / 100) * (2 * random() - 1)));
+
+/**
+ * 对齐到整点的下次采集时间：时区 zone 里 0 点起每隔 hours 小时的整点（间隔都能整除 24），取 from 过了半个间隔之后的第一个，
+ * 再往后浮动 0～浮动百分比个间隔（只往后，不提前，免得落到前一天）。整点按墙上时间算，夏令时那天由 TZDate 处理。
+ * 这样每天的第一次采集总在 0 点刚过，跨 0 点的那个区间基本就是前一天的。见 docs/architecture.md「时区」。
+ */
+export function alignedRunAt(from: string, hours: number, jitterPercent: number, random: () => number, zone: string): string {
+  const earliest = Date.parse(from) + (hours * 3600_000) / 2;
+  const day = new TZDate(earliest, zone);
+  let slot = new TZDate(day.getFullYear(), day.getMonth(), day.getDate(), 0, zone);
+  for (let k = 1; slot.getTime() < earliest; k++) slot = new TZDate(day.getFullYear(), day.getMonth(), day.getDate(), k * hours, zone);
+  return new Date(slot.getTime() + hours * 3600_000 * (jitterPercent / 100) * random()).toISOString();
+}
 
 /** worker 的错误换成给 HTTP 层的错误。 */
 function fromWorker(e: unknown): never {
@@ -161,7 +177,10 @@ export interface CollectorOptions {
 export function createCollector(db: DB, worker: WorkerClient, options: CollectorOptions = {}) {
   const now = () => (options.now ?? (() => new Date()))().toISOString();
   const random = options.random ?? Math.random;
-  const nextRun = (from: string, s: SettingRow) => nextRunAt(from, s.interval_hours, s.jitter_percent, random);
+  const nextRun = (from: string, s: Pick<SettingRow, "interval_hours" | "jitter_percent" | "align_to_day">) =>
+    s.align_to_day
+      ? alignedRunAt(from, s.interval_hours, s.jitter_percent, random, getSettings(db).timeZone)
+      : nextRunAt(from, s.interval_hours, s.jitter_percent, random);
   const pending = new Set<Promise<void>>();
   /** 进行中的采集的最新进度（runId → 进度）。只在内存里：进度是给人看的，不入库。 */
   const progress = new Map<number, CollectProgress>();
@@ -187,10 +206,11 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
   };
 
   const getSetting = (accountId: string): SettingRow =>
-    (db.prepare("SELECT via, interval_hours, jitter_percent, phase, next_run_at FROM auto_collect WHERE account_id = ?").get(accountId) as SettingRow | undefined) ?? {
+    (db.prepare("SELECT via, interval_hours, jitter_percent, align_to_day, phase, next_run_at FROM auto_collect WHERE account_id = ?").get(accountId) as SettingRow | undefined) ?? {
       via: DEFAULT_VIA,
       interval_hours: DEFAULT_INTERVAL,
       jitter_percent: DEFAULT_JITTER,
+      align_to_day: 0,
       phase: "off",
       next_run_at: null,
     };
@@ -198,11 +218,11 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
   const putSetting = (accountId: string, s: SettingRow) =>
     db
       .prepare(
-        `INSERT INTO auto_collect (account_id, via, interval_hours, jitter_percent, phase, next_run_at) VALUES (?, ?, ?, ?, ?, ?)
+        `INSERT INTO auto_collect (account_id, via, interval_hours, jitter_percent, align_to_day, phase, next_run_at) VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (account_id) DO UPDATE SET via = excluded.via, interval_hours = excluded.interval_hours, jitter_percent = excluded.jitter_percent,
-           phase = excluded.phase, next_run_at = excluded.next_run_at`,
+           align_to_day = excluded.align_to_day, phase = excluded.phase, next_run_at = excluded.next_run_at`,
       )
-      .run(accountId, s.via, s.interval_hours, s.jitter_percent, s.phase, s.next_run_at);
+      .run(accountId, s.via, s.interval_hours, s.jitter_percent, s.align_to_day, s.phase, s.next_run_at);
 
   const latestRun = (accountId: string, where = "1"): RunRow | undefined =>
     db.prepare(`SELECT * FROM collect_runs WHERE account_id = ? AND ${where} ORDER BY run_id DESC LIMIT 1`).get(accountId) as RunRow | undefined;
@@ -294,6 +314,7 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
       via: s.via,
       intervalHours: asInterval(s.interval_hours),
       jitterPercent: asJitter(s.jitter_percent),
+      alignToDay: s.align_to_day === 1,
       phase:
         s.phase === "trial"
           ? { kind: "trial", trial: trialState(accountId) }
@@ -448,7 +469,7 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
     async setAuto(accountId: string, body: AutoCollectBody): Promise<AutoCollect> {
       requireAccount(accountId);
       const s = getSetting(accountId);
-      const schedule = { via: body.via, interval_hours: body.intervalHours, jitter_percent: body.jitterPercent };
+      const schedule = { via: body.via, interval_hours: body.intervalHours, jitter_percent: body.jitterPercent, align_to_day: body.alignToDay ? 1 : 0 } as const;
       if (body.enabled && (s.phase === "off" || body.via !== s.via)) await requireSource(accountId, body.via);
       if (!body.enabled) {
         putSetting(accountId, { ...schedule, phase: "off", next_run_at: null });
@@ -458,7 +479,7 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
         putSetting(accountId, { ...schedule, phase: "trial", next_run_at: null });
         startRun(accountId, "trial", body.via);
       } else if (s.phase === "on") {
-        // 改间隔或浮动：从上次采集开始重新算，已经过了就尽快采一次。
+        // 改间隔、浮动或对齐：从上次采集开始重新算，已经过了就尽快采一次。
         const last = latestRun(accountId)?.started_at ?? now();
         const next = nextRun(last, { ...s, ...schedule });
         putSetting(accountId, { ...schedule, phase: "on", next_run_at: next < now() ? now() : next });
