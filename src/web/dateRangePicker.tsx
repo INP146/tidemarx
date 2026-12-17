@@ -1,4 +1,4 @@
-// 概览的日期范围选择器，照 X 账号分析页的那个：上面开始、结束两个框（点哪个，下一下就改哪头），
+// 日期范围选择器（概览、变化页），照 X 账号分析页的那个：上面开始、结束两个框（点哪个，下一下就改哪头），
 // 中间上一月、年月菜单、下一月，下面一个月的日历，选中的两头是实心圆，中间连成一条淡色的带，带在一行的两头淡出。
 // 日历网格（键盘操作、读屏标注、周的排法）用 react-day-picker，弹出层和年月菜单用 Base UI，样式在 styles.css 的 .x-date-*。
 import { Popover } from "@base-ui/react/popover";
@@ -34,6 +34,8 @@ export function DateRangePicker(props: {
   value: DateRange;
   active: boolean;
   onChange: (range: DateRange) => void;
+  /** 按钮的样式：概览里是工具栏的圆角按钮（默认），变化页里是和筛选、排列方式一样的图标按钮。 */
+  triggerClassName?: string;
 }) {
   const { bounds, value, onChange } = props;
   const [open, setOpen] = useState(false);
@@ -73,7 +75,7 @@ export function DateRangePicker(props: {
       }}
     >
       <Popover.Trigger
-        className={props.active ? "x-pill x-overview-tool is-active" : "x-pill x-overview-tool"}
+        className={`${props.triggerClassName ?? "x-pill x-overview-tool"}${props.active ? " is-active" : ""}`}
         aria-label="选择日期范围"
         title={`${value.from} – ${value.to}`}
       >

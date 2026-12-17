@@ -11,11 +11,12 @@
 - `src/web/`：前端（React），只在浏览器里跑。类型检查用 `tsconfig.web.json`（有 DOM，没有 Node 类型）。
   - `App.tsx`：入口，先确认已登录（没登录只显示登录页），再进外壳。
   - `shell/`：外壳（照 X 网页版），样式搬自 ArchiveX 的前端，见 `docs/architecture.md`“前端”。`shell.tsx`：布局（左栏、内容区、账号页的右栏）、当前账号、导入归档；`nav.tsx`：导航（左边导航、“追踪账号”按钮和账号切换，手机上的顶栏、底部导航和抽屉）；`trackAccount.tsx`：“追踪一个账号”对话框（按 handle 添加、导入归档，见 `docs/architecture.md`“开始追踪一个账号”）；`routes.tsx`：内容区的路由（wouter）和共用的账号列表；`importArchive.tsx`：读 zip 和导入提示；`collapsingTopbar.ts`：手机上顶栏随滚动收起。
-  - `pages/`：`Login`（登录页，见 `docs/architecture.md`“登录”）、`Overview`（指标、趋势图；最近变化、快照历史在右栏，右栏收起时才放在这里）、`Changes`（全部变化，可筛选）、`Relations`（列表：关注者、正在关注、互关三个 tab）、`User`（某个人的关注、取关记录）、`Welcome`（还没有数据时）、`settings/`（设置页：`Settings.tsx` 是页面本身，自动采集开关在 `autoCollect.tsx`，采集账号的列表在 `logins.tsx`、添加和修改的对话框在 `addLoginDialog.tsx`、`loginDialogs.tsx`，“不再追踪”的确认在 `deleteAccountDialog.tsx`，几处共用的输入框、对话框外壳和提示在 `parts.tsx`；见 `docs/architecture.md`“以后的数据源”；退出登录）、`Tasks`（任务中心：每次采集的进度和结果）。
+  - `pages/`：`Login`（登录页，见 `docs/architecture.md`“登录”）、`Overview`（指标、趋势图；最近变化、快照历史在右栏，右栏收起时才放在这里）、`Changes`（全部变化，可筛选，可限定日期范围或两次快照之间）、`Relations`（列表：关注者、正在关注、互关三个 tab）、`User`（某个人的关注、取关记录）、`Welcome`（还没有数据时）、`settings/`（设置页：`Settings.tsx` 是页面本身，自动采集开关在 `autoCollect.tsx`，采集账号的列表在 `logins.tsx`、添加和修改的对话框在 `addLoginDialog.tsx`、`loginDialogs.tsx`，“不再追踪”的确认在 `deleteAccountDialog.tsx`，几处共用的输入框、对话框外壳和提示在 `parts.tsx`；见 `docs/architecture.md`“以后的数据源”；退出登录）、`Tasks`（任务中心：每次采集的进度和结果）。
   - `aside.tsx`：账号页的右栏（最近变化、快照历史两张卡片；快照历史的时间轴 `SnapshotTimeline` 概览页在右栏收起时也用），布局见 `docs/architecture.md`“前端”。
   - `profiles.tsx`：资料（名字、头像、简介、认证标记）的前端缓存和 `useProfile`、`UserAvatar`、`ProfileBio`，见 `docs/architecture.md`“名字、头像等资料”。
   - `logo.tsx`：标志（左上角、登录页）；`logoShape.ts`：标志的形状，按文件开头的粗细常量算出，favicon 也由它生成（`vite.config.ts`），见 `docs/architecture.md`“前端”。
-  - `dateRangePicker.tsx`：概览的日期范围选择器（照 X 账号分析页的，月历用 react-day-picker，弹出层用 Base UI）。
+  - `dateRangePicker.tsx`：日期范围选择器（概览、变化页；照 X 账号分析页的，月历用 react-day-picker，弹出层用 Base UI）；`overviewData.ts`：日期范围和快照范围对应哪些区间（`intervalsInRange`、`intervalsBetween`，概览和变化页共用）。
+  - `snapshotRangePicker.tsx`：变化页的“两次快照”选择器。
   - `charts.tsx`：图表（recharts）；`segments.ts`：图表按时间分段（快照区间合并成段、趋势取每段最后一点）和快照历史折叠没有变化的快照，纯函数，有测试（类型检查走 `tsconfig.node.json`），见 `docs/architecture.md`“多个数据源混用”；`changes.ts`：把每次快照的变化摊平成列表的行，以及“最近变化”取哪几条；`components.tsx`：共用组件（标题栏、指标格、区块、筛选按钮、X 风格的用户行 `UserCell` 和变化列表、分页等）。
   - `api.ts`：访问 `/api` 的唯一入口和 `useApi`，登录、退出，接口返回“没登录”时通知外壳；`format.ts`：时间区间和数字的显示；`history.ts`：给浏览器历史记站内序号（返回箭头据此决定后退还是去默认页）和离开时的滚动位置，以及放在地址里的页面状态（筛选、翻页）。
   - `styles.css`：全部样式，颜色只在 `:root` 定义，图表也从这里读（风格见 `docs/architecture.md`“前端”）。

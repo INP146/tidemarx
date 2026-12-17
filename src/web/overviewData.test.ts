@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { KindChanges, SnapshotChanges } from "../shared/api";
-import { intervalsInRange } from "./overviewData";
+import { intervalsBetween, intervalsInRange } from "./overviewData";
 
 // 时间按本地时间构造，和日期范围（浏览器本地的日历日）一致，测试不依赖时区。
 const local = (y: number, m: number, d: number, h = 0) => new Date(y, m - 1, d, h).toISOString();
@@ -46,5 +46,21 @@ describe("intervalsInRange", () => {
   it("leaves out the baseline and intervals outside the range", () => {
     expect(ids(intervalsInRange(weekly, { from: "2026-09-01", to: "2026-09-30" }))).toEqual([]);
     expect(ids(intervalsInRange(weekly, { from: "2026-10-23", to: "2026-10-30" }))).toEqual([]);
+  });
+});
+
+describe("intervalsBetween", () => {
+  it("returns the single interval between adjacent snapshots", () => {
+    expect(ids(intervalsBetween(weekly, 3, 4))).toEqual([4]);
+  });
+
+  it("stacks the intervals across snapshots in between", () => {
+    expect(ids(intervalsBetween(weekly, 1, 4))).toEqual([4, 3, 2]);
+  });
+
+  it("is empty when from is not older than to or a snapshot is missing", () => {
+    expect(intervalsBetween(weekly, 4, 2)).toEqual([]);
+    expect(intervalsBetween(weekly, 2, 2)).toEqual([]);
+    expect(intervalsBetween(weekly, 9, 2)).toEqual([]);
   });
 });

@@ -1832,6 +1832,71 @@ p {
   font-size: 13px;
 }
 
+/* 变化页选了日期范围或两次快照时，工具栏下面的一行（src/web/pages/Changes.tsx 的 RangeSummary）。 */
+.x-range-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px calc(var(--content-gutter) - 8px) 8px var(--content-gutter);
+  border-bottom: 1px solid var(--line);
+}
+
+.x-range-summary-text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+}
+
+.x-range-summary-text strong {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.x-range-summary-text > span {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  color: var(--muted);
+}
+
+.x-range-summary-kind .deltas {
+  margin-left: 2px;
+}
+
+/* 两次快照选择器（src/web/snapshotRangePicker.tsx）：两个下拉框上下排，框的样式借日期范围选择器的 .x-date-field。 */
+.x-snapshot-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.x-snapshot-field {
+  position: relative;
+  padding-right: 36px;
+  cursor: pointer;
+}
+
+.x-snapshot-field > svg {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  translate: 0 -50%;
+  color: var(--analytics-tertiary);
+}
+
+.x-snapshot-field[data-popup-open] {
+  border-color: var(--analytics-blue);
+}
+
+/* 起点只能比终点早、终点只能比起点晚，其余的选项变灰。 */
+.x-overview-select-item[data-disabled] {
+  opacity: 0.4;
+  cursor: default;
+}
+
 /* ---- 表格（用网格排的行，和 ArchiveX 的任务列表一样） ---- */
 
 .x-list-head,

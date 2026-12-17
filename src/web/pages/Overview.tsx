@@ -75,7 +75,7 @@ function Overview({ account, snapshots }: { account: AccountSummary; snapshots: 
   }) : snapshots;
   const latest = chartSnapshots[0];
   const oldest = chartSnapshots.at(-1);
-  // 增减按区间算：和所选日子有重叠的区间都算（取并集），所以首尾可能伸出范围一点。
+  // 增减按区间算：和所选日子有重叠的区间都算（取并集，变化页的日期范围也是这样），所以首尾可能伸出范围一点。
   const intervals = intervalsInRange(snapshots, dates);
   const intervalEnd = intervals[0];
   const intervalStart = snapshots.find((s) => s.takenAt === intervals.at(-1)?.previousTakenAt);
