@@ -46,7 +46,7 @@ export interface KindChanges {
 
 /**
  * 一次快照带来的变化。GET /api/accounts/:id/snapshots 的每一项，
- * 也是 POST /api/snapshots 成功时的响应。
+ * 也是 POST /api/snapshots 导入成功时响应里的 changes。
  */
 export interface SnapshotChanges {
   snapshotId: number;
@@ -59,6 +59,42 @@ export interface SnapshotChanges {
   follower: KindChanges;
   following: KindChanges;
 }
+
+/**
+ * 核对一份比最新快照更早的快照（归档）时，某一种关系的结果。“没变过的人”是前后两次快照之间关系没变的人，
+ * 这份快照必须和他们一致；变过的人在不在都说得通。
+ */
+export interface KindCheck {
+  /** 这份快照里的人数。 */
+  total: number;
+  /** 拿来比的“没变过的人”（前后都在列表里的）人数。 */
+  compared: number;
+  /** 前后两次快照之间变过的人数，不检查。 */
+  changed: number;
+  /** 没变过、前后都在，这份快照里却没有的人。 */
+  missing: string[];
+  /** 这份快照里有，前后两份列表里都没有的人。 */
+  extra: string[];
+  /** 没变过的人在这份快照里的相对顺序和记录一致。 */
+  orderMatches: boolean;
+}
+
+/** 核对的结果：快照的时间落在 previousTakenAt 和 nextTakenAt 这两次快照之间。什么都不写入。 */
+export interface SnapshotCheck {
+  takenAt: string;
+  previousTakenAt: string;
+  nextTakenAt: string;
+  /** 两种关系都没有缺的、多的，顺序也一致。 */
+  consistent: boolean;
+  follower: KindCheck;
+  following: KindCheck;
+}
+
+/**
+ * POST /api/snapshots 成功时的响应：比最新快照新的照常导入；更早的只核对，不写事件
+ * （见 docs/architecture.md「多个数据源混用」）。
+ */
+export type ImportResult = { outcome: "imported"; changes: SnapshotChanges } | { outcome: "checked"; check: SnapshotCheck };
 
 /** GET /api/accounts 的每一项。 */
 export interface AccountSummary {

@@ -15,7 +15,7 @@ import {
   seenEntries,
   seenStates,
   ImportRejected,
-  importSnapshot,
+  importOrCheck,
   listAccounts,
   listSnapshots,
   userHistory,
@@ -58,12 +58,12 @@ export function createApi(db: DB, collector: Collector, profiles: Profiles, auth
     return c.json({ ok: true, snapshots: n });
   });
 
-  /** 浏览器上传的归档快照。采集服务拉到的快照由 collector 在后端直接导入，比对和写入是同一份 importSnapshot。 */
+  /** 浏览器上传的归档快照：比最新快照新的导入，更早的只核对。采集服务拉到的快照由 collector 在后端直接导入，比对和写入是同一份 importSnapshot。 */
   api.post("/snapshots", async (c) => {
     const parsed = importBodySchema.safeParse(await c.req.json().catch(() => undefined));
     if (!parsed.success) return fail(c, 400, "bad-request", z.prettifyError(parsed.error));
     try {
-      return c.json(importSnapshot(db, parsed.data.snapshot, parsed.data.source));
+      return c.json(importOrCheck(db, parsed.data.snapshot, parsed.data.source));
     } catch (e) {
       if (e instanceof ImportRejected) return fail(c, 409, e.code, e.message);
       throw e;

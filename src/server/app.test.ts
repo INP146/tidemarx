@@ -45,14 +45,26 @@ it("reports healthy once the schema is in place", async () => {
 it("imports a snapshot", async () => {
   const res = await post({ source: "archive", snapshot });
   expect(res.status).toBe(200);
-  expect(await res.json()).toMatchObject({ baseline: true, follower: { total: 2, followed: [] } });
+  expect(await res.json()).toMatchObject({ outcome: "imported", changes: { baseline: true, follower: { total: 2, followed: [] } } });
 });
 
-it("returns 409 for a snapshot that is not newer", async () => {
+it("returns 409 for a snapshot taken at the same time as one already imported", async () => {
   await post({ source: "archive", snapshot });
   const res = await post({ source: "archive", snapshot });
   expect(res.status).toBe(409);
-  expect(await res.json()).toMatchObject({ error: "not-newer" });
+  expect(await res.json()).toMatchObject({ error: "duplicate" });
+});
+
+it("only checks an archive older than the latest snapshot", async () => {
+  const at = (takenAt: string, followers: string[]) => ({ source: "archive", snapshot: { ...snapshot, takenAt, followers } });
+  await post(at("2026-01-01T00:00:00Z", ["2", "1"]));
+  await post(at("2026-03-01T00:00:00Z", ["3", "2", "1"]));
+  const res = await post(at("2026-02-01T00:00:00Z", ["2", "1"]));
+  expect(res.status).toBe(200);
+  expect(await res.json()).toMatchObject({ outcome: "checked", check: { consistent: true, nextTakenAt: "2026-03-01T00:00:00.000Z" } });
+  const older = await post(at("2025-12-01T00:00:00Z", ["1"]));
+  expect(older.status).toBe(409);
+  expect(await older.json()).toMatchObject({ error: "before-first" });
 });
 
 it("validates the body", async () => {

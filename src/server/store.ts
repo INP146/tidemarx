@@ -1,9 +1,12 @@
 import type {
   AccountSummary,
+  ImportResult,
   KindChanges,
+  KindCheck,
   RelationEntry,
   RelationState,
   SnapshotChanges,
+  SnapshotCheck,
   SnapshotSource,
   UserEvent,
   UserHistory,
@@ -12,18 +15,26 @@ import type { RelationKind, Snapshot } from "../shared/snapshot";
 import type { DB } from "./db";
 import { diffLists, type ListDiff } from "./diff";
 
-/** 当前列表，带上每个人最近一次关注的时间区间。越靠前越晚关注。 */
-export function currentEntries(db: DB, accountId: string, kind: RelationKind): RelationEntry[] {
+/**
+ * 当前列表，带上每个人最近一次关注的时间区间。越靠前越晚关注。
+ * 给了 until 时是那一刻的列表：只重放那时及以前的快照写下的事件（不属于快照的事件按 not_after 算）。
+ */
+export function currentEntries(db: DB, accountId: string, kind: RelationKind, until?: string): RelationEntry[] {
   const rows = db
     .prepare(
       `SELECT user_id, not_before, not_after FROM (
          SELECT user_id, type, seq, not_before, not_after,
                 ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY seq DESC) AS rn
-         FROM events WHERE account_id = ? AND kind = ?
+         FROM events
+         WHERE account_id = @account AND kind = @kind AND (
+           @until IS NULL
+           OR snapshot_id IN (SELECT snapshot_id FROM snapshots WHERE account_id = @account AND taken_at <= @until)
+           OR (snapshot_id IS NULL AND not_after <= @until)
+         )
        ) WHERE rn = 1 AND type = 'follow'
        ORDER BY seq DESC`,
     )
-    .all(accountId, kind) as { user_id: string; not_before: string | null; not_after: string }[];
+    .all({ account: accountId, kind, until: until ?? null }) as { user_id: string; not_before: string | null; not_after: string }[];
   return rows.map((r) => ({ userId: r.user_id, notBefore: r.not_before, notAfter: r.not_after }));
 }
 
@@ -104,14 +115,15 @@ export function seenStates(db: DB, accountId: string): Map<string, SeenState> {
   return result;
 }
 
-/** 当前列表：每个人最近一条事件是 follow 的那些，越靠前越晚关注。 */
-export function currentList(db: DB, accountId: string, kind: RelationKind): string[] {
-  return currentEntries(db, accountId, kind).map((e) => e.userId);
+/** 当前列表（给了 until 时是那一刻的）：每个人最近一条事件是 follow 的那些，越靠前越晚关注。 */
+export function currentList(db: DB, accountId: string, kind: RelationKind, until?: string): string[] {
+  return currentEntries(db, accountId, kind, until).map((e) => e.userId);
 }
 
 export class ImportRejected extends Error {
   constructor(
-    readonly code: "not-newer",
+    /** not-newer：时间不比最新快照晚（导入）；duplicate：同一时刻已经有快照；before-first：比第一次快照还早，没法核对。 */
+    readonly code: "not-newer" | "duplicate" | "before-first",
     message: string,
   ) {
     super(message);
@@ -138,12 +150,9 @@ export function importSnapshot(db: DB, snapshot: Snapshot, source: SnapshotSourc
         .pluck()
         .get(accountId) as string | null) ?? null;
     if (previousTakenAt !== null && takenAt <= previousTakenAt) {
-      throw new ImportRejected(
-        "not-newer",
-        takenAt === previousTakenAt
-          ? `这份快照（${takenAt}）已经导入过了`
-          : `这份快照（${takenAt}）比已导入的最新快照（${previousTakenAt}）更早，暂不支持补导历史`,
-      );
+      throw takenAt === previousTakenAt
+        ? new ImportRejected("duplicate", `这份快照（${takenAt}）已经导入过了`)
+        : new ImportRejected("not-newer", `这份快照（${takenAt}）比已导入的最新快照（${previousTakenAt}）更早`);
     }
 
     const diffs = {} as Record<RelationKind, ListDiff>;
@@ -183,6 +192,79 @@ export function importSnapshot(db: DB, snapshot: Snapshot, source: SnapshotSourc
     // 返回值和时间线用同一个函数从事件算出，不用 diff 的结果另算一份。
     return snapshotChanges(db, accountId, snapshotId)!;
   })();
+}
+
+/**
+ * 浏览器上传的归档：比最新快照新就照常导入；更早的（开了频繁采集后，归档下载下来时总比最新的采集早）
+ * 只拿来核对，不写事件。见 docs/architecture.md「多个数据源混用」。
+ */
+export function importOrCheck(db: DB, snapshot: Snapshot, source: SnapshotSource): ImportResult {
+  const accountId = snapshot.account.id;
+  const takenAt = iso(snapshot.takenAt);
+  const latest = db.prepare("SELECT MAX(taken_at) FROM snapshots WHERE account_id = ?").pluck().get(accountId) as string | null;
+  if (latest === null || takenAt > latest) return { outcome: "imported", changes: importSnapshot(db, snapshot, source) };
+  return { outcome: "checked", check: checkSnapshot(db, snapshot) };
+}
+
+/**
+ * 核对一份比最新快照更早的快照，不写任何东西。取它前后两次快照时的列表（重放事件得出）：
+ * 两次之间关系没变过的人，这份快照必须和它们一致（在不在、相对顺序）；变过的人（后一次快照写下了事件的）
+ * 在不在都说得通，只要求他出现在前后至少一份列表里。
+ */
+export function checkSnapshot(db: DB, snapshot: Snapshot): SnapshotCheck {
+  const accountId = snapshot.account.id;
+  const takenAt = iso(snapshot.takenAt);
+  const at = (op: "<" | ">" | "=") =>
+    db
+      .prepare(
+        `SELECT snapshot_id AS id, taken_at AS takenAt FROM snapshots WHERE account_id = ? AND taken_at ${op} ?
+         ORDER BY taken_at ${op === ">" ? "ASC" : "DESC"} LIMIT 1`,
+      )
+      .get(accountId, takenAt) as { id: number; takenAt: string } | undefined;
+  if (at("=")) throw new ImportRejected("duplicate", `这份快照（${takenAt}）已经导入过了`);
+  const previous = at("<");
+  const next = at(">");
+  if (!next) throw new Error("内部错误：核对的快照不比最新快照早");
+  if (!previous) {
+    throw new ImportRejected("before-first", `这份快照（${takenAt}）比这个账号的第一次快照（${next.takenAt}）还早，没有更早的记录可以核对`);
+  }
+
+  const changedRows = db
+    .prepare("SELECT DISTINCT kind, user_id FROM events WHERE snapshot_id = ?")
+    .all(next.id) as { kind: RelationKind; user_id: string }[];
+  const check = (kind: RelationKind): KindCheck => {
+    const changed = new Set(changedRows.filter((r) => r.kind === kind).map((r) => r.user_id));
+    const before = new Set(currentList(db, accountId, kind, previous.takenAt));
+    const after = currentList(db, accountId, kind, next.takenAt);
+    const afterSet = new Set(after);
+    const got = listOf(snapshot, kind);
+    const gotSet = new Set(got);
+    // 没变过的人在前后两份列表里一样，按后一份的顺序。
+    const steady = after.filter((id) => !changed.has(id));
+    const steadySet = new Set(steady);
+    // 顺序只比两边都有的人，缺的人由 missing 报。
+    const steadyInGot = got.filter((id) => steadySet.has(id));
+    const steadyKept = steady.filter((id) => gotSet.has(id));
+    return {
+      total: got.length,
+      compared: steady.length,
+      changed: changed.size,
+      missing: steady.filter((id) => !gotSet.has(id)),
+      extra: got.filter((id) => !before.has(id) && !afterSet.has(id)),
+      orderMatches: steadyInGot.every((id, i) => id === steadyKept[i]),
+    };
+  };
+  const follower = check("follower");
+  const following = check("following");
+  const ok = (c: KindCheck) => c.missing.length === 0 && c.extra.length === 0 && c.orderMatches;
+  return {
+    takenAt,
+    previousTakenAt: previous.takenAt,
+    nextTakenAt: next.takenAt,
+    consistent: ok(follower) && ok(following),
+    follower,
+    following,
+  };
 }
 
 class Rollback extends Error {}

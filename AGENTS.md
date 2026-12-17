@@ -23,7 +23,7 @@
   - `cli.ts`：`tidemarx` 命令的入口，分发子命令（`commands/` 里各个命令），由家目录得出路径后交给各命令（见 `docs/install.md`“统一的命令”）。留在顶层：打包后是 `dist/server/cli.js`，启动器和 npm 脚本都按这个位置找它。
   - `paths.ts`：家目录（`TIDEMARX_HOME`，默认 `~/.tidemarx`）和其中数据库、worker 数据、socket、日志的位置，只在这里算（见 `docs/install.md`“家目录”）；还有代码的根目录和 worker 用的 Python。留在顶层：`CODE_ROOT` 按这个文件到仓库根目录的层数算，和 `dist/server/` 一样是两层。
   - `app.ts`：所有 `/api` 路由（除登录接口外都要先登录；导入和读取，列表见 `docs/architecture.md`“读取接口”；采集见“以后的数据源”），数据库和采集服务从外面传进来，测试时传内存数据库和假 worker。写请求经过 Hono 的 CSRF 中间件。
-  - `store.ts`：读写事件：`currentList`（从事件算出当前列表）、`importSnapshot`（比对、写入、核对，在一个事务里完成），以及读取接口用的查询（快照时间线、账号汇总、单人历史）。`previewSnapshot` 是只比对不写入的导入（试跑用，同一条代码路径，算完回滚）。
+  - `store.ts`：读写事件：`currentList`（从事件算出当前列表）、`importSnapshot`（比对、写入、核对，在一个事务里完成），以及读取接口用的查询（快照时间线、账号汇总、单人历史）。`previewSnapshot` 是只比对不写入的导入（试跑用，同一条代码路径，算完回滚）。`importOrCheck` 是浏览器上传归档的入口：比最新快照新就导入，更早的交给 `checkSnapshot` 只核对。
   - `auth.ts`：登录：密码哈希（scrypt）、会话、登录失败限速、`/api/auth/*` 路由和其余接口前的检查（见 `docs/architecture.md`“登录”）。
   - `profiles.ts`：资料：存采集顺带拿到的资料，缺的排队交给 worker 逐个查（去重、限制重查）。
   - `collector.ts`：自动采集：开关、试跑、确认、定时采集，采集账号的增删（转给 worker）。

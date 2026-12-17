@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { type ApiError, type AuthStatus, type ImportBody, type LoginBody, type SnapshotChanges, UNAUTHORIZED } from "../shared/api";
+import { type ApiError, type AuthStatus, type ImportBody, type LoginBody, type ImportResult, UNAUTHORIZED } from "../shared/api";
 import type { Snapshot } from "../shared/snapshot";
 
 // 前端访问 /api 的唯一入口。接口类型都来自 src/shared/api.ts。
@@ -39,7 +39,7 @@ function fallbackMessage(status: number): string {
 export const getJson = <T>(path: string) => request<T>(path);
 
 export const uploadSnapshot = (snapshot: Snapshot) =>
-  request<SnapshotChanges>("/snapshots", {
+  request<ImportResult>("/snapshots", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ source: "archive", snapshot } satisfies ImportBody),

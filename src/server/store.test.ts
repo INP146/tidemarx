@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Snapshot } from "../shared/snapshot";
 import { type DB, openDatabase } from "./db";
-import { currentList, ImportRejected, importSnapshot, listAccounts, listSnapshots, mutualEntries, seenEntries, seenStates, userHistory } from "./store";
+import { checkSnapshot, currentList, ImportRejected, importOrCheck, importSnapshot, listAccounts, listSnapshots, mutualEntries, seenEntries, seenStates, userHistory } from "./store";
 
 let db: DB;
 beforeEach(() => {
@@ -97,6 +97,70 @@ describe("importSnapshot", () => {
     importSnapshot(db, { ...snap("2026-01-01T00:00:00Z", ["2"]), account: { id: "200", username: "alt", displayName: "" } }, "archive");
     expect(currentList(db, "100", "follower")).toEqual(["1"]);
     expect(currentList(db, "200", "follower")).toEqual(["2"]);
+  });
+});
+
+describe("importOrCheck", () => {
+  const history = () => {
+    importSnapshot(db, snap("2026-01-01T00:00:00Z", ["3", "2", "1"], ["8"]), "archive");
+    // 1 月到 3 月：4 新关注，2 取关，1 取关又关注；正在关注没变。
+    importSnapshot(db, snap("2026-03-01T00:00:00Z", ["1", "4", "3"], ["8"]), "archive");
+  };
+
+  it("imports a snapshot newer than the latest one", () => {
+    history();
+    const r = importOrCheck(db, snap("2026-04-01T00:00:00Z", ["5", "1", "4", "3"], ["8"]), "archive");
+    expect(r).toMatchObject({ outcome: "imported", changes: { follower: { followed: ["5"] } } });
+  });
+
+  it("checks an older snapshot against the lists around it and writes nothing", () => {
+    history();
+    const n = events().length;
+    // 2 月时 4 已经关注、2 还没取关、1 还没取关又关注：变过的人在不在都说得通。
+    const r = importOrCheck(db, snap("2026-02-01T00:00:00Z", ["4", "3", "2", "1"], ["8"]), "archive");
+    expect(r).toEqual({
+      outcome: "checked",
+      check: {
+        takenAt: "2026-02-01T00:00:00.000Z",
+        previousTakenAt: "2026-01-01T00:00:00.000Z",
+        nextTakenAt: "2026-03-01T00:00:00.000Z",
+        consistent: true,
+        follower: { total: 4, compared: 1, changed: 3, missing: [], extra: [], orderMatches: true },
+        following: { total: 1, compared: 1, changed: 0, missing: [], extra: [], orderMatches: true },
+      },
+    });
+    expect(events()).toHaveLength(n);
+    expect(db.prepare("SELECT COUNT(*) FROM snapshots").pluck().get()).toBe(2);
+  });
+
+  it("reports people who never changed but are missing, people nobody recorded, and a different order", () => {
+    importSnapshot(db, snap("2026-01-01T00:00:00Z", ["3", "2", "1"]), "archive");
+    importSnapshot(db, snap("2026-03-01T00:00:00Z", ["4", "3", "2", "1"]), "archive");
+    const missing = checkSnapshot(db, snap("2026-02-01T00:00:00Z", ["3", "1"]));
+    expect(missing.consistent).toBe(false);
+    expect(missing.follower).toMatchObject({ missing: ["2"], extra: [], orderMatches: true });
+    const extra = checkSnapshot(db, snap("2026-02-01T00:00:00Z", ["9", "3", "2", "1"]));
+    expect(extra.follower).toMatchObject({ missing: [], extra: ["9"], orderMatches: true });
+    const order = checkSnapshot(db, snap("2026-02-01T00:00:00Z", ["2", "3", "1"]));
+    expect(order.follower).toMatchObject({ missing: [], extra: [], orderMatches: false });
+  });
+
+  it("uses the lists right before and after, not the first and latest", () => {
+    importSnapshot(db, snap("2026-01-01T00:00:00Z", ["1"]), "archive");
+    importSnapshot(db, snap("2026-02-01T00:00:00Z", ["2", "1"]), "archive");
+    importSnapshot(db, snap("2026-04-01T00:00:00Z", ["3", "2"]), "archive");
+    importSnapshot(db, snap("2026-05-01T00:00:00Z", ["3", "2"]), "archive");
+    // 3 月：2 已经在（2 月之前就关注了），1 和 3 在这段里变过。
+    const r = checkSnapshot(db, snap("2026-03-01T00:00:00Z", ["2", "1"]));
+    expect(r).toMatchObject({ previousTakenAt: "2026-02-01T00:00:00.000Z", nextTakenAt: "2026-04-01T00:00:00.000Z", consistent: true });
+    expect(r.follower).toMatchObject({ compared: 1, changed: 2 });
+    expect(checkSnapshot(db, snap("2026-03-01T00:00:00Z", ["1"])).follower.missing).toEqual(["2"]);
+  });
+
+  it("rejects a duplicate and a snapshot older than the first one", () => {
+    history();
+    expect(() => importOrCheck(db, snap("2026-01-01T00:00:00Z", ["1"]), "archive")).toThrow(/已经导入过了/);
+    expect(() => importOrCheck(db, snap("2025-12-01T00:00:00Z", ["1"]), "archive")).toThrow(/第一次快照/);
   });
 });
 

@@ -45,8 +45,8 @@ export function Shell({ onImported }: { onImported: () => void }) {
       setImp({ status: "working", step: `正在读取 ${file.name}…` });
       const snapshot = await readZip(file);
       setImp({ status: "working", step: `正在导入 @${snapshot.account.username}…` });
-      const changes = await uploadSnapshot(snapshot);
-      setImp({ status: "done", snapshot, changes });
+      const result = await uploadSnapshot(snapshot);
+      setImp({ status: "done", snapshot, result });
       onImported();
       navigate(`/accounts/${snapshot.account.id}`);
     } catch (e) {
