@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Snapshot } from "../shared/snapshot";
 import { type Collector, CollectorError, createCollector, looksComplete, nextRunAt } from "./collector";
 import { type DB, openDatabase } from "./db";
+import { saveProfiles } from "./profiles";
 import { accountExists, importSnapshot, listSnapshots } from "./store";
 import { altLogin, FakeWorker, selfLogin } from "./worker/testing/fakeWorker";
 import { type CollectResult, WorkerRejected } from "./worker/worker";
@@ -538,41 +539,51 @@ describe("tracking a public account by handle", () => {
     worker.known.set(SOMEONE, someone);
   });
 
-  it("shows who the handle is before tracking, without writing anything", async () => {
-    expect(await collector.previewAccount("someone")).toEqual({
-      userId: SOMEONE,
-      username: "Someone",
-      displayName: "Someone",
-      avatarUrl: null,
-      protected: false,
-      description: "bio",
-      descriptionLinks: [],
-      verified: null,
+  it("asks X when nothing is known locally, and keeps what it found", async () => {
+    const preview = await collector.previewAccount("someone");
+    expect(preview).toMatchObject({
+      source: "x",
       followersCount: 311,
       friendsCount: 102,
       tracked: false,
+      profile: { userId: SOMEONE, username: "Someone", description: "bio", status: "ok", seenAt: "2026-02-01T00:00:00.000Z" },
     });
-    expect(accountExists(db, SOMEONE)).toBe(false);
+    expect(accountExists(db, SOMEONE)).toBe(false); // 只存了资料，还没追踪
+    expect(db.prepare("SELECT username FROM profiles WHERE user_id = ?").pluck().get(SOMEONE)).toBe("Someone");
     await expectRejected(collector.previewAccount("nobody"), "no-such-user");
     worker.down = true;
-    await expect(collector.previewAccount("someone")).rejects.toMatchObject({ status: 503 });
+    await expect(collector.previewAccount("nobody")).rejects.toMatchObject({ status: 503 });
   });
 
-  it("tracks the previewed account on confirm, without asking X again", async () => {
+  it("answers from local profiles first, unless asked to check X", async () => {
+    saveProfiles(db, [someone], "2026-01-15T00:00:00.000Z"); // 比如采集时见过这个人
+    expect(await collector.previewAccount("SOMEONE")).toMatchObject({
+      source: "local",
+      followersCount: null,
+      profile: { userId: SOMEONE, seenAt: "2026-01-15T00:00:00.000Z" },
+    });
+    expect(worker.byHandleCalls).toEqual([]);
+    expect(await collector.previewAccount("someone", true)).toMatchObject({ source: "x", profile: { seenAt: "2026-02-01T00:00:00.000Z" } });
+    expect(worker.byHandleCalls).toEqual(["someone"]);
+  });
+
+  it("takes the most recently seen holder of a handle, and skips people gone from X", async () => {
+    const OLD = "1800000000000000002";
+    saveProfiles(db, [{ ...someone, id: OLD }], "2025-06-01T00:00:00.000Z"); // 以前用过这个 handle 的人
+    saveProfiles(db, [someone], "2026-01-15T00:00:00.000Z");
+    expect((await collector.previewAccount("someone")).profile.userId).toBe(SOMEONE);
+    db.prepare("UPDATE profiles SET status = 'unavailable' WHERE user_id IN (?, ?)").run(OLD, SOMEONE);
+    expect((await collector.previewAccount("someone")).source).toBe("x");
+  });
+
+  it("tracks a looked-up account on confirm from its stored profile, without asking X again", async () => {
+    await expectRejected(() => collector.addAccount(SOMEONE), "not-looked-up");
     await collector.previewAccount("someone");
     const added = collector.addAccount(SOMEONE);
     expect(added).toEqual({ id: SOMEONE, username: "Someone", displayName: "Someone", snapshots: 0, lastTakenAt: null, followers: 0, following: 0 });
     expect(worker.byHandleCalls).toEqual(["someone"]);
-    expect(db.prepare("SELECT username FROM profiles WHERE user_id = ?").pluck().get(SOMEONE)).toBe("Someone");
     expect((await collector.previewAccount("someone")).tracked).toBe(true);
     await expectRejected(() => collector.addAccount(SOMEONE), "exists");
-  });
-
-  it("asks for a fresh lookup when the preview is missing or stale", async () => {
-    await expectRejected(() => collector.addAccount(SOMEONE), "preview-expired");
-    await collector.previewAccount("someone");
-    clock = new Date(clock.getTime() + 11 * 60_000);
-    await expectRejected(() => collector.addAccount(SOMEONE), "preview-expired");
   });
 
   it("uses the first collection as the baseline", async () => {

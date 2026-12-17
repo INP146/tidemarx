@@ -1,32 +1,17 @@
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { type FormEvent, useEffect, useState } from "react";
 import { FiExternalLink } from "react-icons/fi";
-import type { AccountSummary, UserProfile } from "../../../shared/api";
+import type { AccountSummary } from "../../../shared/api";
 import { type AccountPreview, handleSchema, normalizeHandle } from "../../../shared/collector";
 import { errorMessage, sendJson } from "../../api";
 import { xUserUrl } from "../../components";
-import { formatCount } from "../../format";
+import { formatCount, formatTime } from "../../format";
 import { ProfileBio, ProfileMarks, UserAvatar } from "../../profiles";
 import { DialogFrame, Notice } from "./parts";
 
-/** 查到的人按资料的格式交给头像、认证标记、简介这几个共用组件。 */
-const asProfile = (p: AccountPreview): UserProfile => ({
-  userId: p.userId,
-  username: p.username,
-  displayName: p.displayName,
-  avatarUrl: p.avatarUrl,
-  protected: p.protected,
-  description: p.description,
-  descriptionLinks: p.descriptionLinks,
-  verified: p.verified,
-  status: "ok",
-  seenAt: null,
-  checkedAt: new Date().toISOString(),
-});
-
 /**
- * 按 handle 开始追踪一个账号，分两步：先用小号查出这个人给用户看，确认是要找的号再追踪（确认时不再请求 X）。
- * 追踪后在“自动采集”里打开，第一次采集就是起点。
+ * 按 handle 开始追踪一个账号，分两步：先找出这个人给用户看（本地有资料就用本地的，没有才用小号查 X），
+ * 确认是要找的号再追踪（确认时不再请求 X）。追踪后在“自动采集”里打开，第一次采集就是起点。
  */
 export function AddAccountDialog(props: { open: boolean; onOpenChange: (open: boolean) => void; onAdded: (account: AccountSummary) => void }) {
   const [text, setText] = useState("");
@@ -55,12 +40,14 @@ export function AddAccountDialog(props: { open: boolean; onOpenChange: (open: bo
       setBusy(false);
     }
   };
+  const find = (username: string, fromX: boolean) =>
+    void run(async () => setPreview(await sendJson<AccountPreview>("POST", "/collector/accounts/preview", { username, fromX })));
   const lookUp = (e: FormEvent) => {
     e.preventDefault();
-    if (!check.success) return;
-    void run(async () => setPreview(await sendJson<AccountPreview>("POST", "/collector/accounts/preview", { username: handle })));
+    if (check.success) find(handle, false);
   };
-  const track = (p: AccountPreview) => void run(async () => props.onAdded(await sendJson<AccountSummary>("POST", "/collector/accounts", { userId: p.userId })));
+  const track = (p: AccountPreview) =>
+    void run(async () => props.onAdded(await sendJson<AccountSummary>("POST", "/collector/accounts", { userId: p.profile.userId })));
 
   return (
     <DialogFrame open={props.open} onOpenChange={props.onOpenChange} title="追踪一个账号">
@@ -79,7 +66,7 @@ export function AddAccountDialog(props: { open: boolean; onOpenChange: (open: bo
               onChange={(e) => setText(e.target.value)}
             />
             {text.trim() && !check.success && <span className="x-field-hint x-text-danger">{check.error.issues[0]?.message}</span>}
-            <span className="x-field-hint muted">先用小号查一下这个账号，确认是你要找的再追踪。</span>
+            <span className="x-field-hint muted">先找出这个账号，确认是你要找的再追踪。本地见过它就直接显示，没见过才用小号去 X 上查。</span>
           </div>
           {error && <p className="x-form-error">{error}</p>}
           <div className="x-dialog-actions">
@@ -91,11 +78,19 @@ export function AddAccountDialog(props: { open: boolean; onOpenChange: (open: bo
       ) : (
         <div className="x-form">
           <PreviewCard preview={preview} />
+          {preview.source === "local" && (
+            <p className="muted">
+              这是本地存着的资料{preview.profile.seenAt ? `（${formatTime(preview.profile.seenAt)} 看到的）` : ""}，handle 可能已经换了主人。
+              <button type="button" className="x-link-button" disabled={busy} onClick={() => find(preview.profile.username!, true)}>
+                {busy ? "正在查…" : "从 X 重新查"}
+              </button>
+            </p>
+          )}
           {preview.tracked ? (
-            <Notice tone="warn" title={`@${preview.username} 已经在追踪了`}>
+            <Notice tone="warn" title={`@${preview.profile.username} 已经在追踪了`}>
               在“自动采集”里能找到它。
             </Notice>
-          ) : preview.protected ? (
+          ) : preview.profile.protected ? (
             <Notice tone="warn" title="这是锁推账号">
               小号看不到它的列表。追踪后要添加它自己的 cookie，并在“自动采集”里改成用它自己的号；也可以只导入它的归档。
             </Notice>
@@ -118,7 +113,7 @@ export function AddAccountDialog(props: { open: boolean; onOpenChange: (open: bo
 }
 
 function PreviewCard({ preview }: { preview: AccountPreview }) {
-  const profile = asProfile(preview);
+  const { profile } = preview;
   return (
     <div className="x-user-cell x-track-preview">
       <UserAvatar profile={profile} size={48} />
@@ -126,23 +121,25 @@ function PreviewCard({ preview }: { preview: AccountPreview }) {
         <div className="x-user-cell-top">
           <div className="x-user-cell-names">
             <span className="x-user-cell-name">
-              <strong>{preview.displayName || preview.username}</strong>
+              <strong>{profile.displayName || profile.username}</strong>
               <ProfileMarks profile={profile} />
             </span>
             <div className="x-user-cell-sub">
-              <span className="x-user-cell-handle">@{preview.username}</span>
+              <span className="x-user-cell-handle">@{profile.username}</span>
             </div>
           </div>
           <div className="x-user-cell-aside">
-            <a className="x-ext" href={xUserUrl(preview.userId)} target="_blank" rel="noreferrer" title="在 X 上打开" aria-label="在 X 上打开">
+            <a className="x-ext" href={xUserUrl(profile.userId)} target="_blank" rel="noreferrer" title="在 X 上打开" aria-label="在 X 上打开">
               <FiExternalLink />
             </a>
           </div>
         </div>
-        {preview.description && <ProfileBio profile={profile} />}
-        <div className="x-user-cell-meta">
-          <span className="num">{formatCount(preview.friendsCount)}</span> 正在关注 · <span className="num">{formatCount(preview.followersCount)}</span> 关注者
-        </div>
+        {profile.description && <ProfileBio profile={profile} />}
+        {preview.followersCount !== null && preview.friendsCount !== null && (
+          <div className="x-user-cell-meta">
+            <span className="num">{formatCount(preview.friendsCount)}</span> 正在关注 · <span className="num">{formatCount(preview.followersCount)}</span> 关注者
+          </div>
+        )}
       </div>
     </div>
   );

@@ -18,7 +18,7 @@ import {
 } from "../shared/collector";
 import { type Snapshot, snapshotSchema } from "../shared/snapshot";
 import type { DB } from "./db";
-import { saveProfiles } from "./profiles";
+import { getProfile, profileByHandle, saveProfiles } from "./profiles";
 import type { AccountSummary } from "../shared/api";
 import { accountExists, addAccount, deleteEmptyAccount, ImportRejected, importSnapshot, listAccounts, previewSnapshot } from "./store";
 import {
@@ -26,7 +26,6 @@ import {
   type UserByHandleResult,
   type WorkerClient,
   type WorkerLogin,
-  type WorkerProfile,
   WorkerRejected,
   WorkerUnreachable,
 } from "./worker/worker";
@@ -35,8 +34,6 @@ import {
 // 比对和写入都交给 store（previewSnapshot / importSnapshot），这里不另算变化。
 
 export const DEFAULT_VIA: CollectVia = "alt";
-/** 按 handle 查到的人保留多久，等用户确认追踪。 */
-export const PREVIEW_TTL_MS = 10 * 60_000;
 export const DEFAULT_INTERVAL: AutoCollect["intervalHours"] = 6;
 export const DEFAULT_JITTER: AutoCollect["jitterPercent"] = 15;
 
@@ -174,8 +171,6 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
    */
   let altTail: Promise<void> = Promise.resolve();
   const queued = new Set<number>();
-  /** 按 handle 查到、等用户确认追踪的人（用户 ID → 资料和查到的时间）。只在内存里，过期或确认后删掉。 */
-  const previews = new Map<string, { profile: WorkerProfile; at: number }>();
   const inAltQueue = async <T>(runId: number, fn: () => Promise<T>): Promise<T> => {
     const before = altTail;
     let done!: () => void;
@@ -355,8 +350,13 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
       return { worker: worker_, logins, autoCollect: listAccounts(db).map((a) => autoCollect(a.id)) };
     },
 
-    /** 按 handle 查一个人（用小号），给用户确认是不是要追踪的号。查到的资料留一会儿，确认时直接用，不再请求 X。 */
-    async previewAccount(username: string): Promise<AccountPreview> {
+    /**
+     * 按 handle 找一个人，给用户确认是不是要追踪的号。先看本地的资料；本地没有、或者 fromX 时才用小号查 X，
+     * 查到的存进资料（顺带刷新这个人在别处显示的名字、头像），确认时就用它。
+     */
+    async previewAccount(username: string, fromX = false): Promise<AccountPreview> {
+      const local = fromX ? undefined : profileByHandle(db, username);
+      if (local) return { profile: local, source: "local", followersCount: null, friendsCount: null, tracked: accountExists(db, local.userId) };
       let found: UserByHandleResult;
       try {
         found = await worker.userByHandle(username);
@@ -364,32 +364,22 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
         if (e instanceof WorkerRejected && e.status === 404) throw new CollectorError(404, "no-such-user", e.message);
         return fromWorker(e);
       }
-      const { profile } = found;
-      previews.set(profile.id, { profile, at: Date.parse(now()) });
+      saveProfiles(db, [found.profile], now());
       return {
-        userId: profile.id,
-        username: profile.username,
-        displayName: profile.displayName,
-        avatarUrl: profile.avatarUrl,
-        protected: profile.protected,
-        description: profile.description,
-        descriptionLinks: profile.descriptionLinks,
-        verified: profile.verified,
+        profile: getProfile(db, found.profile.id)!,
+        source: "x",
         followersCount: found.followersCount,
         friendsCount: found.friendsCount,
-        tracked: accountExists(db, profile.id),
+        tracked: accountExists(db, found.profile.id),
       };
     },
 
-    /** 确认追踪刚查到的人：记下账号（还没有快照），之后打开自动采集，第一次采集作为基线。 */
+    /** 确认追踪：用本地存着的资料记下账号（还没有快照），不再请求 X。之后打开自动采集，第一次采集作为基线。 */
     addAccount(userId: string): AccountSummary {
-      const preview = previews.get(userId);
-      if (!preview || Date.parse(now()) - preview.at > PREVIEW_TTL_MS) throw new CollectorError(409, "preview-expired", "查询结果过期了，请重新查一次");
-      const { profile } = preview;
+      const profile = getProfile(db, userId);
+      if (!profile?.username || profile.status !== "ok") throw new CollectorError(409, "not-looked-up", "先查一下这个账号");
       if (accountExists(db, userId)) throw new CollectorError(409, "exists", `@${profile.username} 已经在追踪了`);
-      addAccount(db, { id: userId, username: profile.username, displayName: profile.displayName });
-      saveProfiles(db, [profile], new Date(preview.at).toISOString());
-      previews.delete(userId);
+      addAccount(db, { id: userId, username: profile.username, displayName: profile.displayName ?? "" });
       return listAccounts(db).find((a) => a.id === userId)!;
     },
 

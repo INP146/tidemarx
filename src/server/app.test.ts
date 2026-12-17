@@ -237,7 +237,9 @@ describe("collector routes", () => {
     expect((await send("POST", "/collector/accounts/preview", { username: "@someone" })).status).toBe(400);
     expect((await send("POST", "/collector/accounts/preview", { username: "nobody" })).status).toBe(404);
     const preview = await send("POST", "/collector/accounts/preview", { username: "someone" });
-    expect(await preview.json()).toMatchObject({ userId: "1800000000000000001", protected: true, followersCount: 311, tracked: false });
+    expect(await preview.json()).toMatchObject({ source: "x", profile: { userId: "1800000000000000001", protected: true }, followersCount: 311, tracked: false });
+    expect(await (await send("POST", "/collector/accounts/preview", { username: "someone" })).json()).toMatchObject({ source: "local" });
+    expect((await send("POST", "/collector/accounts/preview", { username: "someone", fromX: "yes" })).status).toBe(400);
     expect((await send("POST", "/collector/accounts", { userId: "abc" })).status).toBe(400);
     const res = await send("POST", "/collector/accounts", { userId: "1800000000000000001" });
     expect(res.status).toBe(200);

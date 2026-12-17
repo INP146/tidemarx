@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { UserProfile } from "./api";
 import { userIdSchema } from "./userId";
 
 // 采集（twscrape worker）相关的接口约定。设计见 docs/architecture.md“以后的数据源”。
@@ -130,27 +131,24 @@ export type AddLoginBody = z.infer<typeof addLoginBodySchema>;
 
 /**
  * 按 handle 开始追踪一个账号，分两步：
- * - POST /api/collector/accounts/preview { username }：用小号查出这个人（AccountPreview），给用户看是不是要找的号；
- * - POST /api/collector/accounts { userId }：确认追踪刚查到的那个人（不再请求 X；查到的结果在服务端保留一会儿，过期要重新查）。
+ * - POST /api/collector/accounts/preview { username, fromX }：找出这个人（AccountPreview），给用户看是不是要找的号。
+ *   先看本地的资料（采集、查资料时存下的）；本地没有，或者 fromX 为 true，才用小号去 X 上查，查到的存进资料。
+ * - POST /api/collector/accounts { userId }：确认追踪这个人，用本地存着的资料（所以要先查过），不再请求 X。
  * 新账号还没有快照，第一次采集确认后作为基线。还没有快照的账号可以删掉：DELETE /api/collector/accounts/:accountId。
  */
-export const previewAccountBodySchema = z.object({ username: handleSchema });
+export const previewAccountBodySchema = z.object({ username: handleSchema, fromX: z.boolean().optional() });
 export const addAccountBodySchema = z.object({ userId: userIdSchema });
 export type AddAccountBody = z.infer<typeof addAccountBodySchema>;
 
-/** 按 handle 查到的人，确认追踪前给用户看。 */
+/** 按 handle 找到的人，确认追踪前给用户看。 */
 export interface AccountPreview {
-  userId: string;
-  username: string;
-  displayName: string;
-  avatarUrl: string | null;
-  /** 锁推：小号看不到它的列表，要用它自己的号采集。 */
-  protected: boolean;
-  description: string;
-  descriptionLinks: { shortUrl: string; url: string; display: string }[];
-  verified: "blue" | "business" | "government" | null;
-  followersCount: number;
-  friendsCount: number;
+  /** 资料（profile.protected：锁推，小号看不到它的列表，要用它自己的号采集）。 */
+  profile: UserProfile;
+  /** local：本地存着的资料，看到的时间是 profile.seenAt，可能已经旧了；x：刚用小号从 X 上查的。 */
+  source: "local" | "x";
+  /** 资料里的人数，只有从 X 上查时才有。 */
+  followersCount: number | null;
+  friendsCount: number | null;
   /** 已经在追踪了。 */
   tracked: boolean;
 }

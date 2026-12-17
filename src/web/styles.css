@@ -1956,6 +1956,26 @@ p {
   background: none;
 }
 
+/* 夹在一句话里的文字按钮（如“从 X 重新查”），长得像链接。 */
+.x-link-button {
+  margin-left: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.x-link-button:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.x-link-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .x-bio {
   margin: 4px 0 0;
   overflow-wrap: anywhere;

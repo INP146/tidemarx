@@ -172,7 +172,7 @@ function collectorRoutes(collector: Collector) {
 
   r.post("/accounts/preview", async (c) => {
     const body = await parseBody(c, previewAccountBodySchema);
-    return body.ok ? handle(c, () => collector.previewAccount(body.data.username)) : body.res;
+    return body.ok ? handle(c, () => collector.previewAccount(body.data.username, body.data.fromX)) : body.res;
   });
   r.post("/accounts", async (c) => {
     const body = await parseBody(c, addAccountBodySchema);

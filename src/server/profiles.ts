@@ -57,6 +57,23 @@ export function saveProfiles(db: DB, profiles: readonly WorkerProfile[], at: str
   })();
 }
 
+/** 一个人的资料；从没见过为空。 */
+export function getProfile(db: DB, userId: string): UserProfile | undefined {
+  const row = db.prepare("SELECT * FROM profiles WHERE user_id = ?").get(userId) as ProfileRow | undefined;
+  return row && toProfile(row);
+}
+
+/**
+ * 按 handle 找本地的资料（不区分大小写，和 X 一样）：X 上还在的人里，最近一次看到时用这个 handle 的那个。
+ * handle 可能换过主人，所以取最近看到的；资料是那时候的，调用方要把看到的时间告诉用户。
+ */
+export function profileByHandle(db: DB, handle: string): UserProfile | undefined {
+  const row = db
+    .prepare("SELECT * FROM profiles WHERE username = ? COLLATE NOCASE AND status = 'ok' AND seen_at IS NOT NULL ORDER BY seen_at DESC LIMIT 1")
+    .get(handle) as ProfileRow | undefined;
+  return row && toProfile(row);
+}
+
 /** X 上查不到这些人：记下状态和查询时间，保留上次看到的资料。 */
 function markUnavailable(db: DB, ids: readonly string[], at: string) {
   const upsert = db.prepare(
