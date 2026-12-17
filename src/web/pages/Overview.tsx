@@ -12,7 +12,7 @@ import { ChangeBars, ChangeLegend, TrendChart, type TrendStyle } from "../charts
 import { ChangeList, Deltas, Empty, ErrorBox, FilterPills, Header, KIND_LABEL, Loading, Section } from "../components";
 import { formatCount, formatDate, formatSigned, formatTime, formatWindow } from "../format";
 import { DateRangePicker } from "../dateRangePicker";
-import { presetRange, snapshotDay, type DateRange } from "../overviewData";
+import { intervalsInRange, presetRange, snapshotDay, type DateRange } from "../overviewData";
 import { lastPerBucket, pickUnit, segmentIntervals } from "../segments";
 
 const KINDS = ["follower", "following"] as const;
@@ -75,8 +75,11 @@ function Overview({ account, snapshots }: { account: AccountSummary; snapshots: 
   }) : snapshots;
   const latest = chartSnapshots[0];
   const oldest = chartSnapshots.at(-1);
-  const intervals = chartSnapshots.slice(0, -1);
-  const period = latest && oldest && intervals.length > 0 ? formatWindow(oldest.takenAt, latest.takenAt) : null;
+  // 增减按区间算：和所选日子有重叠的区间都算（取并集），所以首尾可能伸出范围一点。
+  const intervals = intervalsInRange(snapshots, dates);
+  const intervalEnd = intervals[0];
+  const intervalStart = snapshots.find((s) => s.takenAt === intervals.at(-1)?.previousTakenAt);
+  const period = intervalEnd && intervalStart ? formatWindow(intervalStart.takenAt, intervalEnd.takenAt) : null;
   // 图表按时间分段（segments.ts）：单位跟着范围长短选，频繁采集时合并，只有归档时一个区间一段。指标卡仍按区间累加。
   // 选了日期范围时按范围的长度（首尾两天都算），ALL 按数据实际的跨度。
   const span = dates
@@ -160,9 +163,9 @@ function Overview({ account, snapshots }: { account: AccountSummary; snapshots: 
           })}
           <OverviewMetric
             label="关注者净变化"
-            value={latest && oldest && period ? formatSigned(latest.follower.total - oldest.follower.total) : "—"}
+            value={intervalEnd && intervalStart ? formatSigned(intervalEnd.follower.total - intervalStart.follower.total) : "—"}
             note={period ?? "至少需要两份快照"}
-            description="所选范围内最后一份快照的关注者人数，减去第一份快照的关注者人数。"
+            description="所选范围涉及的最后一份快照的关注者人数，减去第一个区间开始时那份快照的关注者人数。"
           />
           <OverviewMetric label="快照" value={formatCount(chartSnapshots.length)} note={latest && `最近 ${formatDate(latest.takenAt)}`}
             description="所选日期范围内包含的快照份数。" />
