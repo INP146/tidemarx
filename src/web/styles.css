@@ -146,14 +146,16 @@ p {
 
 /* 照 X 网页版：左栏按导航的宽度占位（导航宽度有过渡），再和末尾的空白平分剩下的宽度，
    所以导航收起、展开时主栏跟着平移。断点见“窄屏与手机”。
-   比 X 多一步：1265px 起窗口再变宽时先加宽主栏，从 600px 加到 899px（右栏刚收起、987px 宽时
-   主栏的宽度：987 − 88 的图标栏），到了以后才两边加页边距。两栏的页面主区跟着变，
-   始终等于主栏加右栏，换页时主栏不跳。 */
+   比 X 多一步：1265px 起窗口再变宽时，先两边各加 20px 页边距（右栏卡片外侧因此和内侧一样留 30px，
+   不贴屏幕边；X 这时直接一路加边距，不会停在没有边距的宽度），再加宽主栏，从 600px 加到 899px
+   （右栏刚收起、987px 宽时主栏的宽度：987 − 88 的图标栏），到了以后才继续加页边距。
+   两栏的页面主区跟着变，始终等于主栏加右栏，换页时主栏不跳。 */
 .x-shell {
   --aside-width: 350px;
   --aside-gap: 30px;
   --aside-block: calc(var(--aside-gap) + var(--aside-width) + 10px);
-  --main-width: clamp(600px, 100vw - 275px - var(--aside-block), 899px);
+  --main-gutter: 20px;
+  --main-width: clamp(600px, 100vw - 275px - var(--aside-block) - 2 * var(--main-gutter), 899px);
   --content-width: calc(var(--main-width) + var(--aside-block));
   --page-margin: 16px;
   display: flex;
