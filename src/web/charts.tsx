@@ -19,8 +19,8 @@ import type { NameType, ValueType } from "recharts/types/component/DefaultToolti
 import type { SnapshotChanges } from "../shared/api";
 import type { RelationKind } from "../shared/snapshot";
 import { KIND_LABEL } from "./components";
-import { formatAxis, formatCount, formatMonthDay, formatTime } from "./format";
-import type { Segment } from "./segments";
+import { formatAxis, formatCount, formatMonthDay, formatMonthDayTime, formatTime } from "./format";
+import type { Segment, SegmentUnit } from "./segments";
 
 // SVG 直接引用 styles.css 的主题变量。
 const BLUE = "var(--analytics-blue)";
@@ -40,9 +40,12 @@ const yAxisStyle = { tick: axisTick, tickLine: false, axisLine: false, tickMargi
 
 export type TrendStyle = "bar" | "line";
 
+/** 横轴刻度：按小时分段时带上时刻，不然同一天的几根柱子都写成同一个日期。 */
+const tickFormat = (unit: SegmentUnit) => (unit === "hour" ? formatMonthDayTime : formatMonthDay);
+
 /** 柱子从 0 开始。折线按真实时间间隔排列，纵轴收紧以便看出小幅变化。 */
-export function TrendChart({ snapshots, kind, secondary, style }: {
-  snapshots: readonly SnapshotChanges[]; kind: RelationKind; secondary?: RelationKind; style: TrendStyle;
+export function TrendChart({ unit, snapshots, kind, secondary, style }: {
+  unit: SegmentUnit; snapshots: readonly SnapshotChanges[]; kind: RelationKind; secondary?: RelationKind; style: TrendStyle;
 }) {
   const data = snapshots.toReversed().map((s) => ({ t: Date.parse(s.takenAt), follower: s.follower.total, following: s.following.total }));
   if (data.length === 0) return <div className="chart-empty">此范围内没有快照</div>;
@@ -62,7 +65,7 @@ export function TrendChart({ snapshots, kind, secondary, style }: {
           scale={timeAxis ? "time" : "auto"}
           domain={["dataMin", "dataMax"]}
           ticks={timeAxis ? data.map((point) => point.t) : undefined}
-          tickFormatter={formatMonthDay}
+          tickFormatter={tickFormat(unit)}
           minTickGap={24}
         />
         <YAxis {...yAxisStyle} yAxisId={kind} tickFormatter={formatAxis} domain={domain} />
@@ -101,7 +104,7 @@ export function TrendChart({ snapshots, kind, secondary, style }: {
  * 宽度和时长成正比：只有归档时 7 天一根宽柱，频繁采集时一天一根窄柱，一眼看得出每根覆盖多久，
  * 不折算成“每天平均”。取关后又关注净变化为 0，不画，只在提示里给出。
  */
-export function ChangeBars({ segments, kind }: { segments: readonly Segment[]; kind: RelationKind }) {
+export function ChangeBars({ unit, segments, kind }: { unit: SegmentUnit; segments: readonly Segment[]; kind: RelationKind }) {
   const data = segments.map((s) => {
     const from = Date.parse(s.from);
     const to = Date.parse(s.to);
@@ -128,7 +131,9 @@ export function ChangeBars({ segments, kind }: { segments: readonly Segment[]; k
           type="number"
           scale="time"
           domain={[data[0]!.from, data.at(-1)!.to]}
-          tickFormatter={formatMonthDay}
+          // 刻度放在段的边界（都是快照的时刻），不放在中点：中点那个时刻没有快照。
+          ticks={[...data.map((d) => d.from), data.at(-1)!.to]}
+          tickFormatter={tickFormat(unit)}
           minTickGap={16}
         />
         <YAxis

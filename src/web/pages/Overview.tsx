@@ -78,7 +78,11 @@ function Overview({ account, snapshots }: { account: AccountSummary; snapshots: 
   const intervals = chartSnapshots.slice(0, -1);
   const period = latest && oldest && intervals.length > 0 ? formatWindow(oldest.takenAt, latest.takenAt) : null;
   // 图表按时间分段（segments.ts）：单位跟着范围长短选，频繁采集时合并，只有归档时一个区间一段。指标卡仍按区间累加。
-  const unit = pickUnit(latest && oldest ? Date.parse(latest.takenAt) - Date.parse(oldest.takenAt) : 0);
+  // 选了日期范围时按范围的长度（首尾两天都算），ALL 按数据实际的跨度。
+  const span = dates
+    ? Date.parse(`${dates.to}T00:00`) - Date.parse(`${dates.from}T00:00`) + 86_400_000
+    : latest && oldest ? Date.parse(latest.takenAt) - Date.parse(oldest.takenAt) : 0;
+  const unit = pickUnit(span);
   const segments = segmentIntervals(intervals, unit);
   const trendPoints = lastPerBucket(chartSnapshots, unit);
   const recent = recentChanges(snapshots);
@@ -125,7 +129,7 @@ function Overview({ account, snapshots }: { account: AccountSummary; snapshots: 
             <ChartSelect label="图表类型" variant="style" value={chartStyle} options={CHART_STYLES} onChange={setChartStyle} />
           </div>
           <div className="x-overview-plot">
-            <TrendChart snapshots={trendPoints} kind={kind} secondary={compare ? secondary : undefined} style={chartStyle} />
+            <TrendChart unit={unit} snapshots={trendPoints} kind={kind} secondary={compare ? secondary : undefined} style={chartStyle} />
           </div>
         </div>
 
@@ -137,7 +141,7 @@ function Overview({ account, snapshots }: { account: AccountSummary; snapshots: 
                 <ChangeLegend />
               </div>
               <div className="x-overview-plot">
-                <ChangeBars segments={segments} kind={relation} />
+                <ChangeBars unit={unit} segments={segments} kind={relation} />
               </div>
             </section>
           ))}

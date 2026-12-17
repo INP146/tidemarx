@@ -9,11 +9,13 @@ const dateTime = new Intl.DateTimeFormat("zh-CN", {
 });
 const dateOnly = new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "numeric", day: "numeric" });
 const monthDay = new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric" });
+const monthDayTime = new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 
 export const formatTime = (iso: string | number) => dateTime.format(new Date(iso));
 export const formatDate = (iso: string | number) => dateOnly.format(new Date(iso));
 export const formatMonthDay = (iso: string | number) => monthDay.format(new Date(iso));
+export const formatMonthDayTime = (iso: string | number) => monthDayTime.format(new Date(iso));
 export const formatCount = (n: number) => n.toLocaleString("zh-CN");
 /** 坐标轴用：一万以下写全，以上用 12.9K 这种缩写。 */
 export const formatAxis = (n: number) => (Math.abs(n) < 10000 ? formatCount(n) : compact.format(n));
