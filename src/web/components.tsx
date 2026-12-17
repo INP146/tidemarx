@@ -13,15 +13,6 @@ export const KIND_LABEL: Record<RelationKind, string> = { follower: "关注者",
 
 export const xUserUrl = (userId: string) => `https://x.com/i/user/${userId}`;
 
-/** 圆形头像，显示名字首字母（账号切换处用）。 */
-export function Avatar({ name, size = 40 }: { name: string; size?: 32 | 40 | 48 }) {
-  return (
-    <span className={`x-avatar x-avatar-${size}`} aria-hidden>
-      {name.slice(0, 1).toUpperCase()}
-    </span>
-  );
-}
-
 export interface HeaderTab {
   href: string;
   label: string;

@@ -316,6 +316,7 @@ Python worker（Node 的子进程，由 Node 启动和重启；只监听本用�
 - **查不到的人**（`user_by_id` 返回空：注销、被封或不存在，分不清）：记为 `unavailable` 和查询时间，保留上次看到的资料。界面显示上次的名字（没有就显示 ID）和“已不可用”，单人页写明什么时候查过。
 - **简介和认证标记**和名字、头像在同一个用户对象里，不多发请求。简介存 X 给的原文，里面的网址是 t.co 短链；同一个对象的 entities 里有每个短链的原地址和显示文字（twscrape 的 `descriptionLinks`），worker 只留出现在简介里的那些（`descriptionLinks` 里还混着“网站”一栏），存在 `description_links`。链接的边界因此以 X 为准，不靠前端从文字里猜。认证标记按 `verified_type` 分金标（Business）、灰标（Government），其余带 `is_blue_verified` 的是蓝标。
 - 头像只存 `pbs.twimg.com` 的 URL，浏览器直接加载（`referrerPolicy="no-referrer"`）。对方换头像后旧 URL 会 404，退回名字首字母，等下次采集或 30 天后重查时刷新。
+- 所有显示头像的地方都从资料取（`src/web/profiles.tsx` 的 `UserAvatar`；被追踪的账号和采集账号按 ID 用 `AccountAvatar`），包括导航、账号切换、设置页和任务页。资料还没到时用已知的名字显示首字母。
 - 官方 API 的用户查询（第三方资料说每人约 $0.01，用之前去 docs.x.com 核实）和归档 `tweets.js` 里 @ 过的人，降为备选。
 
 ### 其他

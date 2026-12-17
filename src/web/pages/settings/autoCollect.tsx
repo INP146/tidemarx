@@ -15,8 +15,9 @@ import {
   type TrialResult,
 } from "../../../shared/collector";
 import { errorMessage, sendJson } from "../../api";
-import { Avatar, Deltas, KIND_LABEL } from "../../components";
+import { Deltas, KIND_LABEL } from "../../components";
 import { formatCount, formatDate, formatTime } from "../../format";
+import { AccountAvatar } from "../../profiles";
 import { DeleteAccountDialog } from "./addAccountDialog";
 import { Notice } from "./parts";
 
@@ -79,7 +80,7 @@ export function AutoCollectRow(props: {
   return (
     <div className="x-auto">
       <div className="x-auto-row">
-        <Avatar name={account.displayName || account.username} />
+        <AccountAvatar userId={account.id} name={account.displayName || account.username} />
         <div className="x-auto-copy">
           <strong>{account.displayName || account.username}</strong>
           <span className="muted">@{account.username}</span>

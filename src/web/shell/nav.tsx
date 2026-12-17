@@ -3,8 +3,8 @@ import { FiBell, FiCheck, FiHome, FiList, FiLogOut, FiMoreHorizontal, FiSettings
 import { Link, useLocation } from "wouter";
 import type { AccountSummary } from "../../shared/api";
 import { errorMessage, logout } from "../api";
-import { Avatar } from "../components";
 import { Logo } from "../logo";
+import { AccountAvatar } from "../profiles";
 import { formatCount } from "../format";
 import { RELATION_LISTS } from "../pages/Relations";
 
@@ -79,7 +79,7 @@ export function Sidebar({ accounts, current, importing, onImport }: NavProps) {
               </div>
             )}
             <button type="button" className="x-account" onClick={() => setMenuOpen((o) => !o)} aria-expanded={menuOpen}>
-              <Avatar name={displayName(current)} />
+              <AccountAvatar userId={current.id} name={displayName(current)} />
               <span className="x-account-copy">
                 <strong>{displayName(current)}</strong>
                 <span>@{current.username}</span>
@@ -99,7 +99,7 @@ function AccountMenu({ accounts, current, onImport }: { accounts: AccountSummary
     <>
       {accounts.map((a) => (
         <Link key={a.id} href={`/accounts/${a.id}`} className="x-menu-item">
-          <Avatar name={displayName(a)} />
+          <AccountAvatar userId={a.id} name={displayName(a)} />
           <span className="x-account-copy">
             <strong>{displayName(a)}</strong>
             <span>@{a.username}</span>
@@ -137,7 +137,7 @@ export function MobileBars({ accounts, current, importing, onImport, topbar }: N
       <header className="x-mobile-topbar" ref={topbar}>
         {current ? (
           <button type="button" className="x-icon-button" onClick={() => setDrawer(true)} aria-label="打开侧栏" aria-expanded={drawer}>
-            <Avatar name={displayName(current)} size={32} />
+            <AccountAvatar userId={current.id} name={displayName(current)} size={32} />
           </button>
         ) : (
           <span />
@@ -169,7 +169,7 @@ export function MobileBars({ accounts, current, importing, onImport, topbar }: N
           <button type="button" className="x-drawer-backdrop" onClick={() => setDrawer(false)} aria-label="关闭侧栏" />
           <aside className="x-drawer" role="dialog" aria-modal="true" aria-label="侧栏">
             <div className="x-drawer-head">
-              {current ? <Avatar name={displayName(current)} size={48} /> : <span />}
+              {current ? <AccountAvatar userId={current.id} name={displayName(current)} size={48} /> : <span />}
               <button autoFocus type="button" className="x-icon-button" onClick={() => setDrawer(false)} aria-label="关闭侧栏" title="关闭">
                 <FiX />
               </button>
@@ -205,7 +205,7 @@ export function MobileBars({ accounts, current, importing, onImport, topbar }: N
                 <h2>切换账号</h2>
                 {accounts.map((a) => (
                   <Link key={a.id} href={`/accounts/${a.id}`} className="x-menu-item">
-                    <Avatar name={displayName(a)} />
+                    <AccountAvatar userId={a.id} name={displayName(a)} />
                     <span className="x-account-copy">
                       <strong>{displayName(a)}</strong>
                       <span>@{a.username}</span>

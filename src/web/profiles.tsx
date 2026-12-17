@@ -76,12 +76,15 @@ export function useProfile(userId: string): UserProfile | undefined {
 
 export const profileName = (p: UserProfile | undefined) => p?.displayName || p?.username || null;
 
-/** 头像：有资料用 X 的头像；加载失败（对方换了头像，旧地址 404）或没有头像时显示名字首字母；连名字都没有时显示灰色人形。 */
-export function UserAvatar({ profile, size }: { profile: UserProfile | undefined; size: 32 | 40 | 48 }) {
+/**
+ * 头像：有资料用 X 的头像；加载失败（对方换了头像，旧地址 404）或没有头像时显示名字首字母；连名字都没有时显示灰色人形。
+ * fallbackName：资料还没到时用来显示首字母的名字（被追踪的账号、采集账号的名字本来就知道）。
+ */
+export function UserAvatar({ profile, size, fallbackName }: { profile: UserProfile | undefined; size: 32 | 40 | 48; fallbackName?: string }) {
   const [broken, setBroken] = useState(false);
   const url = profile?.avatarUrl;
   useEffect(() => setBroken(false), [url]);
-  const name = profileName(profile);
+  const name = profileName(profile) ?? (fallbackName || null);
   if (url && !broken) {
     return (
       <span className={`x-avatar x-avatar-${size}`} aria-hidden>
@@ -94,6 +97,11 @@ export function UserAvatar({ profile, size }: { profile: UserProfile | undefined
       {name ? name.slice(0, 1).toUpperCase() : <FiUser />}
     </span>
   );
+}
+
+/** 按用户 ID 显示头像（被追踪的账号、采集账号）：资料从共用的缓存来，没有的会去查。 */
+export function AccountAvatar({ userId, name, size = 40 }: { userId: string; name: string; size?: 32 | 40 | 48 }) {
+  return <UserAvatar profile={useProfile(userId)} size={size} fallbackName={name} />;
 }
 
 const VERIFIED_LABEL: Record<NonNullable<UserProfile["verified"]>, string> = {

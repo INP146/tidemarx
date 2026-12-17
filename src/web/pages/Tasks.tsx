@@ -3,8 +3,9 @@ import { FiAlertTriangle, FiCheck, FiClock, FiLoader, FiSkipForward, FiX } from 
 import { Link } from "wouter";
 import type { CollectProgress, CollectRun, TrialKind, TrialResult } from "../../shared/collector";
 import { useApi } from "../api";
-import { Avatar, Deltas, Empty, ErrorBox, Header, KIND_LABEL, Loading, Section } from "../components";
+import { Deltas, Empty, ErrorBox, Header, KIND_LABEL, Loading, Section } from "../components";
 import { formatCount, formatDuration, formatTime } from "../format";
+import { AccountAvatar } from "../profiles";
 
 // 任务中心：自动采集的每一次运行（试跑和定时采集），进行中的显示进度。数据见 GET /api/collector/runs。
 
@@ -77,7 +78,7 @@ function TaskHead({ run, icon, status }: { run: CollectRun; icon: ReactNode; sta
   return (
     <div className="x-task-head">
       <span className="x-task-avatar">
-        <Avatar name={run.username} />
+        <AccountAvatar userId={run.accountId} name={run.username} />
         <span className="x-task-icon">{icon}</span>
       </span>
       <div className="x-task-copy">
