@@ -104,7 +104,9 @@ export function TrendChart({ unit, snapshots, kind, secondary, style }: {
  * 宽度和时长成正比：只有归档时 7 天一根宽柱，频繁采集时一天一根窄柱，一眼看得出每根覆盖多久，
  * 不折算成“每天平均”。取关后又关注净变化为 0，不画，只在提示里给出。
  */
-export function ChangeBars({ unit, segments, kind }: { unit: SegmentUnit; segments: readonly Segment[]; kind: RelationKind }) {
+export function ChangeBars({ unit, segments, kind, range }: {
+  unit: SegmentUnit; segments: readonly Segment[]; kind: RelationKind; range: Range;
+}) {
   const data = segments.map((s) => {
     const from = Date.parse(s.from);
     const to = Date.parse(s.to);
@@ -155,21 +157,31 @@ export function ChangeBars({ unit, segments, kind }: { unit: SegmentUnit; segmen
                     <TooltipRow color={RED} value={`−${formatCount(-d.unfollowed)}`} name="取关" />
                     {d.refollowed > 0 && <TooltipRow color={MUTED} value={formatCount(d.refollowed)} name="取关又关注" />}
                     {d.intervals > 1 && <div className="tooltip-note">合并了 {formatCount(d.intervals)} 次快照之间的变化</div>}
+                    {range && (d.from < range.from || d.to > range.to) && (
+                      <div className="tooltip-note">这段有一部分在所选日子之外，变化发生在哪一刻不知道，整段算进来</div>
+                    )}
                   </>
                 )}
               </ChartTooltip>
             );
           }}
         />
-        <Bar dataKey="followed" stackId="s" fill={BLUE} isAnimationActive={false} shape={(p: BarShapeProps) => <SpanBar {...p} up />} />
-        <Bar dataKey="unfollowed" stackId="s" fill={RED} isAnimationActive={false} shape={(p: BarShapeProps) => <SpanBar {...p} />} />
+        <Bar dataKey="followed" stackId="s" fill={BLUE} isAnimationActive={false} shape={(p: BarShapeProps) => <SpanBar {...p} up range={range} />} />
+        <Bar dataKey="unfollowed" stackId="s" fill={RED} isAnimationActive={false} shape={(p: BarShapeProps) => <SpanBar {...p} range={range} />} />
       </BarChart>
     </ResponsiveContainer>
   );
 }
 
 /** 从段的开始画到结束的柱子；相邻两根之间留一点缝（窄柱留得少，最窄 1px）。 */
-function SpanBar({ up, ...p }: BarShapeProps & { up?: boolean }) {
+/** 所选日子对应的时间段（毫秒），没选日期范围（ALL）时为空。 */
+type Range = { from: number; to: number } | undefined;
+
+/**
+ * 从段的开始画到结束的柱子；相邻两根之间留一点缝（窄柱留得少，最窄 1px）。
+ * 区间不切开，所以和所选日子沾边的段可能伸出范围：伸出去的部分画淡，范围里的照常，圆角只留在柱子真正的两端。
+ */
+function SpanBar({ up, range, ...p }: BarShapeProps & { up?: boolean; range: Range }) {
   const scale = useXAxisScale();
   const d = p.payload as { from: number; to: number } | undefined;
   const x0 = d && scale ? scale(d.from) : undefined;
@@ -177,15 +189,32 @@ function SpanBar({ up, ...p }: BarShapeProps & { up?: boolean }) {
   if (x0 === undefined || x1 === undefined || !p.height) return null;
   const span = x1 - x0;
   const gap = Math.min(2, span * 0.15);
+  const left = x0 + gap;
+  const right = left + Math.max(1, span - 2 * gap);
+  // 圆角的顺序：左上、右上、右下、左下。
+  const corners = (l: boolean, r: boolean): [number, number, number, number] =>
+    up ? [l ? 2 : 0, r ? 2 : 0, 0, 0] : [0, 0, r ? 2 : 0, l ? 2 : 0];
+  const r0 = range && scale ? scale(range.from) : undefined;
+  const r1 = range && scale ? scale(range.to) : undefined;
+  const inLeft = r0 === undefined ? left : Math.max(left, r0);
+  const inRight = r1 === undefined ? right : Math.min(right, r1);
+  const outside = inLeft > left || inRight < right;
   return (
-    <Rectangle
-      x={x0 + gap}
-      y={p.y}
-      width={Math.max(1, span - 2 * gap)}
-      height={p.height}
-      fill={p.fill}
-      radius={up ? [2, 2, 0, 0] : [0, 0, 2, 2]}
-    />
+    <>
+      {outside && (
+        <Rectangle x={left} y={p.y} width={right - left} height={p.height} fill={p.fill} fillOpacity={0.35} radius={corners(true, true)} />
+      )}
+      {inRight > inLeft && (
+        <Rectangle
+          x={inLeft}
+          y={p.y}
+          width={inRight - inLeft}
+          height={p.height}
+          fill={p.fill}
+          radius={corners(inLeft === left, inRight === right)}
+        />
+      )}
+    </>
   );
 }
 

@@ -15,7 +15,7 @@
   - `aside.tsx`：账号页的右栏（最近变化、快照历史两张卡片；快照历史的时间轴 `SnapshotTimeline` 概览页在右栏收起时也用），布局见 `docs/architecture.md`“前端”。
   - `profiles.tsx`：资料（名字、头像、简介、认证标记）的前端缓存和 `useProfile`、`UserAvatar`、`ProfileBio`，见 `docs/architecture.md`“名字、头像等资料”。
   - `logo.tsx`：标志（左上角、登录页）；`logoShape.ts`：标志的形状，按文件开头的粗细常量算出，favicon 也由它生成（`vite.config.ts`），见 `docs/architecture.md`“前端”。
-  - `dateRangePicker.tsx`：日期范围选择器（概览、变化页；照 X 账号分析页的，月历用 react-day-picker，弹出层用 Base UI）；`overviewData.ts`：日期范围和快照范围对应哪些区间（`intervalsInRange`、`intervalsBetween`，概览和变化页共用）。
+  - `dateRangePicker.tsx`：日期范围选择器（概览、变化页；照 X 账号分析页的，月历用 react-day-picker，弹出层用 Base UI）；`overviewData.ts`：日期范围和快照范围对应哪些区间（`intervalsInRange`、`intervalsBetween`，概览和变化页共用），以及所选日子的时间段（`rangeBounds`）；纯函数，有测试，和 `segments.ts` 一样类型检查走 `tsconfig.node.json`。
   - `snapshotRangePicker.tsx`：变化页的“两次快照”选择器。
   - `charts.tsx`：图表（recharts）；`segments.ts`：图表按时间分段（快照区间合并成段、趋势取每段最后一点）和快照历史折叠没有变化的快照，纯函数，有测试（类型检查走 `tsconfig.node.json`），见 `docs/architecture.md`“多个数据源混用”；`changes.ts`：把每次快照的变化摊平成列表的行，以及“最近变化”取哪几条；`components.tsx`：共用组件（标题栏、指标格、区块、筛选按钮、X 风格的用户行 `UserCell` 和变化列表、分页等）。
   - `api.ts`：访问 `/api` 的唯一入口和 `useApi`，登录、退出，接口返回“没登录”时通知外壳；`format.ts`：时间区间和数字的显示；`history.ts`：给浏览器历史记站内序号（返回箭头据此决定后退还是去默认页）和离开时的滚动位置，以及放在地址里的页面状态（筛选、翻页）。

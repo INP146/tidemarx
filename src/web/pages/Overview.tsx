@@ -12,7 +12,7 @@ import { ChangeBars, ChangeLegend, TrendChart, type TrendStyle } from "../charts
 import { ChangeList, Deltas, Empty, ErrorBox, FilterPills, Header, KIND_LABEL, Loading, Section } from "../components";
 import { formatCount, formatDate, formatSigned, formatTime, formatWindow } from "../format";
 import { DateRangePicker } from "../dateRangePicker";
-import { intervalsInRange, presetRange, snapshotDay, type DateRange } from "../overviewData";
+import { intervalsInRange, presetRange, rangeBounds, snapshotDay, type DateRange } from "../overviewData";
 import { lastPerBucket, pickUnit, segmentIntervals } from "../segments";
 
 const KINDS = ["follower", "following"] as const;
@@ -82,9 +82,8 @@ function Overview({ account, snapshots }: { account: AccountSummary; snapshots: 
   const period = intervalEnd && intervalStart ? formatWindow(intervalStart.takenAt, intervalEnd.takenAt) : null;
   // 图表按时间分段（segments.ts）：单位跟着范围长短选，频繁采集时合并，只有归档时一个区间一段。指标卡仍按区间累加。
   // 选了日期范围时按范围的长度（首尾两天都算），ALL 按数据实际的跨度。
-  const span = dates
-    ? Date.parse(`${dates.to}T00:00`) - Date.parse(`${dates.from}T00:00`) + 86_400_000
-    : latest && oldest ? Date.parse(latest.takenAt) - Date.parse(oldest.takenAt) : 0;
+  const chosen = dates && rangeBounds(dates);
+  const span = chosen ? chosen.to - chosen.from : latest && oldest ? Date.parse(latest.takenAt) - Date.parse(oldest.takenAt) : 0;
   const unit = pickUnit(span);
   const segments = segmentIntervals(intervals, unit);
   const trendPoints = lastPerBucket(chartSnapshots, unit);
@@ -144,7 +143,7 @@ function Overview({ account, snapshots }: { account: AccountSummary; snapshots: 
                 <ChangeLegend />
               </div>
               <div className="x-overview-plot">
-                <ChangeBars unit={unit} segments={segments} kind={relation} />
+                <ChangeBars unit={unit} segments={segments} kind={relation} range={chosen} />
               </div>
             </section>
           ))}

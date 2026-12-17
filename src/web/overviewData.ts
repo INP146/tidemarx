@@ -25,6 +25,13 @@ const dayStart = (day: string) => {
   return new Date(year, month - 1, date).getTime();
 };
 
+/** 所选的这几天对应的时间段（毫秒）：首日零点到末日次日零点，本地时间。 */
+export function rangeBounds(range: DateRange): { from: number; to: number } {
+  const end = new Date(dayStart(range.to));
+  end.setDate(end.getDate() + 1);
+  return { from: dayStart(range.from), to: end.getTime() };
+}
+
 /**
  * 日期范围里的区间：和所选的这几天（首日零点到末日次日零点）有重叠的区间都算，取并集。
  * 区间是两次快照之间那一段，变化发生在其中哪一刻不知道，所以只要沾到范围就算进来，不切开。
@@ -33,10 +40,8 @@ const dayStart = (day: string) => {
 export function intervalsInRange(snapshots: readonly SnapshotChanges[], range: DateRange | undefined): SnapshotChanges[] {
   const intervals = snapshots.filter((s) => s.previousTakenAt !== null);
   if (!range) return intervals;
-  const from = dayStart(range.from);
-  const end = new Date(dayStart(range.to));
-  end.setDate(end.getDate() + 1);
-  return intervals.filter((s) => Date.parse(s.previousTakenAt!) < end.getTime() && Date.parse(s.takenAt) > from);
+  const { from, to } = rangeBounds(range);
+  return intervals.filter((s) => Date.parse(s.previousTakenAt!) < to && Date.parse(s.takenAt) > from);
 }
 
 /**
