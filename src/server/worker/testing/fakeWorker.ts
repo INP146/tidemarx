@@ -1,4 +1,4 @@
-import type { CollectProgress, XCookies } from "../../../shared/collector";
+import type { CollectProgress, CollectVia, XCookies } from "../../../shared/collector";
 import {
   type AddLoginRequest,
   type CollectResult,
@@ -22,7 +22,7 @@ export class FakeWorker implements WorkerClient {
   users = [{ userId: "900", username: "spare", displayName: "Spare" }];
   /** collect 的结果：按账号给出，或者给一个函数（可以抛错，也可以用 onProgress 报进度）。 */
   collectFor = new Map<string, CollectResult | ((onProgress: (p: CollectProgress) => void) => CollectResult | Promise<CollectResult>)>();
-  collectCalls: string[] = [];
+  collectCalls: { accountId: string; via: CollectVia }[] = [];
   /** 查资料：X 上查得到的人；limited 设为 true 时像所有小号都被限流一样，全部 deferred。 */
   known = new Map<string, WorkerProfile>();
   limited = false;
@@ -86,9 +86,9 @@ export class FakeWorker implements WorkerClient {
     };
   }
 
-  async collect(accountId: string, onProgress: (p: CollectProgress) => void = () => {}) {
+  async collect(accountId: string, via: CollectVia, onProgress: (p: CollectProgress) => void = () => {}) {
     this.check();
-    this.collectCalls.push(accountId);
+    this.collectCalls.push({ accountId, via });
     const r = this.collectFor.get(accountId);
     if (!r) throw new WorkerRejected(400, "没有可以采集这个账号的登录");
     return typeof r === "function" ? r(onProgress) : r;
@@ -107,3 +107,6 @@ export const selfLogin = (userId: string, username: string): WorkerLogin => ({
   lastUsedAt: null,
   addedAt: "2026-01-01T00:00:00.000Z",
 });
+
+/** 小号池里的一个号。 */
+export const altLogin = (userId: string, username: string): WorkerLogin => ({ ...selfLogin(userId, username), pool: "alt" });

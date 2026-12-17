@@ -79,7 +79,7 @@ def create_app(logins: Logins, jobs: Jobs, lookup: Lookup) -> FastAPI:
     @app.post("/collect", status_code=202)
     async def start_collect(req: CollectRequest) -> CollectJobStarted:
         # 在后台拉，立刻返回任务 ID（见 jobs.py）；不能采（没有登录、正在采）时当场返回错误。
-        return CollectJobStarted(job_id=jobs.start(req.account_id))
+        return CollectJobStarted(job_id=jobs.start(req.account_id, req.via))
 
     @app.get("/collect/{job_id}")
     async def get_collect(job_id: JobIdPath) -> CollectJob:

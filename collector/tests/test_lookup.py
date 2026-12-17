@@ -80,7 +80,7 @@ def test_does_not_show_lookup_accounts_as_limited_while_looking_up(client, looku
     lookup_api.on_call = on_call
     lookup(client, ["11"])
     assert during == {"status": "active"}
-    assert logins.busy == set()
+    assert not logins.busy
 
 
 def test_limits_the_batch_size(client):

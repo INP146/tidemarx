@@ -1,6 +1,7 @@
-"""拉一个被追踪账号自己的 follower 和 following（self 采集）。设计见 docs/architecture.md“以后的数据源”。
+"""拉一个被追踪账号的 follower 和 following。设计见 docs/architecture.md“以后的数据源”。
 
-- 只用这个账号自己的 self 池：池里只有它，请求一定由它自己发出。
+- 用哪个池由 Node 指定：alt 小号池（默认；对方锁推时小号看不到列表，报 code=protected，Node 记为跳过），
+  或 self 池（这个账号自己的登录，池里只有它，请求一定由它自己发出）。
 - 顺序：twscrape 按 X 返回的条目顺序给出用户（越靠前越晚关注），跨页的重复它已经去掉，这里再按第一次出现去一次重，
   保证 Node 收到的列表没有重复（Node 收到重复会把这次采集记为失败）。
 - 完整性不在这里判断：twscrape 遇到连续空页、翻页卡住、单条解析失败时会静默少给，Node 拿资料里的人数核对。
@@ -11,7 +12,7 @@
 from collections.abc import AsyncIterator, Callable, Coroutine
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, NamedTuple, Protocol
 
 from twscrape import API, AccountsPool
 from twscrape.accounts_pool import NoAccountError
@@ -58,37 +59,64 @@ class Progress:
         return CollectProgress(phase=self.phase, followers=self.followers, following=self.following, reported=self.reported, updated_at=self.updated_at)
 
 
+class Started(NamedTuple):
+    """Collector.start 的结果：发请求的采集账号（用户 ID，看门狗据此找 twscrape 的警告），和真正去拉的协程。"""
+
+    senders: list[str]
+    run: Coroutine[Any, Any, CollectResult]
+
+
 class Collector:
     def __init__(self, logins: Logins, make_api: Callable[[AccountsPool], ListApi] = twscrape_api, wait_timeout: float = WAIT_TIMEOUT_S):
         self._logins = logins
         self._make_api = make_api
         self._wait_timeout = wait_timeout
+        # 正在采集的被追踪账号（用户 ID），同一个账号同时只有一次。
+        self._collecting: set[str] = set()
+        # 小号池同时只采一个账号：池里的号翻页时被 twscrape 锁着，第二个采集只能干等，等久了会被误报成限流。
+        # 排队由 Node 负责（它知道还有谁在等），这里只兜底拒绝。
+        self._alt_collecting: str | None = None
 
-    def start(self, account_id: str, progress: Progress) -> Coroutine[Any, Any, CollectResult]:
+    def start(self, account_id: str, via: Literal["alt", "self"], progress: Progress) -> Started:
         """当场检查能不能采（不能就抛 WorkerError），并把账号标成“正在采集”；返回的协程负责真正去拉，结束时解除标记。
         调用方必须立刻把协程交给事件循环（jobs.py），否则账号会一直显示正在采集。"""
-        login = self._logins.find(account_id)
-        if login is None or login["pool"] != "self":
-            raise WorkerError(409, "没有可以采集这个账号的登录：先在设置页添加这个账号自己的 cookie。")
-        if account_id in self._logins.busy:
-            raise WorkerError(409, f"@{login['username']} 正在采集，等它结束。")
-        self._logins.busy.add(account_id)
-        TWLOG.clear(account_id)  # 只看这一次采集里 twscrape 报的警告
-        return self._run(account_id, login["username"], progress)
+        if account_id in self._collecting:
+            raise WorkerError(409, "这个账号正在采集，等它结束。")
+        if via == "self":
+            login = self._logins.find(account_id)
+            if login is None or login["pool"] != "self":
+                raise WorkerError(409, "没有可以采集这个账号的登录：先在设置页添加这个账号自己的 cookie。")
+            senders = [account_id]
+        else:
+            senders = self._logins.pool_members("alt")
+            if not senders:
+                raise WorkerError(409, "还没有小号：先在设置页添加一个。")
+            if self._alt_collecting is not None:
+                raise WorkerError(409, "小号池正在采集别的账号，等它结束。")
+            self._alt_collecting = account_id
+        self._collecting.add(account_id)
+        self._logins.use(senders)
+        for s in senders:
+            TWLOG.clear(s)  # 只看这一次采集里 twscrape 报的警告
+        return Started(senders, self._run(account_id, via, senders, progress))
 
-    async def _run(self, account_id: str, username: str, progress: Progress) -> CollectResult:
+    async def _run(self, account_id: str, via: Literal["alt", "self"], senders: list[str], progress: Progress) -> CollectResult:
         pool = AccountsPool(
-            str(self._logins.pool_file("self", account_id)),
+            str(self._logins.pool_file(via, account_id)),
             raise_when_no_account=True,
             wait_timeout=self._wait_timeout,
             wait_interval=WAIT_INTERVAL_S,
         )
         api = self._make_api(pool)
         uid = int(account_id)
+        # 发请求的是谁，写在错误信息里。
+        who = f"@{self._logins.find(account_id)['username']} " if via == "self" else "小号"
         try:
             profile = await api.user_by_id(uid)
             if profile is None:
-                raise WorkerError(404, f"X 上找不到 @{username}（ID {account_id}），可能已经注销或被封。")
+                raise WorkerError(404, f"X 上找不到这个账号（ID {account_id}），可能已经注销或被封。")
+            if via == "alt" and profile.protected:
+                raise WorkerError(409, f"@{profile.username} 是锁推账号，小号看不到它的列表。", code="protected")
             progress.reported = ReportedCounts(followers=profile.followersCount, following=profile.friendsCount)
             progress.phase = "followers"
             progress.touch()
@@ -98,22 +126,28 @@ class Collector:
             progress.touch()
             following = await self._ids(api.following(uid), progress, "following", profiles)
         except NoAccountError:
-            acc = await pool.get_account(account_id)
-            if acc is None or not acc.active:
-                reason = f"（X 说：{acc.error_msg}）" if acc and acc.error_msg else ""
-                raise WorkerError(409, f"@{username} 的 cookie 失效了，请在设置页更新{reason}。") from None
-            if error := TWLOG.network_error(account_id):
-                raise WorkerError(502, f"@{username} 连不上 X（检查它的代理或本机网络）：{error}") from None
-            raise WorkerError(429, f"@{username} 被 X 限流，等了 {self._wait_timeout / 60:.0f} 分钟还没恢复，这次先不采了。") from None
+            accounts = [await pool.get_account(s) for s in senders]
+            usable = [a for a in accounts if a is not None and a.active]
+            if not usable:
+                reasons = "；".join(a.error_msg for a in accounts if a and a.error_msg)
+                said = f"（X 说：{reasons}）" if reasons else ""
+                raise WorkerError(409, f"{who}的 cookie {'都' if via == 'alt' else ''}失效了，请在设置页更新{said}。") from None
+            if error := next((e for s in senders if (e := TWLOG.network_error(s))), None):
+                raise WorkerError(502, f"{who}连不上 X（检查代理或本机网络）：{error}") from None
+            raise WorkerError(429, f"{who}被 X 限流，等了 {self._wait_timeout / 60:.0f} 分钟还没恢复，这次先不采了。") from None
         except GqlFeaturesOutdatedError as e:
             raise WorkerError(502, f"X 的接口变了，需要升级 twscrape：{e}") from None
         except AbortReqError as e:
             raise WorkerError(502, f"X 返回了错误：{e}") from None
         finally:
-            self._logins.busy.discard(account_id)
+            self._collecting.discard(account_id)
+            self._logins.release(senders)
+            if self._alt_collecting == account_id:
+                self._alt_collecting = None
         # 快照时间取拉完的时刻：翻页期间发生的变化可能已经被拉到，事件的时间上界（not_after）必须不早于它们。
         taken_at = datetime.now(UTC)
-        await self._logins.refresh_profile(account_id, profile.username, profile.displayname)
+        if via == "self":
+            await self._logins.refresh_profile(account_id, profile.username, profile.displayname)
         return CollectResult(
             taken_at=taken_at,
             account=CollectedAccount(

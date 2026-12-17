@@ -20,8 +20,12 @@ def add_self(client, user_id="100", proxy=None):
     assert client.post("/logins", json={"pool": "self", "cookies": COOKIES, "userId": user_id, "proxy": proxy}).status_code == 200
 
 
-def start(client, account_id="100"):
-    res = client.post("/collect", json={"accountId": account_id})
+def add_alt(client, username="spare", proxy=None):
+    assert client.post("/logins", json={"pool": "alt", "cookies": COOKIES, "username": username, "proxy": proxy}).status_code == 200
+
+
+def start(client, account_id="100", via="self"):
+    res = client.post("/collect", json={"accountId": account_id, "via": via})
     assert res.status_code == 202, res.text
     return res.json()["jobId"]
 
@@ -36,8 +40,8 @@ def wait(client, job_id, timeout=5.0):
         time.sleep(0.01)
 
 
-def collect(client, account_id="100"):
-    return wait(client, start(client, account_id))
+def collect(client, account_id="100", via="self"):
+    return wait(client, start(client, account_id, via))
 
 
 def gate():
@@ -104,11 +108,11 @@ def test_uses_only_the_accounts_own_self_pool(client, list_api):
 
 
 def test_refuses_at_once_when_the_account_has_no_own_login(client):
-    res = client.post("/collect", json={"accountId": "100"})
+    res = client.post("/collect", json={"accountId": "100", "via": "self"})
     assert res.status_code == 409
-    # 小号池里的号不能拿来采集自己。
-    client.post("/logins", json={"pool": "alt", "cookies": COOKIES, "username": "spare", "proxy": None})
-    res = client.post("/collect", json={"accountId": "900"})
+    # 小号池里的号不能拿来走 self 采集。
+    add_alt(client)
+    res = client.post("/collect", json={"accountId": "900", "via": "self"})
     assert res.status_code == 409 and "自己的 cookie" in res.json()["message"]
 
 
@@ -121,11 +125,11 @@ def test_refuses_a_second_collection_of_the_same_account_while_one_runs(client, 
 
     list_api.on_call = on_call
     job_id = start(client)
-    res = client.post("/collect", json={"accountId": "100"})
+    res = client.post("/collect", json={"accountId": "100", "via": "self"})
     assert res.status_code == 409 and "正在采集" in res.json()["message"]
     release.set()
     assert wait(client, job_id)["status"] == "done"
-    assert logins.busy == set()
+    assert not logins.busy
     list_api.on_call = None
     assert collect(client)["status"] == "done"  # 结束后可以再采
 
@@ -199,7 +203,7 @@ def test_reports_unexpected_errors_instead_of_running_forever(client, list_api, 
     list_api.on_call = on_call
     body = collect(client)
     assert body["status"] == "failed" and "boom" in body["message"]
-    assert logins.busy == set()
+    assert not logins.busy
 
 
 def test_refreshes_the_logins_handle_from_the_profile(client, list_api):
@@ -253,7 +257,7 @@ def test_stops_a_collection_that_makes_no_progress(logins, collector, list_api, 
         body = collect(client)
     assert body["status"] == "failed"
     assert "没有任何进展" in body["message"] and "Failed to connect to proxy" in body["message"]
-    assert logins.busy == set()
+    assert not logins.busy
 
 
 def test_hands_over_everyones_profile_once(client, list_api):
@@ -281,3 +285,107 @@ def test_profile_expands_bio_links_and_reads_the_badge():
     assert to_profile(user("13", blue=True, blueType="Business")).verified == "business"
     assert to_profile(user("13", blueType="Government")).verified == "government"
     assert to_profile(user("13")).verified is None
+
+
+# ---- 小号池 ----
+
+
+def test_collects_a_public_account_through_the_alt_pool(client, list_api):
+    add_alt(client)
+    seen = []
+
+    async def on_call(pool, what):
+        seen.append([a.username for a in await pool.get_all()])
+
+    list_api.on_call = on_call
+    body = collect(client, via="alt")
+    assert body["status"] == "done"
+    assert body["result"]["account"]["id"] == "100" and body["result"]["followers"] == ["13", "12", "11"]
+    assert seen == [["900"], ["900"], ["900"]]  # 只用小号池，被追踪的账号自己不发请求
+    assert [l["username"] for l in client.get("/logins").json()] == ["spare"]  # 不拿对方的 handle 去改小号的登记
+
+
+def test_skips_a_protected_account_on_the_alt_pool(client, list_api):
+    add_alt(client)
+    list_api.profile.protected = True
+    calls = []
+
+    async def on_call(pool, what):
+        calls.append(what)
+
+    list_api.on_call = on_call
+    body = collect(client, via="alt")
+    assert body == {"status": "failed", "message": "@me 是锁推账号，小号看不到它的列表。", "code": "protected"}
+    assert calls == ["profile"]  # 不去翻一份看不到的列表
+
+
+def test_collects_a_protected_account_with_its_own_login(client, list_api):
+    add_self(client)
+    list_api.profile.protected = True
+    assert collect(client)["status"] == "done"
+
+
+def test_other_failures_carry_no_code(client, list_api):
+    add_alt(client)
+    list_api.profile = None
+    body = collect(client, via="alt")
+    assert body["status"] == "failed" and body["code"] is None and "找不到" in body["message"]
+
+
+def test_refuses_alt_collection_without_alt_logins(client):
+    add_self(client)
+    res = client.post("/collect", json={"accountId": "100", "via": "alt"})
+    assert res.status_code == 409 and "还没有小号" in res.json()["message"]
+
+
+def test_runs_one_alt_collection_at_a_time(client, list_api, logins):
+    add_alt(client)
+    release, hold = gate()
+
+    async def on_call(pool, what):
+        await hold()
+
+    list_api.on_call = on_call
+    job_id = start(client, "100", "alt")
+    res = client.post("/collect", json={"accountId": "200", "via": "alt"})
+    assert res.status_code == 409 and "小号池正在采集" in res.json()["message"]
+    release.set()
+    assert wait(client, job_id)["status"] == "done"
+    assert not logins.busy
+    list_api.on_call = None
+    assert collect(client, "100", "alt")["status"] == "done"  # 结束后可以再采
+
+
+def test_explains_when_every_alt_cookie_has_expired(client, list_api):
+    add_alt(client)
+
+    async def on_call(pool, what):
+        if what == "followers":
+            await pool.mark_inactive("900", "(32) Could not authenticate you")
+            raise NoAccountError("No account available for queue Followers")
+
+    list_api.on_call = on_call
+    body = collect(client, via="alt")
+    assert body["status"] == "failed" and "小号的 cookie 都失效了" in body["message"] and "(32)" in body["message"]
+
+
+def test_reports_an_alt_rate_limit(client, list_api):
+    add_alt(client)
+
+    async def on_call(pool, what):
+        if what == "following":
+            await pool.lock_until("900", "Following", utc.ts() + 3600)
+            raise NoAccountError("No account available for queue Following")
+
+    list_api.on_call = on_call
+    body = collect(client, via="alt")
+    assert body["status"] == "failed" and body["message"].startswith("小号被 X 限流")
+
+
+def test_keeps_alt_logins_marked_busy_until_both_lookup_and_collection_end(logins):
+    logins.use(["900"])  # 采集
+    logins.use(["900"])  # 查资料
+    logins.release(["900"])
+    assert logins.busy["900"] == 1
+    logins.release(["900"])
+    assert not logins.busy

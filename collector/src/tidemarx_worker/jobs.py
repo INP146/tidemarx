@@ -15,6 +15,7 @@ import logging
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 from .collect import Collector, Progress
 from .errors import WorkerError
@@ -32,10 +33,13 @@ log = logging.getLogger(__name__)
 @dataclass
 class Job:
     account_id: str
+    # 发请求的采集账号：看门狗按它们找 twscrape 最后的警告。
+    senders: list[str]
     started_at: datetime
     progress: Progress
     result: CollectResult | None = None
     error: str | None = None
+    error_code: Literal["protected"] | None = None
     finished_at: datetime | None = None
     task: asyncio.Task | None = field(default=None, repr=False)
 
@@ -48,13 +52,13 @@ class Jobs:
         self._check_s = check_s
         self._jobs: dict[str, Job] = {}
 
-    def start(self, account_id: str) -> str:
+    def start(self, account_id: str, via: Literal["alt", "self"]) -> str:
         self._prune()
         progress = Progress()
-        run = self._collector.start(account_id, progress)  # 不能采时在这里就抛 WorkerError，不建任务
+        started = self._collector.start(account_id, via, progress)  # 不能采时在这里就抛 WorkerError，不建任务
         job_id = uuid.uuid4().hex
-        job = Job(account_id=account_id, started_at=datetime.now(UTC), progress=progress)
-        job.task = asyncio.get_running_loop().create_task(self._run(job, run))
+        job = Job(account_id=account_id, senders=started.senders, started_at=datetime.now(UTC), progress=progress)
+        job.task = asyncio.get_running_loop().create_task(self._run(job, started.run))
         self._jobs[job_id] = job
         return job_id
 
@@ -66,7 +70,7 @@ class Jobs:
         if job.result is not None:
             return CollectJobDone(status="done", result=job.result)
         if job.error is not None:
-            return CollectJobFailed(status="failed", message=job.error)
+            return CollectJobFailed(status="failed", message=job.error, code=job.error_code)
         return CollectJobRunning(status="running", started_at=job.started_at, progress=job.progress.snapshot())
 
     async def _run(self, job: Job, run) -> None:
@@ -74,6 +78,7 @@ class Jobs:
             job.result = await self._watch(job, asyncio.ensure_future(run))
         except WorkerError as e:
             job.error = e.message
+            job.error_code = e.code
         except Exception as e:  # 意料之外的错误也要让 Node 知道，不能让任务一直显示进行中
             log.exception("采集 %s 时出错", job.account_id)
             job.error = f"采集服务内部出错：{type(e).__name__}: {e}"
@@ -91,7 +96,7 @@ class Jobs:
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
                     await task
-                last = TWLOG.last(job.account_id)
+                last = next((t for s in job.senders if (t := TWLOG.last(s))), None)
                 hint = f"twscrape 最后报的是：{redact_text(last)}" if last else "可能是代理或网络不通"
                 raise WorkerError(504, f"{idle.total_seconds() / 60:.0f} 分钟没有任何进展，停止采集（{hint}）。")
 

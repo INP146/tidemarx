@@ -35,7 +35,7 @@ class Lookup:
             users: list[Profile] = []
             missing: list[str] = []
             # 查的时候 twscrape 会给用到的账号加“正在用”的锁，不能显示成限流（见 Logins._to_login）。
-            self._logins.busy.update(pool_ids)
+            self._logins.use(pool_ids)
             try:
                 for i, user_id in enumerate(ids):
                     try:
@@ -49,5 +49,5 @@ class Lookup:
                     else:
                         users.append(to_profile(user))
             finally:
-                self._logins.busy.difference_update(pool_ids)
+                self._logins.release(pool_ids)
             return LookupResult(users=users, missing=missing, deferred=[], deferred_reason=None)

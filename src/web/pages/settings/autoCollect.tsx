@@ -8,6 +8,7 @@ import {
   type AutoCollectBody,
   COLLECT_INTERVALS,
   COLLECT_JITTERS,
+  type CollectVia,
   type CollectorLogin,
   type TrialKind,
   type TrialResult,
@@ -19,9 +20,30 @@ import { Notice } from "./parts";
 
 const INTERVAL_ITEMS = COLLECT_INTERVALS.map((h) => ({ value: h, label: `每 ${h} 小时` }));
 const JITTER_ITEMS = COLLECT_JITTERS.map((p) => ({ value: p, label: p === 0 ? "准点" : `浮动 ±${p}%` }));
+const VIA_LABEL: Record<CollectVia, string> = { alt: "用小号", self: "用它自己的号" };
 
-export function AutoCollectRow(props: { account: AccountSummary; auto: AutoCollect; login?: CollectorLogin; workerUp: boolean; reload: () => void }) {
-  const { account, auto, login, workerUp, reload } = props;
+/** 用 via 这个池采这个账号现在还缺什么；能采时为空。 */
+function sourceBlocker(via: CollectVia, account: AccountSummary, login: CollectorLogin | undefined, alts: CollectorLogin[]): string | null {
+  if (via === "self") {
+    if (!login) return `还没有添加 @${account.username} 自己的采集账号`;
+    if (login.status === "invalid") return `@${account.username} 的 cookie 失效了，先在下面更新`;
+    return null;
+  }
+  if (alts.length === 0) return "还没有小号，先在下面添加一个";
+  if (alts.every((l) => l.status === "invalid")) return "小号的 cookie 都失效了，先在下面更新";
+  return null;
+}
+
+export function AutoCollectRow(props: {
+  account: AccountSummary;
+  auto: AutoCollect;
+  /** 这个账号自己的采集账号（self），没有为空。 */
+  login?: CollectorLogin;
+  alts: CollectorLogin[];
+  workerUp: boolean;
+  reload: () => void;
+}) {
+  const { account, auto, login, alts, workerUp, reload } = props;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const enabled = auto.phase.kind !== "off";
@@ -40,16 +62,16 @@ export function AutoCollectRow(props: { account: AccountSummary; auto: AutoColle
   };
   const base = `/collector/accounts/${account.id}`;
   const save = (body: AutoCollectBody) => run(() => sendJson("PUT", `${base}/auto`, body));
-  const schedule = { intervalHours: auto.intervalHours, jitterPercent: auto.jitterPercent };
+  const schedule = { via: auto.via, intervalHours: auto.intervalHours, jitterPercent: auto.jitterPercent };
 
-  // 打开需要：采集服务在运行，并且有这个账号自己的、cookie 还有效的采集账号。关闭总是可以。
-  const blocker = !workerUp
-    ? "采集服务没有运行"
-    : !login
-      ? `还没有添加 @${account.username} 自己的采集账号`
-      : login.status === "invalid"
-        ? "采集账号的 cookie 失效了，先在下面更新"
-        : null;
+  // 打开需要：采集服务在运行，并且选的池能用（小号池里有可用的号；self 有这个账号自己的、cookie 还有效的登录）。关闭总是可以。
+  const blocker = !workerUp ? "采集服务没有运行" : sourceBlocker(auto.via, account, login, alts);
+  // 开着时换池，后端会先检查新池；关着时换池只是记下，打开时再检查。
+  const viaItems = (["alt", "self"] as const).map((v) => ({
+    value: v,
+    label: VIA_LABEL[v],
+    disabled: v !== auto.via && enabled && (!workerUp || sourceBlocker(v, account, login, alts) !== null),
+  }));
 
   return (
     <div className="x-auto">
@@ -61,6 +83,13 @@ export function AutoCollectRow(props: { account: AccountSummary; auto: AutoColle
           <span className="x-auto-status">{autoStatus(auto, enabled ? null : blocker)}</span>
         </div>
         <div className="x-auto-schedule">
+          <ChoiceSelect
+            label="用哪个号采集"
+            items={viaItems}
+            value={auto.via}
+            disabled={busy}
+            onChange={(v) => void save({ ...schedule, enabled, via: v })}
+          />
           <ChoiceSelect
             label="采集间隔"
             items={INTERVAL_ITEMS}
@@ -111,12 +140,18 @@ function autoStatus(auto: AutoCollect, blocker: string | null): ReactNode {
   const last = auto.lastRun && (
     <>
       上次 {formatTime(auto.lastRun.at)}
-      {auto.lastRun.ok ? " 成功" : <span className="x-text-danger"> 失败{auto.lastRun.message ? `：${auto.lastRun.message}` : ""}</span>}
+      {auto.lastRun.status === "ok" ? (
+        " 成功"
+      ) : auto.lastRun.status === "skipped" ? (
+        <span className="muted"> 跳过{auto.lastRun.message ? `：${auto.lastRun.message}` : ""}</span>
+      ) : (
+        <span className="x-text-danger"> 失败{auto.lastRun.message ? `：${auto.lastRun.message}` : ""}</span>
+      )}
     </>
   );
   switch (auto.phase.kind) {
     case "off":
-      return blocker ?? "关闭，只靠导入归档";
+      return blocker ?? `关闭，只靠导入归档（打开后${auto.via === "alt" ? "用小号拉，它自己不发请求" : "用它自己的号拉"}）`;
     case "on":
       return (
         <>
@@ -192,10 +227,10 @@ function TrialKindCard({ label, kind }: { label: string; kind: TrialKind }) {
   );
 }
 
-/** 自动采集那一行的下拉选择（间隔、浮动）。 */
-function ChoiceSelect<T extends number>(props: {
+/** 自动采集那一行的下拉选择（用哪个号、间隔、浮动）。 */
+function ChoiceSelect<T extends number | string>(props: {
   label: string;
-  items: { value: T; label: string }[];
+  items: { value: T; label: string; disabled?: boolean }[];
   value: T;
   disabled: boolean;
   onChange: (value: T) => void;
@@ -214,7 +249,7 @@ function ChoiceSelect<T extends number>(props: {
           <Select.Popup className="x-overview-select-popup">
             <Select.List className="x-overview-select-list">
               {items.map((i) => (
-                <Select.Item key={i.value} value={i.value} className="x-overview-select-item">
+                <Select.Item key={i.value} value={i.value} disabled={i.disabled} className="x-overview-select-item">
                   <Select.ItemText>{i.label}</Select.ItemText>
                   <Select.ItemIndicator className="x-overview-select-indicator">
                     <FiCheck aria-hidden />

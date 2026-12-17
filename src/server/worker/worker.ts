@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type CollectProgress, handleSchema, proxySchema, type XCookies, xCookiesSchema } from "../../shared/collector";
+import { type CollectProgress, type CollectVia, handleSchema, proxySchema, type XCookies, xCookiesSchema } from "../../shared/collector";
 import { userIdSchema } from "../../shared/userId";
 import { type RawResponse, sendOverSocket } from "../unixHttp";
 
@@ -16,8 +16,9 @@ import { type RawResponse, sendOverSocket } from "../unixHttp";
 //   PUT    /logins/:userId/proxy      { proxy } → WorkerLogin（先用新代理请求一次，通了才保存）
 //   DELETE /logins/:userId            → {}
 //   POST   /users/lookup              { ids }（1–10 个）→ { users, missing, deferred, deferredReason }（逐个查，用小号池）
-//   POST   /collect                   { accountId } → 202 { jobId }（在后台拉；不能采时当场返回错误）
-//   GET    /collect/:jobId            → { status: "running", startedAt, progress } | { status: "done", result } | { status: "failed", message }
+//   POST   /collect                   { accountId, via: "alt" | "self" } → 202 { jobId }（在后台拉；不能采时当场返回错误）
+//   GET    /collect/:jobId            → { status: "running", startedAt, progress } | { status: "done", result } | { status: "failed", message, code }
+//                                        （code 为 "protected"：对方锁推，小号看不到它的列表）
 //
 // 采集为什么是后台任务：拉大账号加上等限流可能要几个小时，HTTP 请求等响应头一般只等几分钟，
 // 一个挂几个小时的请求也经不起任何一边重启。httpWorker.collect 发起后轮询，对调用方仍是“给账号、拿列表”。
@@ -117,12 +118,12 @@ export const collectJobStartedSchema = z.object({ jobId: z.string().regex(/^[0-9
 export const collectJobSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("running"), startedAt: isoSchema, progress: collectProgressSchema }),
   z.object({ status: z.literal("done"), result: collectResultSchema }),
-  z.object({ status: z.literal("failed"), message: z.string().min(1) }),
+  z.object({ status: z.literal("failed"), message: z.string().min(1), code: z.enum(["protected"]).nullable() }),
 ]);
 
 export const replaceCookiesRequestSchema = z.strictObject({ cookies: cookiesRequestSchema });
 export const setProxyRequestSchema = z.strictObject({ proxy: proxySchema.nullable() });
-export const collectRequestSchema = z.strictObject({ accountId: userIdSchema });
+export const collectRequestSchema = z.strictObject({ accountId: userIdSchema, via: z.enum(["alt", "self"]) satisfies z.ZodType<CollectVia> });
 
 export interface WorkerClient {
   health(): Promise<{ twscrapeVersion: string }>;
@@ -133,8 +134,8 @@ export interface WorkerClient {
   deleteLogin(userId: string): Promise<void>;
   /** 逐个查一批人的资料（最多 LOOKUP_BATCH 个）。 */
   lookupUsers(ids: string[]): Promise<LookupResult>;
-  /** 拉一次列表，期间每次查到新进度就调用 onProgress。worker 那边失败时抛 WorkerRejected。 */
-  collect(accountId: string, onProgress?: (p: CollectProgress) => void): Promise<CollectResult>;
+  /** 用 via 指定的池拉一次列表，期间每次查到新进度就调用 onProgress。worker 那边失败时抛 WorkerRejected（对方锁推时 code 为 "protected"）。 */
+  collect(accountId: string, via: CollectVia, onProgress?: (p: CollectProgress) => void): Promise<CollectResult>;
 }
 
 /** 连不上 worker（没运行、超时）。 */
@@ -145,11 +146,12 @@ export class WorkerUnreachable extends Error {
   }
 }
 
-/** worker 拒绝了请求（cookie 无效、登录的不是这个号、被限流等），message 直接给用户看。 */
+/** worker 拒绝了请求（cookie 无效、登录的不是这个号、被限流等），message 直接给用户看。code 只在采集失败时可能有。 */
 export class WorkerRejected extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly code: "protected" | null = null,
   ) {
     super(message);
     this.name = "WorkerRejected";
@@ -219,8 +221,8 @@ export function httpWorker(socketPath: string, options: HttpWorkerOptions = {}):
     },
     // 一批 10 个逐个查，每个一两秒；所有账号都被限流时 worker 立刻返回，所以 90 秒够了。
     lookupUsers: (ids) => call("POST", "/users/lookup", lookupResultSchema, lookupRequestSchema.parse({ ids }), 90_000),
-    async collect(accountId, onProgress) {
-      const { jobId } = await call("POST", "/collect", collectJobStartedSchema, collectRequestSchema.parse({ accountId }));
+    async collect(accountId, via, onProgress) {
+      const { jobId } = await call("POST", "/collect", collectJobStartedSchema, collectRequestSchema.parse({ accountId, via }));
       let unreachable = 0;
       for (;;) {
         await sleep(pollMs);
@@ -233,7 +235,7 @@ export function httpWorker(socketPath: string, options: HttpWorkerOptions = {}):
         }
         unreachable = 0;
         if (job.status === "done") return job.result;
-        if (job.status === "failed") throw new WorkerRejected(502, job.message);
+        if (job.status === "failed") throw new WorkerRejected(502, job.message, job.code);
         onProgress?.(job.progress);
       }
     },

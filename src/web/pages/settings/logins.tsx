@@ -43,9 +43,10 @@ export function LoginRow(props: { login: CollectorLogin; accounts: AccountSummar
   const { login, accounts, workerUp, reload } = props;
   const [dialog, setDialog] = useState<"cookies" | "proxy" | "delete" | null>(null);
   const name = login.displayName || login.username;
-  // 删掉被追踪账号自己的采集账号，它的自动采集也会停。
+  // 删掉被追踪账号自己的采集账号，而它正用这个号采集时，它的自动采集也会停。
   const stops =
-    login.role.kind === "self" && props.autoCollect.some((a) => a.accountId === (login.role as { accountId: string }).accountId && a.phase.kind !== "off");
+    login.role.kind === "self" &&
+    props.autoCollect.some((a) => a.accountId === (login.role as { accountId: string }).accountId && a.via === "self" && a.phase.kind !== "off");
 
   return (
     <div className="x-login-row">

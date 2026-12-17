@@ -61,6 +61,7 @@ function SettingsBody({ accounts, overview, reload }: { accounts: AccountSummary
   const workerUp = overview.worker.status === "ok";
   const [adding, setAdding] = useState(false);
   const selfLoginOf = (accountId: string) => overview.logins.find((l) => l.role.kind === "self" && l.role.accountId === accountId);
+  const alts = overview.logins.filter((l) => l.role.kind === "alt");
   // 还没有自己采集账号的被追踪账号，添加时可以选它们。
   const selfCandidates = accounts.filter((a) => !selfLoginOf(a.id));
 
@@ -74,8 +75,9 @@ function SettingsBody({ accounts, overview, reload }: { accounts: AccountSummary
 
       <Section title="自动采集" aside="默认关闭">
         <p className="x-settings-intro">
-          打开后，用这个账号自己的登录定时拉它的关注者和正在关注列表，和上一次快照比对。第一次会先试跑、只比对不写入，你确认结果后才开始。
-          关闭时，这个账号不会通过 twscrape 发出任何请求，只靠导入归档。
+          打开后定时拉这个账号的关注者和正在关注列表，和上一次快照比对。第一次会先试跑、只比对不写入，你确认结果后才开始。
+          默认用小号拉，被追踪的账号自己不发任何请求；小号看不到锁推账号的列表，锁推账号要改成用它自己的号（遇到锁推时这次会跳过）。
+          关闭时只靠导入归档。
         </p>
         {accounts.length === 0 ? (
           <Empty>先导入一份归档，作为追踪的起点，才能打开自动采集。</Empty>
@@ -84,7 +86,7 @@ function SettingsBody({ accounts, overview, reload }: { accounts: AccountSummary
             {accounts.map((a) => {
               const auto = overview.autoCollect.find((x) => x.accountId === a.id);
               return auto ? (
-                <AutoCollectRow key={a.id} account={a} auto={auto} login={selfLoginOf(a.id)} workerUp={workerUp} reload={reload} />
+                <AutoCollectRow key={a.id} account={a} auto={auto} login={selfLoginOf(a.id)} alts={alts} workerUp={workerUp} reload={reload} />
               ) : null;
             })}
           </div>
@@ -101,7 +103,7 @@ function SettingsBody({ accounts, overview, reload }: { accounts: AccountSummary
         }
       >
         <p className="x-settings-intro">
-          每个采集账号只做一件事：小号只用来查名字和头像；被追踪的账号只用来拉它自己的列表。cookie 只保存在采集服务里，添加后页面上不会再显示。
+          小号用来查名字和头像，以及拉公开账号的列表；被追踪账号自己的登录只用来拉它自己的列表（锁推账号需要）。cookie 只保存在采集服务里，添加后页面上不会再显示。
         </p>
         {!workerUp ? (
           <Empty>采集服务没有运行，看不到采集账号。</Empty>

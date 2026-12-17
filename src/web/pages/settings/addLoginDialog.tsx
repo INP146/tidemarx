@@ -63,13 +63,13 @@ export function AddLoginDialog(props: { open: boolean; onOpenChange: (open: bool
             用途
           </span>
           <RadioGroup className="x-choices" aria-labelledby="x-role-label" value={choice} onValueChange={(v) => setChoice(v as RoleChoice)}>
-            <Choice value="alt" title="小号" description="只用来查名字和头像。用一个出了问题也不心疼的号。" />
+            <Choice value="alt" title="小号" description="查名字和头像，拉公开账号的列表。用一个出了问题也不心疼的号。" />
             {props.candidates.map((a) => (
               <Choice
                 key={a.id}
                 value={`self:${a.id}`}
                 title={`采集 @${a.username} 自己的列表`}
-                description={`粘贴 @${a.username} 本人的 cookie，只拉它自己的关注者和正在关注列表。`}
+                description={`粘贴 @${a.username} 本人的 cookie，只拉它自己的列表。只有锁推账号需要，公开账号用小号就行。`}
               />
             ))}
           </RadioGroup>

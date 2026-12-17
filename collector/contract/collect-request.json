@@ -1,27 +1,48 @@
 {
-  "$comment": "POST /collect 的请求体（Node → worker）。不允许多余字段。",
+  "$comment": "POST /collect 的请求体（Node → worker）。via：用小号池（alt）还是这个账号自己的登录（self）拉。不允许多余字段。",
   "valid": [
     {
-      "accountId": "1234567890123456789"
+      "accountId": "1234567890123456789",
+      "via": "alt"
+    },
+    {
+      "accountId": "900",
+      "via": "self"
     }
   ],
   "invalid": [
     {
       "why": "ID 是数字",
       "value": {
-        "accountId": 900
+        "accountId": 900,
+        "via": "alt"
       }
     },
     {
       "why": "ID 以 0 开头",
       "value": {
-        "accountId": "0900"
+        "accountId": "0900",
+        "via": "alt"
+      }
+    },
+    {
+      "why": "没写用哪个池",
+      "value": {
+        "accountId": "900"
+      }
+    },
+    {
+      "why": "不认识的池",
+      "value": {
+        "accountId": "900",
+        "via": "lookup"
       }
     },
     {
       "why": "多了字段",
       "value": {
         "accountId": "900",
+        "via": "alt",
         "limit": 10
       }
     }

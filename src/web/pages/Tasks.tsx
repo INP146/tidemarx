@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from "react";
-import { FiAlertTriangle, FiCheck, FiClock, FiLoader, FiX } from "react-icons/fi";
+import { FiAlertTriangle, FiCheck, FiClock, FiLoader, FiSkipForward, FiX } from "react-icons/fi";
 import { Link } from "wouter";
 import type { CollectProgress, CollectRun, TrialKind, TrialResult } from "../../shared/collector";
 import { useApi } from "../api";
@@ -16,6 +16,7 @@ const STALL_MS = 2 * 60_000;
 const LIMIT = 100;
 
 const PURPOSE_LABEL: Record<CollectRun["purpose"], string> = { trial: "试跑", scheduled: "定时采集" };
+const VIA_LABEL: Record<CollectRun["via"], string> = { alt: "用小号", self: "用自己的号" };
 
 export function TasksPage() {
   const [nonce, setNonce] = useState(0);
@@ -81,7 +82,9 @@ function TaskHead({ run, icon, status }: { run: CollectRun; icon: ReactNode; sta
       </span>
       <div className="x-task-copy">
         <strong>@{run.username}</strong>
-        <span className="muted">{PURPOSE_LABEL[run.purpose]}</span>
+        <span className="muted">
+          {PURPOSE_LABEL[run.purpose]} · {VIA_LABEL[run.via]}
+        </span>
         <span className="x-task-time">{status}</span>
       </div>
     </div>
@@ -90,6 +93,7 @@ function TaskHead({ run, icon, status }: { run: CollectRun; icon: ReactNode; sta
 
 function RunningTask({ run }: { run: CollectRun }) {
   const progress = run.state.status === "running" ? run.state.progress : null;
+  const queued = run.state.status === "running" && run.state.queued;
   const now = Date.now();
   const stalled = progress && now - Date.parse(progress.updatedAt) > STALL_MS;
   return (
@@ -104,7 +108,9 @@ function RunningTask({ run }: { run: CollectRun }) {
         }
       />
       <div className="x-task-body">
-        {!progress ? (
+        {queued ? (
+          <p className="muted">排队中：小号一次只采一个账号，前面的采完就轮到它。</p>
+        ) : !progress ? (
           <p className="muted">已经开始，等采集服务报告进度…</p>
         ) : (
           <>
@@ -155,12 +161,19 @@ function ProgressBar(props: { label: string; done: number; total: number | undef
 function FinishedTask({ run }: { run: CollectRun }) {
   if (run.state.status === "running") return null;
   const { state } = run;
-  const ok = state.status === "ok";
+  const icon =
+    state.status === "ok" ? (
+      <FiCheck className="x-text-ok" aria-label="成功" />
+    ) : state.status === "skipped" ? (
+      <FiSkipForward className="muted" aria-label="跳过" />
+    ) : (
+      <FiX className="x-text-danger" aria-label="失败" />
+    );
   return (
     <article className="x-task">
       <TaskHead
         run={run}
-        icon={ok ? <FiCheck className="x-text-ok" aria-label="成功" /> : <FiX className="x-text-danger" aria-label="失败" />}
+        icon={icon}
         status={
           <>
             {formatTime(run.startedAt)} · 用时 {formatDuration(Date.parse(state.finishedAt) - Date.parse(run.startedAt))}
@@ -171,7 +184,7 @@ function FinishedTask({ run }: { run: CollectRun }) {
         <div className="x-task-badges">
           <OutcomeBadge run={run} />
         </div>
-        {state.message && <p className="x-text-danger">{state.message}</p>}
+        {state.message && <p className={state.status === "skipped" ? "muted" : "x-text-danger"}>{state.message}</p>}
         {state.result && <ResultLine result={state.result} />}
       </div>
     </article>
@@ -182,6 +195,7 @@ function OutcomeBadge({ run }: { run: CollectRun }) {
   if (run.state.status === "running") return null;
   const { state } = run;
   if (state.status === "failed") return <span className="x-badge is-danger">失败，没有写入</span>;
+  if (state.status === "skipped") return <span className="x-badge">跳过</span>;
   if (state.written) return <span className="x-badge is-on">已写入快照</span>;
   if (state.awaitingConfirm)
     return (

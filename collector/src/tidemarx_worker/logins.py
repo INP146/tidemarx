@@ -1,6 +1,6 @@
 """采集账号：登录到 worker 里、用来发请求的 X 账号。设计见 docs/architecture.md“采集账号与分工”。
 
-- 每个用途一个 twscrape 账号池（一个 sqlite 文件）：小号池 accounts-alt.db，
+- 每个用途一个 twscrape 账号池（一个 sqlite 文件）：小号池 accounts-alt.db（查资料、采集公开账号），
   每个被追踪账号一个 self 池 accounts-self-<ID>.db（里面只有它自己）。
 - twscrape 的账号以 username 为主键，但这个字段只用来区分账号和写日志，不会发给 X。
   我们填用户 ID：对方改了 handle 也不用动池子。
@@ -13,6 +13,8 @@
 
 import asyncio
 import sqlite3
+from collections import Counter
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -47,10 +49,18 @@ class Logins:
         # 写操作都经过 self._write，不会有两个事务交错。
         self._db = sqlite3.connect(data_dir / "worker.db", isolation_level=None, check_same_thread=False)
         self._write = asyncio.Lock()
-        # 正在采集的账号（用户 ID）。见 _to_login：采集期间 twscrape 的“正在用”锁不能当成限流。
-        self.busy: set[str] = set()
+        # 正在发请求的采集账号（用户 ID → 有几处在用）。见 _to_login：这期间 twscrape 的“正在用”锁不能当成限流。
+        # 计数而不是集合：小号池可能同时在采集和查资料，一边结束不能清掉另一边的标记。
+        self.busy: Counter[str] = Counter()
         self._db.row_factory = sqlite3.Row
         self._db.execute(_SCHEMA)
+
+    def use(self, user_ids: Iterable[str]) -> None:
+        self.busy.update(user_ids)
+
+    def release(self, user_ids: Iterable[str]) -> None:
+        self.busy.subtract(user_ids)
+        self.busy = +self.busy  # 去掉减到 0 的
 
     def pool_file(self, pool: str, user_id: str) -> Path:
         return self._dir / ("accounts-alt.db" if pool == "alt" else f"accounts-self-{user_id}.db")
@@ -162,7 +172,7 @@ class Logins:
         now = datetime.now(UTC)
         # twscrape 用同一个 locks 字段记两件事：限流到什么时候，和“正在用”（取账号时先锁 15 分钟，用完解开），
         # 两者从数据上分不开（没有限流头时它也按 15 分钟锁）。所以采集进行中不显示限流，其余时候未到期的锁就是限流。
-        locks = [] if acc is None or row["user_id"] in self.busy else acc.locks.values()
+        locks = [] if acc is None or self.busy[row["user_id"]] > 0 else acc.locks.values()
         limited_until = max((t for t in locks if t > now), default=None)
         if acc is None or not acc.active:
             status = "invalid"

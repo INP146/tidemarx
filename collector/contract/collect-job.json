@@ -1,5 +1,5 @@
 {
-  "$comment": "GET /collect/:jobId 的响应（worker → Node）。进行中带进度（reported 在拉完资料前为 null）；完成带整份结果；失败带给用户看的原因。",
+  "$comment": "GET /collect/:jobId 的响应（worker → Node）。进行中带进度（reported 在拉完资料前为 null）；完成带整份结果；失败带给用户看的原因，code 为 protected 表示对方锁推、小号看不到它的列表（Node 记为跳过），其余为 null。",
   "valid": [
     {
       "status": "running",
@@ -75,7 +75,13 @@
     },
     {
       "status": "failed",
-      "message": "@me 的 cookie 失效了，请在设置页更新。"
+      "message": "@me 的 cookie 失效了，请在设置页更新。",
+      "code": null
+    },
+    {
+      "status": "failed",
+      "message": "@locked 是锁推账号，小号看不到它的列表。",
+      "code": "protected"
     }
   ],
   "invalid": [
@@ -136,7 +142,23 @@
       "why": "失败原因为空",
       "value": {
         "status": "failed",
-        "message": ""
+        "message": "",
+        "code": null
+      }
+    },
+    {
+      "why": "不认识的错误代码",
+      "value": {
+        "status": "failed",
+        "message": "出错了",
+        "code": "banned"
+      }
+    },
+    {
+      "why": "失败缺错误代码",
+      "value": {
+        "status": "failed",
+        "message": "出错了"
       }
     }
   ]

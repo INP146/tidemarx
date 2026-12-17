@@ -38,9 +38,10 @@ CREATE INDEX events_by_time ON events (account_id, not_after);
 -- ---- 自动采集（twscrape worker），设计见 docs/architecture.md「以后的数据源」 ----
 -- 采集账号（cookie、属于哪个池）只存在 worker 里，这里不存。
 
--- 被追踪账号的自动采集设置。没有这一行 = 关闭，间隔和浮动取默认值。
+-- 被追踪账号的自动采集设置。没有这一行 = 关闭，间隔、浮动和用哪个池取默认值。
 CREATE TABLE auto_collect (
   account_id     TEXT PRIMARY KEY REFERENCES accounts(account_id),
+  via            TEXT NOT NULL CHECK (via IN ('alt', 'self')),         -- 用哪个池拉：alt 小号池（只能拉公开账号），self 这个账号自己的登录
   interval_hours INTEGER NOT NULL,
   jitter_percent INTEGER NOT NULL,                                     -- 下次采集时间在间隔上下随机浮动的百分比，0 = 不浮动
   phase          TEXT NOT NULL CHECK (phase IN ('off', 'trial', 'on')), -- trial：已打开，等试跑结果确认
@@ -52,10 +53,11 @@ CREATE TABLE collect_runs (
   run_id      INTEGER PRIMARY KEY AUTOINCREMENT,
   account_id  TEXT NOT NULL REFERENCES accounts(account_id),
   purpose     TEXT NOT NULL CHECK (purpose IN ('trial', 'scheduled')),
+  via         TEXT NOT NULL CHECK (via IN ('alt', 'self')),  -- 这次用哪个池拉的
   started_at  TEXT NOT NULL,
   finished_at TEXT,                                          -- 空 = 进行中
-  outcome     TEXT CHECK (outcome IN ('ok', 'failed')),      -- 空 = 进行中
-  message     TEXT,                                          -- 失败原因，给用户看
+  outcome     TEXT CHECK (outcome IN ('ok', 'failed', 'skipped')), -- 空 = 进行中；skipped：走小号池但对方锁推了，这次不采
+  message     TEXT,                                          -- 失败或跳过的原因，给用户看
   result      TEXT,                                          -- 和上次快照的比对结果（TrialResult 的 JSON）
   snapshot    TEXT,                                          -- 试跑拉到的完整快照（JSON），确认时原样写入；写入或作废后清空
   snapshot_id INTEGER REFERENCES snapshots(snapshot_id)      -- 写入了哪次快照；没写入为空
@@ -64,7 +66,7 @@ CREATE TABLE collect_runs (
 CREATE INDEX collect_runs_by_account ON collect_runs (account_id, run_id);
 
 -- 用户的资料（名字、头像、简介），以用户 ID 为主键，只存最近一次看到的，直接覆盖，不参与比对。
--- 来源：采集时列表接口顺带返回的；页面上缺资料的 ID 交给 worker 的查资料池逐个查。设计见 docs/architecture.md「名字、头像等资料」。
+-- 来源：采集时列表接口顺带返回的；页面上缺资料的 ID 交给 worker 的小号池逐个查。设计见 docs/architecture.md「名字、头像等资料」。
 CREATE TABLE profiles (
   user_id      TEXT PRIMARY KEY,
   username     TEXT,                        -- 最近一次看到的资料；从没查到过时为空

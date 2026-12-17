@@ -4,6 +4,7 @@ import { userIdSchema } from "./userId";
 // 采集（twscrape worker）相关的接口约定。设计见 docs/architecture.md“以后的数据源”。
 // “采集账号”（CollectorLogin）指登录到 worker 里、用来发请求的 X 账号；
 // “被追踪的账号”是 /api/accounts 里那些，两者可以是同一个号（self 采集）。
+// 拉列表默认用小号池（被追踪的账号自己不发请求）；锁推账号小号看不到，要改成 self，用它自己的登录拉。
 
 // ---- cookie ----
 
@@ -96,7 +97,7 @@ export function normalizeProxy(input: string): string {
 
 // ---- 请求体 ----
 
-/** 采集账号的用途：查资料（小号池），或者采集某个被追踪账号自己的列表（登录的必须就是它）。 */
+/** 采集账号的用途：小号（查资料、拉公开账号的列表），或者采集某个被追踪账号自己的列表（登录的必须就是它）。 */
 export const collectorRoleSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("alt") }),
   z.object({ kind: z.literal("self"), accountId: userIdSchema }),
@@ -135,6 +136,10 @@ export type ReplaceCookiesBody = z.infer<typeof replaceCookiesBodySchema>;
 export const setProxyBodySchema = z.object({ proxy: proxySchema.nullable() });
 export type SetProxyBody = z.infer<typeof setProxyBodySchema>;
 
+/** 拉列表用哪个池：alt 小号池（默认，只能拉公开账号），self 这个账号自己的登录（锁推账号只能这样）。 */
+export const COLLECT_VIAS = ["alt", "self"] as const;
+export type CollectVia = (typeof COLLECT_VIAS)[number];
+
 /** 自动采集的间隔可选值（小时）。 */
 export const COLLECT_INTERVALS = [3, 6, 12, 24] as const;
 
@@ -142,11 +147,12 @@ export const COLLECT_INTERVALS = [3, 6, 12, 24] as const;
 export const COLLECT_JITTERS = [0, 10, 15, 25] as const;
 
 /**
- * PUT /api/collector/accounts/:accountId/auto：自动采集的开关、间隔和浮动。
+ * PUT /api/collector/accounts/:accountId/auto：自动采集的开关、用哪个池、间隔和浮动。
  * 从关到开时，后端先试跑一次（只比对不写入），确认后才开始定时采集。
  */
 export const autoCollectBodySchema = z.object({
   enabled: z.boolean(),
+  via: z.enum(COLLECT_VIAS),
   intervalHours: z.union(COLLECT_INTERVALS.map((h) => z.literal(h))),
   jitterPercent: z.union(COLLECT_JITTERS.map((p) => z.literal(p))),
 });
@@ -214,11 +220,13 @@ export type TrialState =
 /** 一个被追踪账号的自动采集状态。 */
 export interface AutoCollect {
   accountId: string;
+  via: CollectVia;
   intervalHours: (typeof COLLECT_INTERVALS)[number];
   jitterPercent: (typeof COLLECT_JITTERS)[number];
   /** off：关闭（默认）；trial：已打开，等试跑结果确认；on：定时采集中。 */
   phase: { kind: "off" } | { kind: "trial"; trial: TrialState } | { kind: "on"; nextRunAt: string };
-  lastRun: { at: string; ok: boolean; message: string | null } | null;
+  /** skipped：走小号池时对方锁推了，这次没采（不算失败）。 */
+  lastRun: { at: string; status: "ok" | "failed" | "skipped"; message: string | null } | null;
 }
 
 /**
@@ -230,13 +238,21 @@ export interface CollectRun {
   accountId: string;
   username: string;
   purpose: "trial" | "scheduled";
+  /** 这次用哪个池拉的。 */
+  via: CollectVia;
   startedAt: string;
   state:
-    | { status: "running"; progress: CollectProgress | null }
     | {
-        status: "ok" | "failed";
+        status: "running";
+        /** 还在排队：小号池一次只采一个账号，前面的采完才轮到它。 */
+        queued: boolean;
+        progress: CollectProgress | null;
+      }
+    | {
+        /** skipped：走小号池时对方锁推了，这次没采（不算失败）。 */
+        status: "ok" | "failed" | "skipped";
         finishedAt: string;
-        /** 失败原因；成功时为空。 */
+        /** 失败或跳过的原因；成功时为空。 */
         message: string | null;
         /** 和上一次快照的比对结果；没拉到列表就失败的为空。 */
         result: TrialResult | null;

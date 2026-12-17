@@ -3,8 +3,8 @@ import type { Snapshot } from "../shared/snapshot";
 import { type Collector, CollectorError, countMatches, createCollector, nextRunAt } from "./collector";
 import { type DB, openDatabase } from "./db";
 import { importSnapshot, listSnapshots } from "./store";
-import { FakeWorker, selfLogin } from "./worker/testing/fakeWorker";
-import type { CollectResult } from "./worker/worker";
+import { altLogin, FakeWorker, selfLogin } from "./worker/testing/fakeWorker";
+import { type CollectResult, WorkerRejected } from "./worker/worker";
 
 const ME = "100";
 let db: DB;
@@ -60,7 +60,7 @@ describe("nextRunAt", () => {
   });
 });
 
-const enable = (intervalHours: 3 | 6 | 12 | 24 = 6) => collector.setAuto(ME, { enabled: true, intervalHours, jitterPercent: 15 });
+const enable = (intervalHours: 3 | 6 | 12 | 24 = 6) => collector.setAuto(ME, { enabled: true, via: "self", intervalHours, jitterPercent: 15 });
 const autoOf = async () => (await collector.overview()).autoCollect.find((a) => a.accountId === ME)!;
 
 async function expectRejected(p: Promise<unknown> | (() => unknown), code: string) {
@@ -81,7 +81,7 @@ describe("overview", () => {
   it("lists every tracked account as off by default", async () => {
     const o = await collector.overview();
     expect(o.worker).toEqual({ status: "ok", twscrapeVersion: "0.21.1" });
-    expect(o.autoCollect).toEqual([{ accountId: ME, intervalHours: 6, jitterPercent: 15, phase: { kind: "off" }, lastRun: null }]);
+    expect(o.autoCollect).toEqual([{ accountId: ME, via: "alt", intervalHours: 6, jitterPercent: 15, phase: { kind: "off" }, lastRun: null }]);
   });
 
   it("still answers when the worker is down", async () => {
@@ -175,7 +175,7 @@ describe("trial", () => {
     clock = new Date("2026-02-01T00:10:00.000Z");
     const on = collector.confirmTrial(ME);
     expect(on.phase).toEqual({ kind: "on", nextRunAt: "2026-02-01T06:00:00.000Z" });
-    expect(on.lastRun).toMatchObject({ ok: true });
+    expect(on.lastRun).toMatchObject({ status: "ok" });
     const snaps = listSnapshots(db, ME);
     expect(snaps[0]).toMatchObject({ source: "graphql", takenAt: "2026-02-01T00:00:00.000Z", follower: { followed: ["4"], unfollowed: ["1"] } });
     // 确认后不再留着整份列表。
@@ -217,7 +217,7 @@ describe("trial", () => {
     let release!: () => void;
     worker.collectFor.set(ME, () => new Promise((r) => (release = () => r(fetched("2026-02-01T00:00:00.000Z", ["3", "2", "1"], ["5"])))));
     await enable();
-    await collector.setAuto(ME, { enabled: false, intervalHours: 6, jitterPercent: 15 });
+    await collector.setAuto(ME, { enabled: false, via: "self", intervalHours: 6, jitterPercent: 15 });
     release();
     await collector.settled();
     expect((await autoOf()).phase).toEqual({ kind: "off" });
@@ -254,7 +254,7 @@ describe("scheduled collection", () => {
     await collector.settled();
     expect(worker.collectCalls).toHaveLength(2);
     expect(listSnapshots(db, ME)[0]).toMatchObject({ source: "graphql", follower: { followed: ["6"] } });
-    expect(await autoOf()).toMatchObject({ phase: { kind: "on", nextRunAt: "2026-02-01T12:00:00.000Z" }, lastRun: { ok: true } });
+    expect(await autoOf()).toMatchObject({ phase: { kind: "on", nextRunAt: "2026-02-01T12:00:00.000Z" }, lastRun: { status: "ok" } });
   });
 
   it("does not write a list that looks truncated", async () => {
@@ -263,7 +263,7 @@ describe("scheduled collection", () => {
     collector.tick();
     await collector.settled();
     expect(listSnapshots(db, ME)).toHaveLength(2); // 归档 + 确认的试跑
-    expect((await autoOf()).lastRun).toMatchObject({ ok: false, message: expect.stringContaining("对不上") });
+    expect((await autoOf()).lastRun).toMatchObject({ status: "failed", message: expect.stringContaining("对不上") });
   });
 
   it("records a worker failure without stopping the schedule", async () => {
@@ -272,26 +272,26 @@ describe("scheduled collection", () => {
     collector.tick();
     await collector.settled();
     worker.down = false;
-    expect(await autoOf()).toMatchObject({ phase: { kind: "on", nextRunAt: "2026-02-01T12:00:00.000Z" }, lastRun: { ok: false } });
+    expect(await autoOf()).toMatchObject({ phase: { kind: "on", nextRunAt: "2026-02-01T12:00:00.000Z" }, lastRun: { status: "failed" } });
   });
 
   it("reschedules from the last run when the interval changes", async () => {
     clock = new Date("2026-02-01T01:00:00.000Z");
-    expect((await collector.setAuto(ME, { enabled: true, intervalHours: 24, jitterPercent: 15 })).phase).toEqual({ kind: "on", nextRunAt: "2026-02-02T00:00:00.000Z" });
+    expect((await collector.setAuto(ME, { enabled: true, via: "self", intervalHours: 24, jitterPercent: 15 })).phase).toEqual({ kind: "on", nextRunAt: "2026-02-02T00:00:00.000Z" });
   });
 
   it("schedules with the account's own jitter", async () => {
     // 同一个库，random 取最小值：下次时间 = 上次 + 间隔 ×（1 − 浮动）。上次采集在 00:00（试跑）。
     const early = createCollector(db, worker, { now: () => clock, random: () => 0 });
     clock = new Date("2026-02-01T01:00:00.000Z");
-    expect(await early.setAuto(ME, { enabled: true, intervalHours: 6, jitterPercent: 25 })).toMatchObject({
+    expect(await early.setAuto(ME, { enabled: true, via: "self", intervalHours: 6, jitterPercent: 25 })).toMatchObject({
       jitterPercent: 25,
       phase: { kind: "on", nextRunAt: "2026-02-01T04:30:00.000Z" },
     });
-    expect((await early.setAuto(ME, { enabled: true, intervalHours: 6, jitterPercent: 0 })).phase).toEqual({ kind: "on", nextRunAt: "2026-02-01T06:00:00.000Z" });
+    expect((await early.setAuto(ME, { enabled: true, via: "self", intervalHours: 6, jitterPercent: 0 })).phase).toEqual({ kind: "on", nextRunAt: "2026-02-01T06:00:00.000Z" });
 
     // 定时采集开始时也按这个账号的浮动算。
-    await early.setAuto(ME, { enabled: true, intervalHours: 6, jitterPercent: 10 });
+    await early.setAuto(ME, { enabled: true, via: "self", intervalHours: 6, jitterPercent: 10 });
     clock = new Date("2026-02-01T06:00:00.000Z");
     worker.collectFor.set(ME, fetched("2026-02-01T06:00:00.000Z", ["3", "2", "1"], ["5"]));
     early.tick();
@@ -334,8 +334,9 @@ describe("task center", () => {
       accountId: ME,
       username: "me",
       purpose: "trial",
+      via: "self",
       startedAt: "2026-02-01T00:00:00.000Z",
-      state: { status: "running", progress: { phase: "followers", followers: 2, following: 0, reported: { followers: 3, following: 1 }, updatedAt: "2026-02-01T00:00:05.000Z" } },
+      state: { status: "running", queued: false, progress: { phase: "followers", followers: 2, following: 0, reported: { followers: 3, following: 1 }, updatedAt: "2026-02-01T00:00:05.000Z" } },
     });
 
     finish();
@@ -369,5 +370,118 @@ describe("task center", () => {
     const restarted = createCollector(db, worker, { now: () => clock, random: () => 0.5 });
     restarted.recoverInterrupted();
     expect(restarted.runs(10)[0]!.state).toMatchObject({ status: "failed", message: "服务重启，这次采集中断了" });
+  });
+});
+
+describe("collecting through the alt pool", () => {
+  const OTHER = "200";
+  const enableAlt = (accountId = ME) => collector.setAuto(accountId, { enabled: true, via: "alt", intervalHours: 6, jitterPercent: 15 });
+  const protectedError = () => new WorkerRejected(502, "@me 是锁推账号，小号看不到它的列表。", "protected");
+
+  beforeEach(() => {
+    worker.logins = [altLogin("900", "spare")];
+  });
+
+  it("is the default and needs at least one usable alt login", async () => {
+    worker.logins = [];
+    await expectRejected(enableAlt(), "no-alt");
+    worker.logins = [{ ...altLogin("900", "spare"), status: "invalid" }];
+    await expectRejected(enableAlt(), "alt-invalid");
+    worker.logins = [{ ...altLogin("900", "spare"), status: "invalid" }, altLogin("901", "spare2")];
+    worker.collectFor.set(ME, fetched("2026-02-01T00:00:00.000Z", ["3", "2", "1"], ["5"]));
+    expect((await enableAlt()).via).toBe("alt");
+    await collector.settled();
+    expect(worker.collectCalls).toEqual([{ accountId: ME, via: "alt" }]);
+    expect(collector.runs(1)[0]).toMatchObject({ via: "alt", state: { status: "ok" } });
+  });
+
+  it("skips a scheduled run when the account has gone protected, and keeps the schedule", async () => {
+    worker.collectFor.set(ME, fetched("2026-02-01T00:00:00.000Z", ["3", "2", "1"], ["5"]));
+    await enableAlt();
+    await collector.settled();
+    collector.confirmTrial(ME);
+
+    clock = new Date("2026-02-01T06:00:00.000Z");
+    worker.collectFor.set(ME, () => {
+      throw protectedError();
+    });
+    collector.tick();
+    await collector.settled();
+    expect(listSnapshots(db, ME)).toHaveLength(2); // 归档 + 确认的试跑，没有新写入
+    expect(await autoOf()).toMatchObject({
+      phase: { kind: "on", nextRunAt: "2026-02-01T12:00:00.000Z" },
+      lastRun: { status: "skipped", message: expect.stringContaining("自己的 cookie") },
+    });
+    expect(collector.runs(1)[0]!.state).toMatchObject({ status: "skipped", written: false });
+  });
+
+  it("explains a trial that hit a protected account", async () => {
+    worker.collectFor.set(ME, () => {
+      throw protectedError();
+    });
+    await enableAlt();
+    await collector.settled();
+    expect((await autoOf()).phase).toMatchObject({ kind: "trial", trial: { status: "failed", message: expect.stringContaining("锁推") } });
+  });
+
+  it("switches pools while on, checking the new one first; the next run uses it", async () => {
+    worker.collectFor.set(ME, fetched("2026-02-01T00:00:00.000Z", ["3", "2", "1"], ["5"]));
+    await enableAlt();
+    await collector.settled();
+    collector.confirmTrial(ME);
+
+    await expectRejected(collector.setAuto(ME, { enabled: true, via: "self", intervalHours: 6, jitterPercent: 15 }), "no-login");
+    expect((await autoOf()).via).toBe("alt");
+    worker.logins.push(selfLogin(ME, "me"));
+    expect(await collector.setAuto(ME, { enabled: true, via: "self", intervalHours: 6, jitterPercent: 15 })).toMatchObject({ via: "self", phase: { kind: "on" } });
+
+    clock = new Date("2026-02-01T06:00:00.000Z");
+    worker.collectFor.set(ME, fetched("2026-02-01T06:00:00.000Z", ["3", "2", "1"], ["5"]));
+    collector.tick();
+    await collector.settled();
+    expect(worker.collectCalls.at(-1)).toEqual({ accountId: ME, via: "self" });
+  });
+
+  it("keeps collecting through the alt pool when the account's own login is deleted", async () => {
+    worker.logins.push(selfLogin(ME, "me"));
+    worker.collectFor.set(ME, fetched("2026-02-01T00:00:00.000Z", ["3", "2", "1"], ["5"]));
+    await enableAlt();
+    await collector.settled();
+    collector.confirmTrial(ME);
+    await collector.deleteLogin(ME);
+    expect((await autoOf()).phase).toMatchObject({ kind: "on" });
+  });
+
+  it("runs alt collections one at a time, showing the waiting one as queued", async () => {
+    importSnapshot(db, { ...archive("2026-01-01T00:00:00.000Z", ["7"], []), account: { id: OTHER, username: "other", displayName: "Other" } }, "archive");
+    let release!: () => void;
+    worker.collectFor.set(ME, () => new Promise((r) => (release = () => r(fetched("2026-02-01T00:00:00.000Z", ["3", "2", "1"], ["5"])))));
+    worker.collectFor.set(OTHER, { ...fetched("2026-02-01T00:00:00.000Z", ["7"], []), account: { id: OTHER, username: "other", displayName: "Other", followersCount: 1, friendsCount: 0 } });
+    await enableAlt(ME);
+    await enableAlt(OTHER);
+    await Promise.resolve();
+    expect(worker.collectCalls).toEqual([{ accountId: ME, via: "alt" }]);
+    const waiting = collector.runs(10).find((r) => r.accountId === OTHER)!;
+    expect(waiting.state).toMatchObject({ status: "running", queued: true });
+
+    release();
+    await collector.settled();
+    expect(worker.collectCalls.map((c) => c.accountId)).toEqual([ME, OTHER]);
+    expect(collector.runs(10).every((r) => r.state.status === "ok")).toBe(true);
+  });
+
+  it("does not hold up the alt queue after a failure", async () => {
+    importSnapshot(db, { ...archive("2026-01-01T00:00:00.000Z", ["7"], []), account: { id: OTHER, username: "other", displayName: "Other" } }, "archive");
+    worker.collectFor.set(ME, () => {
+      throw new Error("boom");
+    });
+    worker.collectFor.set(OTHER, { ...fetched("2026-02-01T00:00:00.000Z", ["7"], []), account: { id: OTHER, username: "other", displayName: "Other", followersCount: 1, friendsCount: 0 } });
+    await enableAlt(ME);
+    await enableAlt(OTHER);
+    await collector.settled();
+    expect(collector.runs(10).map((r) => [r.accountId, r.state.status])).toEqual([
+      [OTHER, "ok"],
+      [ME, "failed"],
+    ]);
   });
 });

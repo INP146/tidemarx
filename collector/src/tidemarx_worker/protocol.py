@@ -138,6 +138,8 @@ class CollectJobDone(Model):
 class CollectJobFailed(Model):
     status: Literal["failed"]
     message: NonEmpty
+    # protected：对方锁推，小号看不到它的列表（Node 把这次记为跳过）；其余失败为 None。
+    code: Literal["protected"] | None
 
 
 # GET /collect/{job_id}：按 status 区分。
@@ -203,4 +205,7 @@ class LookupResult(Model):
 
 
 class CollectRequest(Model):
+    """POST /collect：拉 account_id 的列表。via 是用哪个池发请求：alt 小号池（只能拉公开账号），self 这个账号自己的登录。"""
+
     account_id: UserId
+    via: Literal["alt", "self"]
