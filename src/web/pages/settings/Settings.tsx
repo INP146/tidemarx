@@ -92,10 +92,10 @@ function SettingsBody({ accounts, overview, reload }: { accounts: AccountSummary
         <p className="x-settings-intro">
           打开后定时拉这个账号的关注者和正在关注列表，和上一次快照比对。第一次会先试跑、只比对不写入，你确认结果后才开始。
           默认用小号拉，被追踪的账号自己不发任何请求；小号看不到锁推账号的列表，锁推账号要改成用它自己的号（遇到锁推时这次会跳过）。
-          关闭时只靠导入归档。没有归档的公开账号用“追踪账号”按 handle 添加，第一次采集就是起点。默认关闭。
+          公开账号（包括你自己的）用“追踪账号”按 handle 添加，第一次采集就是起点。关闭时只能靠手动导入归档，两份之间隔得久，中间关注了又取关的人看不到。默认关闭。
         </p>
         {accounts.length === 0 ? (
-          <Empty>还没有被追踪的账号。用“追踪账号”导入一份归档，或者按 handle 添加一个公开账号。</Empty>
+          <Empty>还没有被追踪的账号。用“追踪账号”按 handle 添加一个公开账号，或者导入自己的归档。</Empty>
         ) : (
           <div className="x-list">
             {accounts.map((a) => {

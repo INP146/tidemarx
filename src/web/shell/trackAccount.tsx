@@ -92,7 +92,7 @@ export function TrackAccountDialog(props: {
             <div className="x-field">
               <strong>导入归档</strong>
               <span className="x-field-hint muted">
-                自己的号：X 上“设置 → 你的账号 → 下载数据归档”拿到的 zip。已经在追踪的账号，新归档也从这里导入，和上一次快照比对。
+                不想让任何号经过非官方接口，或者锁推的号不愿让它自己的号去采集时用。X 上“设置 → 你的账号 → 下载数据归档”拿到的 zip，一两天后能下载。已经在追踪的账号，新归档也从这里导入，和上一次快照比对。
                 只在浏览器里读出关注者和正在关注的 ID 列表上传，私信等内容不离开浏览器。
               </span>
             </div>

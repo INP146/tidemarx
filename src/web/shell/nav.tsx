@@ -72,7 +72,7 @@ export function Sidebar({ accounts, current, importing, onTrack }: NavProps) {
             <FiUserPlus />
             <span>{importing ? "导入中…" : "追踪账号"}</span>
           </button>
-          <p className="x-side-note">按 handle 添加公开账号，或者导入自己的归档。</p>
+          <p className="x-side-note">按 handle 添加任何公开账号；不想用小号时导入自己的归档。</p>
         </div>
 
         {current && (
