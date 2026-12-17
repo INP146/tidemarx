@@ -155,6 +155,7 @@ p {
   --aside-block: calc(var(--aside-gap) + var(--aside-width) + 10px);
   --main-width: clamp(600px, 100vw - 275px - var(--aside-block), 899px);
   --content-width: calc(var(--main-width) + var(--aside-block));
+  --page-margin: 16px;
   display: flex;
   height: 100vh;
   overflow: hidden;
@@ -163,6 +164,12 @@ p {
 .x-shell::after {
   content: "";
   flex: 1 1 0;
+}
+
+/* 没有右栏时窗口一窄，内容区会一直伸到屏幕右边；末尾的空白至少留一点，分割线右边不贴屏幕边。
+   有右栏时右栏自己带右边距；右栏收起后（987px 以下）同样留。手机上没有这块空白。 */
+.x-shell:not(.has-aside)::after {
+  min-width: var(--page-margin);
 }
 
 .x-content {
@@ -2386,6 +2393,10 @@ p {
 
   .x-right-rail {
     display: none;
+  }
+
+  .x-shell::after {
+    min-width: var(--page-margin);
   }
 
   .x-narrow-only {
