@@ -108,14 +108,7 @@ function SettingsBody({ accounts, overview, reload }: { accounts: AccountSummary
         ) : overview.logins.length === 0 ? (
           <Empty>还没有采集账号。</Empty>
         ) : (
-          <div className="x-list">
-            <div className="x-list-head x-cols-logins">
-              <span>账号</span>
-              <span>用途</span>
-              <span>状态</span>
-              <span className="right">最近使用</span>
-              <span />
-            </div>
+          <div className="x-logins">
             {overview.logins.map((l) => (
               <LoginRow key={l.userId} login={l} accounts={accounts} autoCollect={overview.autoCollect} workerUp={workerUp} reload={reload} />
             ))}

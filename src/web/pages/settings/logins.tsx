@@ -48,22 +48,24 @@ export function LoginRow(props: { login: CollectorLogin; accounts: AccountSummar
     login.role.kind === "self" && props.autoCollect.some((a) => a.accountId === (login.role as { accountId: string }).accountId && a.phase.kind !== "off");
 
   return (
-    <div className="x-list-row x-cols-logins">
-      <span className="x-login-who">
-        <Avatar name={name} size={32} />
-        <span className="x-login-copy">
+    <div className="x-login-row">
+      <Avatar name={name} />
+      <div className="x-login-copy">
+        <div className="x-login-name">
           <strong>{name}</strong>
-          <span>@{login.username}</span>
+          <span className="muted">@{login.username}</span>
+        </div>
+        <div className="x-login-tags">
+          <span className={login.role.kind === "self" ? "x-badge is-on" : "x-badge"}>{roleLabel(login.role, accounts)}</span>
+          <LoginStatus login={login} />
+        </div>
+        <div className="x-login-meta">
           <span className="x-login-proxy" title={login.proxy ?? undefined}>
             {login.proxy ? `代理 ${login.proxy}` : "不走代理"}
           </span>
-        </span>
-      </span>
-      <span>
-        <span className={login.role.kind === "self" ? "x-badge is-on" : "x-badge"}>{roleLabel(login.role, accounts)}</span>
-      </span>
-      <LoginStatus login={login} />
-      <span className="x-time right">{login.lastUsedAt ? formatTime(login.lastUsedAt) : "还没用过"}</span>
+          <span>{login.lastUsedAt ? `最近使用 ${formatTime(login.lastUsedAt)}` : "还没用过"}</span>
+        </div>
+      </div>
       <Menu.Root>
         <Menu.Trigger className="x-icon-button" aria-label={`@${login.username} 的操作`} disabled={!workerUp}>
           <FiMoreHorizontal />
