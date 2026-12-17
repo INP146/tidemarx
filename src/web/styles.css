@@ -2381,7 +2381,7 @@ p {
   }
 
   /* 内容区从屏幕顶端开始，顶栏和标题栏浮在上面；开头空出顶栏的高度，标题栏吸在顶栏下面。
-     往下翻时两者一起用 transform 上移 --bar-collapse（App.tsx 里按滚动算），内容区尺寸不变。 */
+     往下翻时两者一起用 transform 上移 --bar-collapse（shell/collapsingTopbar.ts 里按滚动算），内容区尺寸不变。 */
   .x-content {
     width: 100%;
     height: 100%;

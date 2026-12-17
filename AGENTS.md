@@ -9,8 +9,9 @@
 设计与取舍见 `docs/architecture.md`。前后端代码分目录，但放在同一个包里，生产环境由同一个 Node 进程提供（理由见该文档“形态与部署”）。
 
 - `src/web/`：前端（React），只在浏览器里跑。类型检查用 `tsconfig.web.json`（有 DOM，没有 Node 类型）。
-  - `App.tsx`：先确认已登录（没登录只显示登录页），再是外壳（照 X 网页版：左边导航、导入按钮和账号切换，手机上的顶栏、底部导航和抽屉，导入提示）和路由（wouter）。外壳样式搬自 ArchiveX 的前端，见 `docs/architecture.md`“前端”。
-  - `pages/`：`Login`（登录页，见 `docs/architecture.md`“登录”）、`Overview`（指标、趋势图；最近变化、快照历史在右栏，右栏收起时才放在这里）、`Changes`（全部变化，可筛选）、`Relations`（列表：关注者、正在关注、互关三个 tab）、`User`（某个人的关注、取关记录）、`Welcome`（还没有数据时）、`Settings`（自动采集开关和采集账号，见 `docs/architecture.md`“以后的数据源”；退出登录）、`Tasks`（任务中心：每次采集的进度和结果）。
+  - `App.tsx`：入口，先确认已登录（没登录只显示登录页），再进外壳。
+  - `shell/`：外壳（照 X 网页版），样式搬自 ArchiveX 的前端，见 `docs/architecture.md`“前端”。`shell.tsx`：布局（左栏、内容区、账号页的右栏）、当前账号、导入归档；`nav.tsx`：导航（左边导航、导入按钮和账号切换，手机上的顶栏、底部导航和抽屉）；`routes.tsx`：内容区的路由（wouter）和共用的账号列表；`importArchive.tsx`：读 zip 和导入提示；`collapsingTopbar.ts`：手机上顶栏随滚动收起。
+  - `pages/`：`Login`（登录页，见 `docs/architecture.md`“登录”）、`Overview`（指标、趋势图；最近变化、快照历史在右栏，右栏收起时才放在这里）、`Changes`（全部变化，可筛选）、`Relations`（列表：关注者、正在关注、互关三个 tab）、`User`（某个人的关注、取关记录）、`Welcome`（还没有数据时）、`settings/`（设置页：`Settings.tsx` 是页面本身，自动采集开关在 `autoCollect.tsx`，采集账号的列表在 `logins.tsx`、添加和修改的对话框在 `addLoginDialog.tsx`、`loginDialogs.tsx`，几处共用的输入框、对话框外壳和提示在 `parts.tsx`；见 `docs/architecture.md`“以后的数据源”；退出登录）、`Tasks`（任务中心：每次采集的进度和结果）。
   - `aside.tsx`：账号页的右栏（最近变化、快照历史两张卡片；快照历史的时间轴 `SnapshotTimeline` 概览页在右栏收起时也用），布局见 `docs/architecture.md`“前端”。
   - `profiles.tsx`：资料（名字、头像、简介、认证标记）的前端缓存和 `useProfile`、`UserAvatar`、`ProfileBio`，见 `docs/architecture.md`“名字、头像等资料”。
   - `logo.tsx`：标志（左上角、登录页）；`logoShape.ts`：标志的形状，按文件开头的粗细常量算出，favicon 也由它生成（`vite.config.ts`），见 `docs/architecture.md`“前端”。

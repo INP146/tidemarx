@@ -1,0 +1,125 @@
+import { Dialog } from "@base-ui/react/dialog";
+import { type ReactNode, useMemo, useState } from "react";
+import { FiAlertTriangle, FiCheck, FiX } from "react-icons/fi";
+import { CookieParseError, normalizeProxy, parseXCookies, proxySchema, type XCookies } from "../../../shared/collector";
+
+/** 粘贴 cookie 的输入框，边输入边解析，告诉用户认出了什么、缺什么。 */
+export function CookieField({ text, onChange, parsed }: { text: string; onChange: (t: string) => void; parsed: XCookies | CookieParseError | null }) {
+  return (
+    <div className="x-field">
+      <label htmlFor="x-cookie-input">cookie</label>
+      <textarea
+        id="x-cookie-input"
+        className="x-textarea"
+        rows={4}
+        spellCheck={false}
+        autoComplete="off"
+        placeholder="auth_token=…; ct0=…"
+        value={text}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {parsed instanceof CookieParseError ? (
+        text.trim() && <span className="x-field-hint x-text-danger">{parsed.message}</span>
+      ) : parsed ? (
+        <span className="x-field-hint x-text-ok">
+          <FiCheck aria-hidden /> 认出了 auth_token 和 ct0，只上传这两项
+        </span>
+      ) : null}
+      <details className="x-help">
+        <summary>怎么拿到 cookie</summary>
+        <ol>
+          <li>在浏览器里登录这个号，打开 x.com。</li>
+          <li>
+            开发者工具 → Application（Safari 是“存储”）→ Cookies → https://x.com，复制 <code>auth_token</code> 和 <code>ct0</code>，写成{" "}
+            <code>auth_token=…; ct0=…</code>。
+          </li>
+          <li>也可以直接粘贴 Cookie-Editor 导出的 JSON，或者 cookies.txt。</li>
+          <li>之后别在这个浏览器里退出登录，退出会让这份 cookie 失效。</li>
+        </ol>
+      </details>
+    </div>
+  );
+}
+
+export function useCookieInput() {
+  const [text, setText] = useState("");
+  const parsed = useMemo(() => {
+    if (!text.trim()) return null;
+    try {
+      return parseXCookies(text);
+    } catch (e) {
+      if (e instanceof CookieParseError) return e;
+      throw e;
+    }
+  }, [text]);
+  return { text, setText, parsed, cookies: parsed instanceof CookieParseError ? null : parsed };
+}
+
+/** 对话框外壳：标题、右上角关闭、内容。 */
+export function DialogFrame(props: { open: boolean; onOpenChange: (open: boolean) => void; title: string; children: ReactNode }) {
+  return (
+    <Dialog.Root open={props.open} onOpenChange={(o) => props.onOpenChange(o)}>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="x-dialog-backdrop" />
+        <Dialog.Popup className="x-dialog">
+          <div className="x-dialog-head">
+            <Dialog.Title className="x-dialog-title">{props.title}</Dialog.Title>
+            <Dialog.Close className="x-icon-button" aria-label="关闭">
+              <FiX />
+            </Dialog.Close>
+          </div>
+          {props.children}
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+/**
+ * 代理输入：空着就是不走代理（null）；格式不对时 value 为 undefined（不能提交）。
+ * 完整的代理只发给 worker 存着，之后页面上只看得到遮住密码的版本，所以改代理时要整个重填。
+ */
+export function useProxyInput() {
+  const [text, setText] = useState("");
+  const normalized = normalizeProxy(text);
+  const check = proxySchema.safeParse(normalized);
+  const value: string | null | undefined = normalized === "" ? null : check.success ? normalized : undefined;
+  return { text, setText, value, error: normalized !== "" && !check.success ? check.error.issues[0]?.message : undefined };
+}
+
+export function ProxyField({ input, optional }: { input: ReturnType<typeof useProxyInput>; optional?: boolean }) {
+  return (
+    <div className="x-field">
+      <label htmlFor="x-proxy-input">{optional ? "代理（可选）" : "代理"}</label>
+      <input
+        id="x-proxy-input"
+        className="x-input x-mono"
+        spellCheck={false}
+        autoComplete="off"
+        autoCapitalize="off"
+        placeholder="socks5://127.0.0.1:1080 或 http://用户名:密码@主机:端口"
+        value={input.text}
+        onChange={(e) => input.setText(e.target.value)}
+      />
+      {input.error ? (
+        <span className="x-field-hint x-text-danger">{input.error}</span>
+      ) : (
+        <span className="x-field-hint muted">
+          这个号的所有请求都走这个代理，保存前试连的那一次也是；空着就从本机网络发出。支持 http、https、socks5，密码里的特殊字符按 URL 编码。
+        </span>
+      )}
+    </div>
+  );
+}
+
+export function Notice({ tone, title, children }: { tone: "warn" | "danger"; title: string; children: ReactNode }) {
+  return (
+    <div className={`x-notice is-${tone}`} role={tone === "danger" ? "alert" : "note"}>
+      <FiAlertTriangle aria-hidden />
+      <div>
+        <strong>{title}</strong>
+        <p>{children}</p>
+      </div>
+    </div>
+  );
+}
