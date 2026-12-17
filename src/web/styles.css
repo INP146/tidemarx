@@ -145,12 +145,16 @@ p {
 /* ---- 外壳 ---- */
 
 /* 照 X 网页版：左栏按导航的宽度占位（导航宽度有过渡），再和末尾的空白平分剩下的宽度，
-   所以导航收起、展开时主栏跟着平移。断点见“窄屏与手机”。 */
+   所以导航收起、展开时主栏跟着平移。断点见“窄屏与手机”。
+   比 X 多一步：1265px 起窗口再变宽时先加宽主栏，从 600px 加到 899px（右栏刚收起、987px 宽时
+   主栏的宽度：987 − 88 的图标栏），到了以后才两边加页边距。两栏的页面主区跟着变，
+   始终等于主栏加右栏，换页时主栏不跳。 */
 .x-shell {
-  --content-width: 990px;
-  --main-width: 600px;
   --aside-width: 350px;
   --aside-gap: 30px;
+  --aside-block: calc(var(--aside-gap) + var(--aside-width) + 10px);
+  --main-width: clamp(600px, 100vw - 275px - var(--aside-block), 899px);
+  --content-width: calc(var(--main-width) + var(--aside-block));
   display: flex;
   height: 100vh;
   overflow: hidden;
@@ -192,7 +196,7 @@ p {
 
 .x-right-rail {
   --content-gutter: 16px;
-  flex: 0 0 calc(var(--aside-gap) + var(--aside-width) + 10px);
+  flex: 0 0 var(--aside-block);
   height: 100vh;
   padding: 12px 10px 64px var(--aside-gap);
   overflow-y: auto;
@@ -2306,6 +2310,11 @@ p {
 
 /* 断点照 X 首页量的：1265px 以下左栏收成图标，1078px 以下右栏缩到 290px（和主栏隔 20px），988px 以下右栏收起。 */
 @media (max-width: 1264px) {
+  .x-shell {
+    --main-width: 600px;
+    --content-width: 990px;
+  }
+
   .x-sidebar {
     align-items: center;
     width: 88px;
