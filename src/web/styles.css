@@ -144,26 +144,27 @@ p {
 
 /* ---- 外壳 ---- */
 
+/* 照 X 网页版：左栏按导航的宽度占位（导航宽度有过渡），再和末尾的空白平分剩下的宽度，
+   所以导航收起、展开时主栏跟着平移。断点见“窄屏与手机”。 */
 .x-shell {
-  --rail-width: 275px;
   --content-width: 990px;
   --main-width: 600px;
   --aside-width: 350px;
   --aside-gap: 30px;
-  display: grid;
-  grid-template-columns: var(--rail-width) minmax(0, var(--content-width));
-  justify-content: center;
+  display: flex;
   height: 100vh;
   overflow: hidden;
 }
 
-.x-shell.has-aside {
-  grid-template-columns: var(--rail-width) minmax(0, var(--main-width)) calc(var(--aside-gap) + var(--aside-width) + 10px);
+.x-shell::after {
+  content: "";
+  flex: 1 1 0;
 }
 
 .x-content {
   --content-gutter: 16px;
   container: content / inline-size;
+  flex: 0 1 var(--content-width);
   min-width: 0;
   height: 100vh;
   overflow-x: hidden;
@@ -180,8 +181,18 @@ p {
 
 /* ---- 右栏（照 X 首页右栏的卡片） ---- */
 
+/* 三栏时主栏不缩；放不下时（右栏变窄后的 988–1007px）同 X 让左栏缩，导航靠右，左边出屏一点。 */
+.x-shell.has-aside .x-content {
+  flex: 0 0 var(--main-width);
+}
+
+.x-shell.has-aside .x-left-rail {
+  flex-shrink: 1;
+}
+
 .x-right-rail {
   --content-gutter: 16px;
+  flex: 0 0 calc(var(--aside-gap) + var(--aside-width) + 10px);
   height: 100vh;
   padding: 12px 10px 64px var(--aside-gap);
   overflow-y: auto;
@@ -318,19 +329,30 @@ p {
 /* ---- 左栏 ---- */
 
 .x-left-rail {
+  flex: 1 0 auto;
   display: flex;
   justify-content: flex-end;
+  min-width: 0;
 }
 
+/* 收起、展开时只有宽度过渡，同 X（200ms ease-out）；文字随断点直接出现或消失，不淡入淡出。 */
 .x-sidebar {
   position: sticky;
   top: 0;
   display: flex;
+  flex: 0 0 auto;
   flex-direction: column;
   align-items: flex-start;
   width: 275px;
   height: 100vh;
   padding: 0 12px 12px;
+  transition: width 200ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .x-sidebar {
+    transition: none;
+  }
 }
 
 .x-logo {
@@ -364,6 +386,7 @@ p {
   border-radius: 999px;
   font-size: 20px;
   line-height: 24px;
+  white-space: nowrap;
   transition: background 0.15s ease;
 }
 
@@ -399,6 +422,7 @@ p {
   color: var(--invert-text);
   font-size: 17px;
   font-weight: 700;
+  white-space: nowrap;
   transition: opacity 0.15s ease;
 }
 
@@ -2280,12 +2304,8 @@ p {
   display: none;
 }
 
-@media (max-width: 1279px) {
-  .x-shell {
-    --rail-width: 88px;
-    --aside-width: 290px;
-  }
-
+/* 断点照 X 首页量的：1265px 以下左栏收成图标，1078px 以下右栏缩到 290px（和主栏隔 20px），988px 以下右栏收起。 */
+@media (max-width: 1264px) {
   .x-sidebar {
     align-items: center;
     width: 88px;
@@ -2337,9 +2357,20 @@ p {
   }
 }
 
-@media (max-width: 1023px) {
-  .x-shell.has-aside {
-    grid-template-columns: var(--rail-width) minmax(0, var(--content-width));
+@media (max-width: 1077px) {
+  .x-shell {
+    --aside-width: 290px;
+    --aside-gap: 20px;
+  }
+}
+
+@media (max-width: 987px) {
+  .x-shell.has-aside .x-content {
+    flex: 0 1 var(--content-width);
+  }
+
+  .x-shell.has-aside .x-left-rail {
+    flex-shrink: 0;
   }
 
   .x-right-rail {
@@ -2376,7 +2407,8 @@ p {
     padding-bottom: var(--bottom-height);
   }
 
-  .x-left-rail {
+  .x-left-rail,
+  .x-shell::after {
     display: none;
   }
 
