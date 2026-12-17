@@ -1,7 +1,8 @@
+import { Menu } from "@base-ui/react/menu";
 import { Select } from "@base-ui/react/select";
 import { Switch } from "@base-ui/react/switch";
 import { type ReactNode, useState } from "react";
-import { FiAlertTriangle, FiCheck, FiChevronDown } from "react-icons/fi";
+import { FiAlertTriangle, FiCheck, FiChevronDown, FiMoreHorizontal } from "react-icons/fi";
 import type { AccountSummary } from "../../../shared/api";
 import {
   type AutoCollect,
@@ -82,7 +83,7 @@ export function AutoCollectRow(props: {
         <div className="x-auto-copy">
           <strong>{account.displayName || account.username}</strong>
           <span className="muted">@{account.username}</span>
-          <span className="x-auto-status">{autoStatus(auto, enabled ? null : blocker)}</span>
+          <span className="x-auto-status">{autoStatus(auto, enabled ? null : blocker, account.snapshots === 0)}</span>
         </div>
         <div className="x-auto-schedule">
           <ChoiceSelect
@@ -107,15 +108,38 @@ export function AutoCollectRow(props: {
             onChange={(p) => void save({ ...schedule, enabled, jitterPercent: p })}
           />
         </div>
-        <Switch.Root
-          className="x-switch"
-          checked={enabled}
-          disabled={busy || (!enabled && blocker !== null)}
-          onCheckedChange={(checked) => void save({ ...schedule, enabled: checked })}
-          aria-label={`@${account.username} 的自动采集`}
-        >
-          <Switch.Thumb className="x-switch-thumb" />
-        </Switch.Root>
+        <div className="x-auto-end">
+          <Switch.Root
+            className="x-switch"
+            checked={enabled}
+            disabled={busy || (!enabled && blocker !== null)}
+            onCheckedChange={(checked) => void save({ ...schedule, enabled: checked })}
+            aria-label={`@${account.username} 的自动采集`}
+          >
+            <Switch.Thumb className="x-switch-thumb" />
+          </Switch.Root>
+          {/* 不再追踪是少用、删了就没了的操作，收进菜单，再经确认对话框。只有还没有快照的账号能删。 */}
+          <Menu.Root>
+            <Menu.Trigger className="x-icon-button" aria-label={`@${account.username} 的更多操作`} disabled={busy}>
+              <FiMoreHorizontal />
+            </Menu.Trigger>
+            <Menu.Portal>
+              <Menu.Positioner className="x-overview-select-positioner" align="end" sideOffset={4}>
+                <Menu.Popup className="x-overview-select-popup x-overview-select-list">
+                  {account.snapshots === 0 ? (
+                    <Menu.Item className="x-overview-select-item x-text-danger" onClick={() => setDeleting(true)}>
+                      不再追踪
+                    </Menu.Item>
+                  ) : (
+                    <Menu.Item className="x-overview-select-item" disabled>
+                      已经有快照，不能在这里删除
+                    </Menu.Item>
+                  )}
+                </Menu.Popup>
+              </Menu.Positioner>
+            </Menu.Portal>
+          </Menu.Root>
+        </div>
       </div>
       {auto.phase.kind === "trial" && auto.phase.trial.status === "ready" && (
         <TrialPanel
@@ -129,14 +153,6 @@ export function AutoCollectRow(props: {
         <div className="x-auto-actions">
           <button type="button" className="x-outline-button" disabled={busy} onClick={() => void run(() => sendJson("POST", `${base}/trial`))}>
             重新试跑
-          </button>
-        </div>
-      )}
-      {account.snapshots === 0 && (
-        <div className="x-auto-actions">
-          <span className="muted">还没有快照：第一次采集确认后（或导入它的归档）开始追踪。</span>
-          <button type="button" className="x-outline-button" disabled={busy} onClick={() => setDeleting(true)}>
-            不再追踪
           </button>
         </div>
       )}
@@ -155,7 +171,7 @@ export function AutoCollectRow(props: {
 }
 
 /** 开关下面那一行说明：现在处在哪一步。 */
-function autoStatus(auto: AutoCollect, blocker: string | null): ReactNode {
+function autoStatus(auto: AutoCollect, blocker: string | null, noSnapshot: boolean): ReactNode {
   const last = auto.lastRun && (
     <>
       上次 {formatTime(auto.lastRun.at)}
@@ -170,6 +186,7 @@ function autoStatus(auto: AutoCollect, blocker: string | null): ReactNode {
   );
   switch (auto.phase.kind) {
     case "off":
+      if (noSnapshot) return blocker ? `还没有快照 · ${blocker}` : "还没有快照：打开后第一次采集确认就是起点，也可以导入它的归档";
       return blocker ?? `关闭，只靠导入归档（打开后${auto.via === "alt" ? "用小号拉，它自己不发请求" : "用它自己的号拉"}）`;
     case "on":
       return (

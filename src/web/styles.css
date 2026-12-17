@@ -2815,6 +2815,13 @@ p {
   padding: 12px var(--content-gutter);
 }
 
+/* 开关和“⋯”菜单放在一格里，窄屏换行时一起走。 */
+.x-auto-end {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .x-auto-copy {
   display: flex;
   flex-wrap: wrap;
