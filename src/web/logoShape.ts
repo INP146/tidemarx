@@ -1,6 +1,8 @@
 /**
  * Tidemarx 的标志：一段脉搏折线，骤降那一笔照 X 标志那一捺画成空心的平行带。
  *
+ * 形状关于平线中点 (12, FLAT_Y) 中心对称：回升那一笔由上升那一笔转 180° 得出，带子经过这个中心。
+ *
  * 形状由几何算出：先定几条中心线（平线、上升、回升、带子），按粗细平移出各条边，
  * 边的交点就是轮廓的顶点（拐角是尖的），带子的空心用 evenodd 挖掉。
  * 最后按轮廓的范围定 viewBox，所以改粗细不会让尖角被切掉。
@@ -9,19 +11,21 @@
  */
 
 /** 线条粗细（平线、上升、回升，以及带子两侧的线，一样粗）。单位是下面中心线所在的约 24 宽的网格。 */
-const LINE = 2.2;
+const LINE = 2.0;
 /** 带子中间空心的宽度（垂直于带子量）。 */
 const GAP = 1.6;
 /** 横向拉宽的比例：中心线的 x 以 12 为中心乘上它，再按粗细平移出边，所以斜线的粗细不受影响。1 是不拉。 */
-const STRETCH = 1.15;
+const STRETCH = 1.1;
 
-/** 中心线：平线的高度、平线和上升线的拐点、上升线朝向的点、回升线的拐点和起点、带子经过的点和斜率（每往下 1 往右多少）。 */
+/** 中心线：平线的高度、平线和上升线的拐点、上升线朝向的点、带子的斜率（每往下 1 往右多少）。 */
 const FLAT_Y = 11;
-const LEFT = [4.5, 11] as const;
+const LEFT = [4.5, FLAT_Y] as const;
 const PEAK_DIR = [11, 2] as const;
-const RIGHT = [18.5, 11] as const;
-const RISE = [13.5, 22] as const;
-const BAND_AT = { x: 12, y: 11, slope: 0.22 };
+/** 中心对称：回升线的拐点和起点是上升线那两个点关于 (12, FLAT_Y) 的对称点，带子经过中心。 */
+const mirror = (q: readonly [number, number]) => [24 - q[0], 2 * FLAT_Y - q[1]] as const;
+const RIGHT = mirror(LEFT);
+const RISE = mirror(PEAK_DIR);
+const BAND_AT = { x: 12, y: FLAT_Y, slope: 0.22 };
 /** 平线两端的 x。 */
 const FLAT_START = 1;
 const FLAT_END = 23;
