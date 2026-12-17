@@ -87,7 +87,7 @@ export function UserAvatar({ profile, size, fallbackName }: { profile: UserProfi
   const name = profileName(profile) ?? (fallbackName || null);
   if (url && !broken) {
     return (
-      <span className={`x-avatar x-avatar-${size}`} aria-hidden>
+      <span className={`x-avatar x-avatar-${size} has-image`} aria-hidden>
         <img src={url} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} />
       </span>
     );
