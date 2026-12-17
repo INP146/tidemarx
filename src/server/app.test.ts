@@ -231,16 +231,21 @@ describe("collector routes", () => {
     expect((await send("PUT", "/collector/logins/900/proxy", {})).status).toBe(400);
   });
 
-  it("starts tracking an account by handle", async () => {
+  it("looks a handle up, tracks it on confirm, and deletes it while it has no snapshot", async () => {
     worker.logins = [{ ...selfLogin("900", "spare"), pool: "alt" }];
-    worker.known.set("1800000000000000001", { id: "1800000000000000001", username: "someone", displayName: "Someone", avatarUrl: null, protected: false, description: "", descriptionLinks: [], verified: null });
-    expect((await send("POST", "/collector/accounts", { username: "@someone" })).status).toBe(400);
-    expect((await send("POST", "/collector/accounts", { username: "nobody" })).status).toBe(404);
-    const res = await send("POST", "/collector/accounts", { username: "someone" });
+    worker.known.set("1800000000000000001", { id: "1800000000000000001", username: "someone", displayName: "Someone", avatarUrl: null, protected: true, description: "", descriptionLinks: [], verified: null });
+    expect((await send("POST", "/collector/accounts/preview", { username: "@someone" })).status).toBe(400);
+    expect((await send("POST", "/collector/accounts/preview", { username: "nobody" })).status).toBe(404);
+    const preview = await send("POST", "/collector/accounts/preview", { username: "someone" });
+    expect(await preview.json()).toMatchObject({ userId: "1800000000000000001", protected: true, followersCount: 311, tracked: false });
+    expect((await send("POST", "/collector/accounts", { userId: "abc" })).status).toBe(400);
+    const res = await send("POST", "/collector/accounts", { userId: "1800000000000000001" });
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ id: "1800000000000000001", snapshots: 0 });
-    expect((await send("POST", "/collector/accounts", { username: "someone" })).status).toBe(409);
+    expect((await send("POST", "/collector/accounts", { userId: "1800000000000000001" })).status).toBe(409);
     expect(((await (await api.request("/accounts")).json()) as { id: string }[]).map((a) => a.id)).toContain("1800000000000000001");
+    expect((await send("DELETE", "/collector/accounts/1800000000000000001")).status).toBe(200);
+    expect((await send("DELETE", "/collector/accounts/1800000000000000001")).status).toBe(404);
   });
 
   it("adds a login and reports it back", async () => {

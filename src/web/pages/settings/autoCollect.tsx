@@ -16,6 +16,7 @@ import {
 import { errorMessage, sendJson } from "../../api";
 import { Avatar, Deltas, KIND_LABEL } from "../../components";
 import { formatCount, formatDate, formatTime } from "../../format";
+import { DeleteAccountDialog } from "./addAccountDialog";
 import { Notice } from "./parts";
 
 const INTERVAL_ITEMS = COLLECT_INTERVALS.map((h) => ({ value: h, label: `每 ${h} 小时` }));
@@ -46,6 +47,7 @@ export function AutoCollectRow(props: {
   const { account, auto, login, alts, workerUp, reload } = props;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const enabled = auto.phase.kind !== "off";
 
   const run = async (action: () => Promise<unknown>) => {
@@ -130,7 +132,24 @@ export function AutoCollectRow(props: {
           </button>
         </div>
       )}
+      {account.snapshots === 0 && (
+        <div className="x-auto-actions">
+          <span className="muted">还没有快照：第一次采集确认后（或导入它的归档）开始追踪。</span>
+          <button type="button" className="x-outline-button" disabled={busy} onClick={() => setDeleting(true)}>
+            不再追踪
+          </button>
+        </div>
+      )}
       {error && <p className="x-form-error">{error}</p>}
+      <DeleteAccountDialog
+        account={account}
+        open={deleting}
+        onOpenChange={setDeleting}
+        onDone={() => {
+          setDeleting(false);
+          reload();
+        }}
+      />
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Snapshot } from "../shared/snapshot";
 import { type Collector, CollectorError, createCollector, looksComplete, nextRunAt } from "./collector";
 import { type DB, openDatabase } from "./db";
-import { importSnapshot, listSnapshots } from "./store";
+import { accountExists, importSnapshot, listSnapshots } from "./store";
 import { altLogin, FakeWorker, selfLogin } from "./worker/testing/fakeWorker";
 import { type CollectResult, WorkerRejected } from "./worker/worker";
 
@@ -527,7 +527,7 @@ describe("a steady gap to the profile counts", () => {
 
 describe("tracking a public account by handle", () => {
   const SOMEONE = "1800000000000000001";
-  const someone = { id: SOMEONE, username: "Someone", displayName: "Someone", avatarUrl: null, protected: false, description: "", descriptionLinks: [], verified: null };
+  const someone = { id: SOMEONE, username: "Someone", displayName: "Someone", avatarUrl: null, protected: false, description: "bio", descriptionLinks: [], verified: null };
   const theirList = (takenAt: string, followers: string[], following: string[]): CollectResult => ({
     ...fetched(takenAt, followers, following),
     account: { id: SOMEONE, username: "Someone", displayName: "Someone", followersCount: followers.length, friendsCount: following.length },
@@ -538,18 +538,46 @@ describe("tracking a public account by handle", () => {
     worker.known.set(SOMEONE, someone);
   });
 
-  it("looks the handle up and starts tracking it without a snapshot", async () => {
-    const added = await collector.addAccount("someone");
-    expect(added).toEqual({ id: SOMEONE, username: "Someone", displayName: "Someone", snapshots: 0, lastTakenAt: null, followers: 0, following: 0 });
-    expect(db.prepare("SELECT username FROM profiles WHERE user_id = ?").pluck().get(SOMEONE)).toBe("Someone");
-    await expectRejected(collector.addAccount("Someone"), "exists");
-    await expectRejected(collector.addAccount("nobody"), "no-such-user");
+  it("shows who the handle is before tracking, without writing anything", async () => {
+    expect(await collector.previewAccount("someone")).toEqual({
+      userId: SOMEONE,
+      username: "Someone",
+      displayName: "Someone",
+      avatarUrl: null,
+      protected: false,
+      description: "bio",
+      descriptionLinks: [],
+      verified: null,
+      followersCount: 311,
+      friendsCount: 102,
+      tracked: false,
+    });
+    expect(accountExists(db, SOMEONE)).toBe(false);
+    await expectRejected(collector.previewAccount("nobody"), "no-such-user");
     worker.down = true;
-    await expect(collector.addAccount("someone")).rejects.toMatchObject({ status: 503 });
+    await expect(collector.previewAccount("someone")).rejects.toMatchObject({ status: 503 });
+  });
+
+  it("tracks the previewed account on confirm, without asking X again", async () => {
+    await collector.previewAccount("someone");
+    const added = collector.addAccount(SOMEONE);
+    expect(added).toEqual({ id: SOMEONE, username: "Someone", displayName: "Someone", snapshots: 0, lastTakenAt: null, followers: 0, following: 0 });
+    expect(worker.byHandleCalls).toEqual(["someone"]);
+    expect(db.prepare("SELECT username FROM profiles WHERE user_id = ?").pluck().get(SOMEONE)).toBe("Someone");
+    expect((await collector.previewAccount("someone")).tracked).toBe(true);
+    await expectRejected(() => collector.addAccount(SOMEONE), "exists");
+  });
+
+  it("asks for a fresh lookup when the preview is missing or stale", async () => {
+    await expectRejected(() => collector.addAccount(SOMEONE), "preview-expired");
+    await collector.previewAccount("someone");
+    clock = new Date(clock.getTime() + 11 * 60_000);
+    await expectRejected(() => collector.addAccount(SOMEONE), "preview-expired");
   });
 
   it("uses the first collection as the baseline", async () => {
-    await collector.addAccount("someone");
+    await collector.previewAccount("someone");
+    collector.addAccount(SOMEONE);
     worker.collectFor.set(SOMEONE, theirList("2026-02-01T00:00:00.000Z", ["3", "2", "1"], ["5"]));
     await collector.setAuto(SOMEONE, { enabled: true, via: "alt", intervalHours: 6, jitterPercent: 15 });
     await collector.settled();
@@ -557,5 +585,31 @@ describe("tracking a public account by handle", () => {
     expect(auto.phase).toMatchObject({ trial: { status: "ready", result: { previousTakenAt: null, follower: { fetched: 3, followed: 0, unfollowed: 0 } } } });
     collector.confirmTrial(SOMEONE);
     expect(listSnapshots(db, SOMEONE)).toEqual([expect.objectContaining({ baseline: true, source: "graphql", takenAt: "2026-02-01T00:00:00.000Z" })]);
+  });
+
+  it("deletes an account that has no snapshot yet, with its collection records", async () => {
+    await collector.previewAccount("someone");
+    collector.addAccount(SOMEONE);
+    worker.collectFor.set(SOMEONE, () => {
+      throw new Error("boom");
+    });
+    await collector.setAuto(SOMEONE, { enabled: true, via: "alt", intervalHours: 6, jitterPercent: 15 });
+    await collector.settled();
+    collector.deleteAccount(SOMEONE);
+    expect(accountExists(db, SOMEONE)).toBe(false);
+    expect(db.prepare("SELECT COUNT(*) FROM collect_runs WHERE account_id = ?").pluck().get(SOMEONE)).toBe(0);
+    expect(db.prepare("SELECT COUNT(*) FROM auto_collect WHERE account_id = ?").pluck().get(SOMEONE)).toBe(0);
+    await expectRejected(() => collector.deleteAccount(SOMEONE), "not-found");
+  });
+
+  it("refuses to delete an account with snapshots, or one being collected", async () => {
+    await expectRejected(() => collector.deleteAccount(ME), "has-snapshots");
+    expect(accountExists(db, ME)).toBe(true);
+
+    await collector.previewAccount("someone");
+    collector.addAccount(SOMEONE);
+    worker.collectFor.set(SOMEONE, () => new Promise<never>(() => {}));
+    await collector.setAuto(SOMEONE, { enabled: true, via: "alt", intervalHours: 6, jitterPercent: 15 });
+    await expectRejected(() => collector.deleteAccount(SOMEONE), "busy");
   });
 });

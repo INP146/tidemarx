@@ -1,5 +1,6 @@
 import type { SnapshotChanges } from "../shared/api";
 import {
+  type AccountPreview,
   type AddLoginBody,
   type AutoCollect,
   type AutoCollectBody,
@@ -19,13 +20,23 @@ import { type Snapshot, snapshotSchema } from "../shared/snapshot";
 import type { DB } from "./db";
 import { saveProfiles } from "./profiles";
 import type { AccountSummary } from "../shared/api";
-import { accountExists, addAccount, ImportRejected, importSnapshot, listAccounts, previewSnapshot } from "./store";
-import { type CollectResult, type WorkerClient, type WorkerLogin, type WorkerProfile, WorkerRejected, WorkerUnreachable } from "./worker/worker";
+import { accountExists, addAccount, deleteEmptyAccount, ImportRejected, importSnapshot, listAccounts, previewSnapshot } from "./store";
+import {
+  type CollectResult,
+  type UserByHandleResult,
+  type WorkerClient,
+  type WorkerLogin,
+  type WorkerProfile,
+  WorkerRejected,
+  WorkerUnreachable,
+} from "./worker/worker";
 
 // 自动采集：设置、试跑、确认、定时采集。设计见 docs/architecture.md「以后的数据源」。
 // 比对和写入都交给 store（previewSnapshot / importSnapshot），这里不另算变化。
 
 export const DEFAULT_VIA: CollectVia = "alt";
+/** 按 handle 查到的人保留多久，等用户确认追踪。 */
+export const PREVIEW_TTL_MS = 10 * 60_000;
 export const DEFAULT_INTERVAL: AutoCollect["intervalHours"] = 6;
 export const DEFAULT_JITTER: AutoCollect["jitterPercent"] = 15;
 
@@ -163,6 +174,8 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
    */
   let altTail: Promise<void> = Promise.resolve();
   const queued = new Set<number>();
+  /** 按 handle 查到、等用户确认追踪的人（用户 ID → 资料和查到的时间）。只在内存里，过期或确认后删掉。 */
+  const previews = new Map<string, { profile: WorkerProfile; at: number }>();
   const inAltQueue = async <T>(runId: number, fn: () => Promise<T>): Promise<T> => {
     const before = altTail;
     let done!: () => void;
@@ -342,19 +355,55 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
       return { worker: worker_, logins, autoCollect: listAccounts(db).map((a) => autoCollect(a.id)) };
     },
 
-    /** 按 handle 开始追踪一个公开账号：用小号查出 ID 和资料，记下账号（还没有快照），之后打开自动采集，第一次采集作为基线。 */
-    async addAccount(username: string): Promise<AccountSummary> {
-      let profile: WorkerProfile;
+    /** 按 handle 查一个人（用小号），给用户确认是不是要追踪的号。查到的资料留一会儿，确认时直接用，不再请求 X。 */
+    async previewAccount(username: string): Promise<AccountPreview> {
+      let found: UserByHandleResult;
       try {
-        profile = await worker.userByHandle(username);
+        found = await worker.userByHandle(username);
       } catch (e) {
         if (e instanceof WorkerRejected && e.status === 404) throw new CollectorError(404, "no-such-user", e.message);
         return fromWorker(e);
       }
-      if (accountExists(db, profile.id)) throw new CollectorError(409, "exists", `@${profile.username} 已经在追踪了`);
-      addAccount(db, { id: profile.id, username: profile.username, displayName: profile.displayName });
-      saveProfiles(db, [profile], now());
-      return listAccounts(db).find((a) => a.id === profile.id)!;
+      const { profile } = found;
+      previews.set(profile.id, { profile, at: Date.parse(now()) });
+      return {
+        userId: profile.id,
+        username: profile.username,
+        displayName: profile.displayName,
+        avatarUrl: profile.avatarUrl,
+        protected: profile.protected,
+        description: profile.description,
+        descriptionLinks: profile.descriptionLinks,
+        verified: profile.verified,
+        followersCount: found.followersCount,
+        friendsCount: found.friendsCount,
+        tracked: accountExists(db, profile.id),
+      };
+    },
+
+    /** 确认追踪刚查到的人：记下账号（还没有快照），之后打开自动采集，第一次采集作为基线。 */
+    addAccount(userId: string): AccountSummary {
+      const preview = previews.get(userId);
+      if (!preview || Date.parse(now()) - preview.at > PREVIEW_TTL_MS) throw new CollectorError(409, "preview-expired", "查询结果过期了，请重新查一次");
+      const { profile } = preview;
+      if (accountExists(db, userId)) throw new CollectorError(409, "exists", `@${profile.username} 已经在追踪了`);
+      addAccount(db, { id: userId, username: profile.username, displayName: profile.displayName });
+      saveProfiles(db, [profile], new Date(preview.at).toISOString());
+      previews.delete(userId);
+      return listAccounts(db).find((a) => a.id === userId)!;
+    },
+
+    /** 不再追踪一个还没有快照的账号（加错了 handle 时用）。已经有快照的账号不能在这里删，免得误删数据。 */
+    deleteAccount(accountId: string): void {
+      requireAccount(accountId);
+      if (listAccounts(db).find((a) => a.id === accountId)!.snapshots > 0)
+        throw new CollectorError(409, "has-snapshots", "这个账号已经有快照了，不能在这里删");
+      if (running(accountId)) throw new CollectorError(409, "busy", "这个账号正在采集，等它结束再删");
+      db.transaction(() => {
+        db.prepare("DELETE FROM collect_runs WHERE account_id = ?").run(accountId);
+        db.prepare("DELETE FROM auto_collect WHERE account_id = ?").run(accountId);
+        deleteEmptyAccount(db, accountId);
+      })();
     },
 
     async addLogin(body: AddLoginBody): Promise<CollectorLogin> {

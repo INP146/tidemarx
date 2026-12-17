@@ -16,7 +16,7 @@ import { type RawResponse, sendOverSocket } from "../unixHttp";
 //   PUT    /logins/:userId/proxy      { proxy } → WorkerLogin（先用新代理请求一次，通了才保存）
 //   DELETE /logins/:userId            → {}
 //   POST   /users/lookup              { ids }（1–10 个）→ { users, missing, deferred, deferredReason }（逐个查，用小号池）
-//   POST   /users/by-handle           { username } → WorkerProfile（用小号池按 handle 查一个人；查不到 404）
+//   POST   /users/by-handle           { username } → { profile, followersCount, friendsCount }（用小号池按 handle 查一个人；查不到 404）
 //   POST   /collect                   { accountId, via: "alt" | "self" } → 202 { jobId }（在后台拉；不能采时当场返回错误）
 //   GET    /collect/:jobId            → { status: "running", startedAt, progress } | { status: "done", result } | { status: "failed", message, code }
 //                                        （code 为 "protected"：对方锁推，小号看不到它的列表）
@@ -116,6 +116,12 @@ export type LookupResult = z.infer<typeof lookupResultSchema>;
 
 /** 按 handle 查一个人（添加被追踪的账号时用）。 */
 export const userByHandleRequestSchema = z.strictObject({ username: handleSchema });
+export const userByHandleResultSchema = z.object({
+  profile: workerProfileSchema,
+  followersCount: z.number().int().min(0),
+  friendsCount: z.number().int().min(0),
+});
+export type UserByHandleResult = z.infer<typeof userByHandleResultSchema>;
 
 export const collectJobStartedSchema = z.object({ jobId: z.string().regex(/^[0-9a-f]{32}$/) });
 
@@ -138,8 +144,8 @@ export interface WorkerClient {
   deleteLogin(userId: string): Promise<void>;
   /** 逐个查一批人的资料（最多 LOOKUP_BATCH 个）。 */
   lookupUsers(ids: string[]): Promise<LookupResult>;
-  /** 用小号池按 handle 查一个人；查不到抛 WorkerRejected(404)。 */
-  userByHandle(username: string): Promise<WorkerProfile>;
+  /** 用小号池按 handle 查一个人（资料和人数）；查不到抛 WorkerRejected(404)。 */
+  userByHandle(username: string): Promise<UserByHandleResult>;
   /** 用 via 指定的池拉一次列表，期间每次查到新进度就调用 onProgress。worker 那边失败时抛 WorkerRejected（对方锁推时 code 为 "protected"）。 */
   collect(accountId: string, via: CollectVia, onProgress?: (p: CollectProgress) => void): Promise<CollectResult>;
 }
@@ -227,7 +233,7 @@ export function httpWorker(socketPath: string, options: HttpWorkerOptions = {}):
     },
     // 一批 10 个逐个查，每个一两秒；所有账号都被限流时 worker 立刻返回，所以 90 秒够了。
     lookupUsers: (ids) => call("POST", "/users/lookup", lookupResultSchema, lookupRequestSchema.parse({ ids }), 90_000),
-    userByHandle: (username) => call("POST", "/users/by-handle", workerProfileSchema, userByHandleRequestSchema.parse({ username })),
+    userByHandle: (username) => call("POST", "/users/by-handle", userByHandleResultSchema, userByHandleRequestSchema.parse({ username })),
     async collect(accountId, via, onProgress) {
       const { jobId } = await call("POST", "/collect", collectJobStartedSchema, collectRequestSchema.parse({ accountId, via }));
       let unreachable = 0;

@@ -1,0 +1,122 @@
+{
+  "$comment": "POST /users/by-handle 的响应（worker → Node）：这个人的资料和资料里的人数，添加被追踪的账号前给用户确认。",
+  "valid": [
+    {
+      "profile": {
+        "id": "1800000000000000001",
+        "username": "someone",
+        "displayName": "Someone",
+        "avatarUrl": "https://pbs.twimg.com/profile_images/1/someone_normal.jpg",
+        "protected": false,
+        "description": "写代码的。博客 https://t.co/AbC123",
+        "descriptionLinks": [
+          {
+            "shortUrl": "https://t.co/AbC123",
+            "url": "https://example.com/blog",
+            "display": "example.com/blog"
+          }
+        ],
+        "verified": "blue"
+      },
+      "followersCount": 311,
+      "friendsCount": 102
+    },
+    {
+      "profile": {
+        "id": "12",
+        "username": "locked_one",
+        "displayName": "",
+        "avatarUrl": null,
+        "protected": true,
+        "description": "",
+        "descriptionLinks": [],
+        "verified": null
+      },
+      "followersCount": 0,
+      "friendsCount": 0
+    }
+  ],
+  "invalid": [
+    {
+      "why": "人数是负数",
+      "value": {
+        "profile": {
+          "id": "1800000000000000001",
+          "username": "someone",
+          "displayName": "Someone",
+          "avatarUrl": "https://pbs.twimg.com/profile_images/1/someone_normal.jpg",
+          "protected": false,
+          "description": "写代码的。博客 https://t.co/AbC123",
+          "descriptionLinks": [
+            {
+              "shortUrl": "https://t.co/AbC123",
+              "url": "https://example.com/blog",
+              "display": "example.com/blog"
+            }
+          ],
+          "verified": "blue"
+        },
+        "followersCount": -1,
+        "friendsCount": 0
+      }
+    },
+    {
+      "why": "缺资料",
+      "value": {
+        "followersCount": 1,
+        "friendsCount": 0
+      }
+    },
+    {
+      "why": "资料里ID 是数字",
+      "value": {
+        "profile": {
+          "id": 12,
+          "username": "x",
+          "displayName": "",
+          "avatarUrl": null,
+          "protected": false,
+          "description": "",
+          "descriptionLinks": [],
+          "verified": null
+        },
+        "followersCount": 1,
+        "friendsCount": 0
+      }
+    },
+    {
+      "why": "资料里handle 为空",
+      "value": {
+        "profile": {
+          "id": "12",
+          "username": "",
+          "displayName": "",
+          "avatarUrl": null,
+          "protected": false,
+          "description": "",
+          "descriptionLinks": [],
+          "verified": null
+        },
+        "followersCount": 1,
+        "friendsCount": 0
+      }
+    },
+    {
+      "why": "资料里不认识的认证标记",
+      "value": {
+        "profile": {
+          "id": "12",
+          "username": "x",
+          "displayName": "",
+          "avatarUrl": null,
+          "protected": false,
+          "description": "",
+          "descriptionLinks": [],
+          "verified": "gold"
+        },
+        "followersCount": 1,
+        "friendsCount": 0
+      }
+    }
+  ]
+}

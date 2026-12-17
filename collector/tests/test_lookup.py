@@ -93,7 +93,7 @@ def test_limits_the_batch_size(client):
 
 def test_finds_a_user_by_handle_through_the_alt_pool(client, lookup_api, logins):
     add_lookup(client)
-    lookup_api.known = {"1800000000000000001": user("1800000000000000001", username="Someone", displayname="Someone")}
+    lookup_api.known = {"1800000000000000001": user("1800000000000000001", username="Someone", displayname="Someone", followersCount=311, friendsCount=102)}
     seen_pools = []
 
     async def on_call(pool, handle):
@@ -102,7 +102,9 @@ def test_finds_a_user_by_handle_through_the_alt_pool(client, lookup_api, logins)
     lookup_api.on_call = on_call
     res = client.post("/users/by-handle", json={"username": "someone"})
     assert res.status_code == 200
-    assert res.json()["id"] == "1800000000000000001" and res.json()["username"] == "Someone"
+    body = res.json()
+    assert body["profile"]["id"] == "1800000000000000001" and body["profile"]["username"] == "Someone"
+    assert (body["followersCount"], body["friendsCount"]) == (311, 102)
     assert seen_pools == [["900"]]
     assert not logins.busy
 

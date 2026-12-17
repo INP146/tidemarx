@@ -21,10 +21,10 @@ from .protocol import (
     Login,
     LookupRequest,
     LookupResult,
-    Profile,
     ReplaceCookiesRequest,
     SetProxyRequest,
     UserByHandleRequest,
+    UserByHandleResult,
 )
 
 UserIdPath = Annotated[str, Path(pattern=r"^[1-9][0-9]{0,19}$")]
@@ -79,7 +79,7 @@ def create_app(logins: Logins, jobs: Jobs, lookup: Lookup) -> FastAPI:
         return await lookup.lookup(req.ids)
 
     @app.post("/users/by-handle")
-    async def user_by_handle(req: UserByHandleRequest) -> Profile:
+    async def user_by_handle(req: UserByHandleRequest) -> UserByHandleResult:
         return await lookup.by_handle(req.username)
 
     @app.post("/collect", status_code=202)

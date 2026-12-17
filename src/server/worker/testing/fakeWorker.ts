@@ -3,6 +3,7 @@ import {
   type AddLoginRequest,
   type CollectResult,
   type LookupResult,
+  type UserByHandleResult,
   type WorkerClient,
   type WorkerLogin,
   type WorkerProfile,
@@ -27,6 +28,7 @@ export class FakeWorker implements WorkerClient {
   known = new Map<string, WorkerProfile>();
   limited = false;
   lookupCalls: string[][] = [];
+  byHandleCalls: string[] = [];
 
   private check() {
     if (this.down) throw new WorkerUnreachable("连不上采集服务（ECONNREFUSED）。");
@@ -86,11 +88,12 @@ export class FakeWorker implements WorkerClient {
     };
   }
 
-  async userByHandle(username: string): Promise<WorkerProfile> {
+  async userByHandle(username: string): Promise<UserByHandleResult> {
     this.check();
+    this.byHandleCalls.push(username);
     const found = [...this.known.values()].find((p) => p.username.toLowerCase() === username.toLowerCase());
     if (!found) throw new WorkerRejected(404, `X 上找不到 @${username}。`);
-    return found;
+    return { profile: found, followersCount: 311, friendsCount: 102 };
   }
 
   async collect(accountId: string, via: CollectVia, onProgress: (p: CollectProgress) => void = () => {}) {

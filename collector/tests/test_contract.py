@@ -25,10 +25,10 @@ MODELS = {
     "lookup-request.json": protocol.LookupRequest,
     "lookup-result.json": protocol.LookupResult,
     "user-by-handle-request.json": protocol.UserByHandleRequest,
-    "profile.json": protocol.Profile,
+    "user-by-handle-result.json": protocol.UserByHandleResult,
 }
 # worker 发出去的消息：读进来再输出，必须和样例一模一样，保证输出的就是样例里那种格式。
-RESPONSES = {"health.json", "error.json", "login.json", "collect-result.json", "collect-job-started.json", "collect-job.json", "lookup-result.json", "profile.json"}
+RESPONSES = {"health.json", "error.json", "login.json", "collect-result.json", "collect-job-started.json", "collect-job.json", "lookup-result.json", "user-by-handle-result.json"}
 
 FILES = sorted(p.name for p in CONTRACT_DIR.glob("*.json"))
 

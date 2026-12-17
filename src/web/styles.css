@@ -704,15 +704,17 @@ p {
   background: var(--hover);
 }
 
+/* 两种按钮同一尺寸（X 网页版的常规按钮：高 36px、左右 16px、15px 粗体），并排时等高 */
 .x-outline-button {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  height: 34px;
-  padding: 0 14px;
+  height: 36px;
+  padding: 0 16px;
   border: 1px solid var(--outline);
   border-radius: 999px;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 700;
   white-space: nowrap;
   transition: background 0.15s ease;
@@ -731,8 +733,8 @@ p {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 40px;
-  padding: 0 20px;
+  height: 36px;
+  padding: 0 16px;
   border-radius: 999px;
   background: var(--invert-bg);
   color: var(--invert-text);
@@ -1939,6 +1941,19 @@ p {
   margin-top: 2px;
   color: var(--muted);
   font-size: 13px;
+}
+
+/* 追踪账号前的确认卡片：长得像用户行，但不能点进去。 */
+.x-user-cell.x-track-preview {
+  grid-template-columns: 48px minmax(0, 1fr);
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  cursor: default;
+}
+
+.x-user-cell.x-track-preview:hover {
+  background: none;
 }
 
 .x-bio {

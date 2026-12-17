@@ -374,6 +374,13 @@ export function addAccount(db: DB, account: { id: string; username: string; disp
   db.prepare("INSERT INTO accounts (account_id, username, display_name) VALUES (?, ?, ?)").run(account.id, account.username, account.displayName);
 }
 
+/** 删掉一个还没有快照的账号（有快照时什么都不删，返回 false）。它的采集记录由调用方先删。 */
+export function deleteEmptyAccount(db: DB, accountId: string): boolean {
+  const hasSnapshots = db.prepare("SELECT 1 FROM snapshots WHERE account_id = ? LIMIT 1").get(accountId) !== undefined;
+  if (hasSnapshots) return false;
+  return db.prepare("DELETE FROM accounts WHERE account_id = ?").run(accountId).changes > 0;
+}
+
 export function accountExists(db: DB, accountId: string): boolean {
   return db.prepare("SELECT 1 FROM accounts WHERE account_id = ?").get(accountId) !== undefined;
 }

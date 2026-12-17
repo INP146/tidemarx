@@ -16,7 +16,7 @@ from twscrape.queue_client import AbortReqError
 from .collect import ListApi, to_profile, twscrape_api
 from .errors import WorkerError
 from .logins import Logins
-from .protocol import LookupResult, Profile
+from .protocol import LookupResult, Profile, UserByHandleResult
 from .redact import redact_text
 
 
@@ -53,7 +53,7 @@ class Lookup:
                 self._logins.release(pool_ids)
             return LookupResult(users=users, missing=missing, deferred=[], deferred_reason=None)
 
-    async def by_handle(self, handle: str) -> Profile:
+    async def by_handle(self, handle: str) -> UserByHandleResult:
         """按 handle 查一个人（添加被追踪的账号时用），用小号池。和逐个查资料排同一把锁，请求节奏一样。
         查不到抛 404；没有小号、小号都被限流或失效时当场报错（429），不等。"""
         async with self._lock:
@@ -73,4 +73,4 @@ class Lookup:
                 self._logins.release(pool_ids)
             if user is None:
                 raise WorkerError(404, f"X 上找不到 @{handle}。")
-            return to_profile(user)
+            return UserByHandleResult(profile=to_profile(user), followers_count=user.followersCount, friends_count=user.friendsCount)
