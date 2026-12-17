@@ -13,6 +13,7 @@ import { ChangeList, Deltas, Empty, ErrorBox, FilterPills, Header, KIND_LABEL, L
 import { formatCount, formatDate, formatSigned, formatTime, formatWindow } from "../format";
 import { DateRangePicker } from "../dateRangePicker";
 import { presetRange, snapshotDay, type DateRange } from "../overviewData";
+import { lastPerBucket, pickUnit, segmentIntervals } from "../segments";
 
 const KINDS = ["follower", "following"] as const;
 const METRICS = KINDS.map((value) => ({ value, label: `${KIND_LABEL[value]}人数` }));
@@ -76,6 +77,10 @@ function Overview({ account, snapshots }: { account: AccountSummary; snapshots: 
   const oldest = chartSnapshots.at(-1);
   const intervals = chartSnapshots.slice(0, -1);
   const period = latest && oldest && intervals.length > 0 ? formatWindow(oldest.takenAt, latest.takenAt) : null;
+  // 图表按时间分段（segments.ts）：单位跟着范围长短选，频繁采集时合并，只有归档时一个区间一段。指标卡仍按区间累加。
+  const unit = pickUnit(latest && oldest ? Date.parse(latest.takenAt) - Date.parse(oldest.takenAt) : 0);
+  const segments = segmentIntervals(intervals, unit);
+  const trendPoints = lastPerBucket(chartSnapshots, unit);
   const recent = recentChanges(snapshots);
   const secondary = kind === "follower" ? "following" : "follower";
 
@@ -120,7 +125,7 @@ function Overview({ account, snapshots }: { account: AccountSummary; snapshots: 
             <ChartSelect label="图表类型" variant="style" value={chartStyle} options={CHART_STYLES} onChange={setChartStyle} />
           </div>
           <div className="x-overview-plot">
-            <TrendChart snapshots={chartSnapshots} kind={kind} secondary={compare ? secondary : undefined} style={chartStyle} />
+            <TrendChart snapshots={trendPoints} kind={kind} secondary={compare ? secondary : undefined} style={chartStyle} />
           </div>
         </div>
 
@@ -132,7 +137,7 @@ function Overview({ account, snapshots }: { account: AccountSummary; snapshots: 
                 <ChangeLegend />
               </div>
               <div className="x-overview-plot">
-                <ChangeBars intervals={intervals} kind={relation} />
+                <ChangeBars segments={segments} kind={relation} />
               </div>
             </section>
           ))}

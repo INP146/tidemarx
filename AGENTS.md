@@ -16,7 +16,7 @@
   - `profiles.tsx`：资料（名字、头像、简介、认证标记）的前端缓存和 `useProfile`、`UserAvatar`、`ProfileBio`，见 `docs/architecture.md`“名字、头像等资料”。
   - `logo.tsx`：标志（左上角、登录页）；`logoShape.ts`：标志的形状，按文件开头的粗细常量算出，favicon 也由它生成（`vite.config.ts`），见 `docs/architecture.md`“前端”。
   - `dateRangePicker.tsx`：概览的日期范围选择器（照 X 账号分析页的，月历用 react-day-picker，弹出层用 Base UI）。
-  - `charts.tsx`：图表（recharts）；`changes.ts`：把每次快照的变化摊平成列表的行，以及“最近变化”取哪几条；`components.tsx`：共用组件（标题栏、指标格、区块、筛选按钮、X 风格的用户行 `UserCell` 和变化列表、分页等）。
+  - `charts.tsx`：图表（recharts）；`segments.ts`：图表按时间分段（快照区间合并成段、趋势取每段最后一点）和快照历史折叠没有变化的快照，纯函数，有测试（类型检查走 `tsconfig.node.json`），见 `docs/architecture.md`“多个数据源混用”；`changes.ts`：把每次快照的变化摊平成列表的行，以及“最近变化”取哪几条；`components.tsx`：共用组件（标题栏、指标格、区块、筛选按钮、X 风格的用户行 `UserCell` 和变化列表、分页等）。
   - `api.ts`：访问 `/api` 的唯一入口和 `useApi`，登录、退出，接口返回“没登录”时通知外壳；`format.ts`：时间区间和数字的显示；`history.ts`：给浏览器历史记站内序号（返回箭头据此决定后退还是去默认页）和离开时的滚动位置，以及放在地址里的页面状态（筛选、翻页）。
   - `styles.css`：全部样式，颜色只在 `:root` 定义，图表也从这里读（风格见 `docs/architecture.md`“前端”）。
 - `src/server/`：后端。类型检查用 `tsconfig.server.json`（有 Node 类型，没有 DOM）。分三块：顶层是网页的接口和数据，`commands/` 是 `tidemarx` 的各个命令和它们共用的东西，`worker/` 是和 Python worker 打交道的部分。

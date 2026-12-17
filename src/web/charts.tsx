@@ -5,18 +5,22 @@ import {
   CartesianGrid,
   Line,
   LineChart,
+  Rectangle,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   type TooltipContentProps,
   XAxis,
   YAxis,
+  type BarShapeProps,
+  useXAxisScale,
 } from "recharts";
 import type { NameType, ValueType } from "recharts/types/component/DefaultTooltipContent";
 import type { SnapshotChanges } from "../shared/api";
 import type { RelationKind } from "../shared/snapshot";
 import { KIND_LABEL } from "./components";
 import { formatAxis, formatCount, formatMonthDay, formatTime } from "./format";
+import type { Segment } from "./segments";
 
 // SVG 直接引用 styles.css 的主题变量。
 const BLUE = "var(--analytics-blue)";
@@ -92,24 +96,41 @@ export function TrendChart({ snapshots, kind, secondary, style }: {
   );
 }
 
-/** 每次快照的新关注（向上）和取关（向下）。取关后又关注净变化为 0，不画，只在提示里给出。 */
-export function ChangeBars({ intervals, kind }: { intervals: readonly SnapshotChanges[]; kind: RelationKind }) {
-  const data = intervals
-    .toReversed()
-    .map((s) => ({
-      t: s.takenAt,
-      from: s.previousTakenAt!,
-      followed: s[kind].followed.length,
-      unfollowed: -s[kind].unfollowed.length,
-      refollowed: s[kind].refollowed.length,
-    }));
+/**
+ * 每段的新关注（向上）和取关（向下），段见 segments.ts。横轴是真实时间，柱子从段的开始画到结束，
+ * 宽度和时长成正比：只有归档时 7 天一根宽柱，频繁采集时一天一根窄柱，一眼看得出每根覆盖多久，
+ * 不折算成“每天平均”。取关后又关注净变化为 0，不画，只在提示里给出。
+ */
+export function ChangeBars({ segments, kind }: { segments: readonly Segment[]; kind: RelationKind }) {
+  const data = segments.map((s) => {
+    const from = Date.parse(s.from);
+    const to = Date.parse(s.to);
+    return {
+      t: (from + to) / 2,
+      from,
+      to,
+      intervals: s.intervals,
+      followed: s[kind].followed,
+      unfollowed: -s[kind].unfollowed,
+      refollowed: s[kind].refollowed,
+    };
+  });
   if (data.length === 0) return <div className="chart-empty">此范围需要两份快照才能显示增减</div>;
+  type Datum = (typeof data)[number];
 
   return (
     <ResponsiveContainer width="100%" height="100%">
       <BarChart data={data} stackOffset="sign" margin={margin}>
         <CartesianGrid vertical={false} stroke={GRID} />
-        <XAxis {...xAxisStyle} dataKey="t" tickFormatter={formatMonthDay} minTickGap={16} />
+        <XAxis
+          {...xAxisStyle}
+          dataKey="t"
+          type="number"
+          scale="time"
+          domain={[data[0]!.from, data.at(-1)!.to]}
+          tickFormatter={formatMonthDay}
+          minTickGap={16}
+        />
         <YAxis
           {...yAxisStyle}
           tickFormatter={formatAxis}
@@ -118,26 +139,48 @@ export function ChangeBars({ intervals, kind }: { intervals: readonly SnapshotCh
         />
         <ReferenceLine y={0} stroke={GRID} />
         <Tooltip
-          cursor={{ fill: CURSOR, stroke: "none" }}
+          cursor={false}
           content={(p: TipProps) => {
-            const d = p.payload?.[0]?.payload as (typeof data)[number] | undefined;
+            const d = p.payload?.[0]?.payload as Datum | undefined;
             return (
-              <ChartTooltip active={p.active && !!d} title={d ? `${formatTime(d.from)} – ${formatTime(d.t)}` : ""}>
+              <ChartTooltip active={p.active && !!d} title={d ? `${formatTime(d.from)} – ${formatTime(d.to)}` : ""}>
                 {d && (
                   <>
                     <TooltipRow color={BLUE} value={`+${formatCount(d.followed)}`} name="新关注" />
                     <TooltipRow color={RED} value={`−${formatCount(-d.unfollowed)}`} name="取关" />
                     {d.refollowed > 0 && <TooltipRow color={MUTED} value={formatCount(d.refollowed)} name="取关又关注" />}
+                    {d.intervals > 1 && <div className="tooltip-note">合并了 {formatCount(d.intervals)} 次快照之间的变化</div>}
                   </>
                 )}
               </ChartTooltip>
             );
           }}
         />
-        <Bar dataKey="followed" stackId="s" fill={BLUE} maxBarSize={28} radius={[2, 2, 0, 0]} isAnimationActive={false} />
-        <Bar dataKey="unfollowed" stackId="s" fill={RED} maxBarSize={28} radius={[0, 0, 2, 2]} isAnimationActive={false} />
+        <Bar dataKey="followed" stackId="s" fill={BLUE} isAnimationActive={false} shape={(p: BarShapeProps) => <SpanBar {...p} up />} />
+        <Bar dataKey="unfollowed" stackId="s" fill={RED} isAnimationActive={false} shape={(p: BarShapeProps) => <SpanBar {...p} />} />
       </BarChart>
     </ResponsiveContainer>
+  );
+}
+
+/** 从段的开始画到结束的柱子；相邻两根之间留一点缝（窄柱留得少，最窄 1px）。 */
+function SpanBar({ up, ...p }: BarShapeProps & { up?: boolean }) {
+  const scale = useXAxisScale();
+  const d = p.payload as { from: number; to: number } | undefined;
+  const x0 = d && scale ? scale(d.from) : undefined;
+  const x1 = d && scale ? scale(d.to) : undefined;
+  if (x0 === undefined || x1 === undefined || !p.height) return null;
+  const span = x1 - x0;
+  const gap = Math.min(2, span * 0.15);
+  return (
+    <Rectangle
+      x={x0 + gap}
+      y={p.y}
+      width={Math.max(1, span - 2 * gap)}
+      height={p.height}
+      fill={p.fill}
+      radius={up ? [2, 2, 0, 0] : [0, 0, 2, 2]}
+    />
   );
 }
 

@@ -6,5 +6,5 @@
     "lib": ["ES2023"],
     "types": ["node"]
   },
-  "include": ["vite.config.ts", "vite.server.config.ts", "vitest.config.ts", "scripts/**/*.ts", "src/web/logoShape.ts"]
+  "include": ["vite.config.ts", "vite.server.config.ts", "vitest.config.ts", "scripts/**/*.ts", "src/web/logoShape.ts", "src/web/segments.ts", "src/web/segments.test.ts", "src/shared"]
 }

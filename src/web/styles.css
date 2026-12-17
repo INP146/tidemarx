@@ -307,6 +307,19 @@ p {
   font-size: 15px;
 }
 
+/* 折起来的几次没有变化的快照：小一圈的空心点，文字淡一些。 */
+.x-timeline-item.is-quiet::after {
+  --timeline-dot: 6px;
+  top: calc(var(--timeline-dot-top) + 2px);
+  border: 2px solid var(--line);
+  background: var(--bg);
+}
+
+.x-timeline-item.is-quiet > strong {
+  color: var(--muted);
+  font-weight: inherit;
+}
+
 .x-timeline-item.is-baseline::after {
   border: 2px solid var(--outline);
   background: var(--bg);
@@ -1568,6 +1581,11 @@ p {
   align-items: center;
   gap: 8px;
   line-height: 1;
+}
+
+.tooltip-note {
+  color: var(--analytics-muted);
+  font-size: 12px;
 }
 
 .tooltip-row strong {
