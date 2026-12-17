@@ -1377,7 +1377,9 @@ p {
   }
 }
 
-@container content (min-width: 900px) {
+/* 两张增减小图并排。主栏最宽 899px（含边框，容器内宽 897），门槛要低于它才用得上：
+   三栏时窗口约 1507px 起、右栏收起后约 930px 起并排，每张图至少约 400px 宽。 */
+@container content (min-width: 840px) {
   .x-overview-changes {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
