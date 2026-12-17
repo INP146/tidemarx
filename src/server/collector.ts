@@ -70,7 +70,7 @@ const toLogin = (l: WorkerLogin): CollectorLogin => ({
   userId: l.userId,
   username: l.username,
   displayName: l.displayName,
-  role: l.pool === "self" ? { kind: "self", accountId: l.userId } : { kind: "lookup" },
+  role: l.pool === "self" ? { kind: "self", accountId: l.userId } : { kind: "alt" },
   proxy: l.proxy,
   status: l.status,
   limitedUntil: l.limitedUntil,
@@ -281,7 +281,7 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
         const login = await worker.addLogin(
           body.kind === "self"
             ? { pool: "self", cookies: body.cookies, userId: body.accountId, proxy: body.proxy ?? null }
-            : { pool: "lookup", cookies: body.cookies, username: body.username, proxy: body.proxy ?? null },
+            : { pool: "alt", cookies: body.cookies, username: body.username, proxy: body.proxy ?? null },
         );
         return toLogin(login);
       } catch (e) {

@@ -4,8 +4,8 @@ import { LOOKUP_BATCH, type WorkerClient, type WorkerProfile, WorkerRejected, Wo
 
 // 用户的资料（名字、头像、简介）。设计见 docs/architecture.md「名字、头像等资料」。
 // - 采集时列表接口顺带返回每个人的资料，collector 拿到就存（saveProfiles）。
-// - 页面上缺资料的 ID：前端来要，这里去重、排队，一批 LOOKUP_BATCH 个交给 worker 的查资料池逐个查。
-//   同一时间只有一批在查；这次没查成的（被限流、没有查资料账号、worker 没运行）一段时间内不再排队，
+// - 页面上缺资料的 ID：前端来要，这里去重、排队，一批 LOOKUP_BATCH 个交给 worker 的小号池逐个查。
+//   同一时间只有一批在查；这次没查成的（被限流、没有小号、worker 没运行）一段时间内不再排队，
 //   翻页再快也不会变成连串请求。
 // - 资料直接覆盖，不参与比对，也不记历史（见 docs/TODO.md）。
 
@@ -119,7 +119,7 @@ export function createProfiles(db: DB, worker: WorkerClient, options: ProfilesOp
         retryAt.delete(id);
       }
       if (result.deferred.length > 0) {
-        // 所有查资料账号都被限流或失效了（或者根本没有）：剩下的这一轮都不查了。
+        // 所有小号都被限流或失效了（或者根本没有）：剩下的这一轮都不查了。
         defer([...queue], now().getTime());
         return;
       }

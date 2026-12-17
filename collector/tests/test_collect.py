@@ -106,8 +106,8 @@ def test_uses_only_the_accounts_own_self_pool(client, list_api):
 def test_refuses_at_once_when_the_account_has_no_own_login(client):
     res = client.post("/collect", json={"accountId": "100"})
     assert res.status_code == 409
-    # 查资料池里的号不能拿来采集自己。
-    client.post("/logins", json={"pool": "lookup", "cookies": COOKIES, "username": "spare", "proxy": None})
+    # 小号池里的号不能拿来采集自己。
+    client.post("/logins", json={"pool": "alt", "cookies": COOKIES, "username": "spare", "proxy": None})
     res = client.post("/collect", json={"accountId": "900"})
     assert res.status_code == 409 and "自己的 cookie" in res.json()["message"]
 

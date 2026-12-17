@@ -47,7 +47,7 @@ class Login(Model):
     user_id: UserId
     username: NonEmpty
     display_name: str
-    pool: Literal["lookup", "self"]
+    pool: Literal["alt", "self"]
     # 密码已换成 ***（logins.redact_proxy），完整的只存在 twscrape 的池里。
     proxy: str | None
     status: Literal["active", "rate_limited", "invalid"]
@@ -154,10 +154,10 @@ class Cookies(Model):
     ct0: Annotated[str, StringConstraints(pattern=r"^[0-9a-fA-F]{32,}$")]
 
 
-class AddLookupLogin(Model):
-    """查资料池：cookie 属于谁由用户填的 handle 说明，worker 用 user_by_login 查出 ID。"""
+class AddAltLogin(Model):
+    """小号池：cookie 属于谁由用户填的 handle 说明，worker 用 user_by_login 查出 ID。"""
 
-    pool: Literal["lookup"]
+    pool: Literal["alt"]
     cookies: Cookies
     username: Handle
     proxy: ProxyUrl | None
@@ -173,7 +173,7 @@ class AddSelfLogin(Model):
 
 
 # POST /logins：按 pool 区分。FastAPI 可以直接拿它当请求体，测试里用 TypeAdapter 校验。
-AddLoginRequest = Annotated[AddLookupLogin | AddSelfLogin, Field(discriminator="pool")]
+AddLoginRequest = Annotated[AddAltLogin | AddSelfLogin, Field(discriminator="pool")]
 
 
 class ReplaceCookiesRequest(Model):
@@ -187,7 +187,7 @@ class SetProxyRequest(Model):
 
 
 class LookupRequest(Model):
-    """POST /users/lookup：逐个查这些人的资料（twscrape 没有批量接口），用查资料池。"""
+    """POST /users/lookup：逐个查这些人的资料（twscrape 没有批量接口），用小号池。"""
 
     ids: Annotated[list[UserId], Field(min_length=1, max_length=10)]
 

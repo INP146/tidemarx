@@ -1,4 +1,4 @@
-"""查资料：用查资料池逐个查用户（twscrape 0.21 没有批量按 ID 查的接口，不自己补）。
+"""查资料：用小号池逐个查用户（twscrape 0.21 没有批量按 ID 查的接口，不自己补）。
 
 - 一批最多 10 个，一个一个查，同一时间只查一批：请求节奏交给 twscrape 和池里的账号轮换。
 - 池子以 wait_timeout=0 创建：所有账号都被限流或失效时立刻停下，剩下的标成 deferred（这次没查成），
@@ -27,10 +27,10 @@ class Lookup:
 
     async def lookup(self, ids: list[str]) -> LookupResult:
         async with self._lock:
-            pool_ids = self._logins.pool_members("lookup")
+            pool_ids = self._logins.pool_members("alt")
             if not pool_ids:
-                return LookupResult(users=[], missing=[], deferred=ids, deferred_reason="还没有查资料用的采集账号，在设置页添加一个小号。")
-            pool = AccountsPool(str(self._logins.pool_file("lookup", "")), raise_when_no_account=True, wait_timeout=0)
+                return LookupResult(users=[], missing=[], deferred=ids, deferred_reason="还没有小号，在设置页添加一个小号。")
+            pool = AccountsPool(str(self._logins.pool_file("alt", "")), raise_when_no_account=True, wait_timeout=0)
             api = self._make_api(pool)
             users: list[Profile] = []
             missing: list[str] = []
@@ -41,7 +41,7 @@ class Lookup:
                     try:
                         user = await api.user_by_id(int(user_id))
                     except NoAccountError:
-                        return LookupResult(users=users, missing=missing, deferred=ids[i:], deferred_reason="查资料的账号都被限流或失效了，过一会儿再查。")
+                        return LookupResult(users=users, missing=missing, deferred=ids[i:], deferred_reason="小号都被限流或失效了，过一会儿再查。")
                     except AbortReqError as e:
                         return LookupResult(users=users, missing=missing, deferred=ids[i:], deferred_reason=f"X 返回了错误：{redact_text(str(e))}")
                     if user is None:

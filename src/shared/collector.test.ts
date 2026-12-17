@@ -54,10 +54,10 @@ describe("request bodies", () => {
 
   it("requires a well-formed handle for a lookup login", () => {
     const cookies = expected;
-    expect(addLoginBodySchema.safeParse({ kind: "lookup", username: "spare_01", cookies }).success).toBe(true);
-    expect(addLoginBodySchema.safeParse({ kind: "lookup", cookies }).success).toBe(false);
-    expect(addLoginBodySchema.safeParse({ kind: "lookup", username: "@spare", cookies }).success).toBe(false);
-    expect(addLoginBodySchema.safeParse({ kind: "lookup", username: "a".repeat(16), cookies }).success).toBe(false);
+    expect(addLoginBodySchema.safeParse({ kind: "alt", username: "spare_01", cookies }).success).toBe(true);
+    expect(addLoginBodySchema.safeParse({ kind: "alt", cookies }).success).toBe(false);
+    expect(addLoginBodySchema.safeParse({ kind: "alt", username: "@spare", cookies }).success).toBe(false);
+    expect(addLoginBodySchema.safeParse({ kind: "alt", username: "a".repeat(16), cookies }).success).toBe(false);
   });
 
   it("normalizes what people paste as a handle", () => {
@@ -73,7 +73,7 @@ describe("request bodies", () => {
     for (const bad of ["127.0.0.1:1080", "socks5://127.0.0.1", "socks4://127.0.0.1:1080", "http://me:p@ss@h:1", "http://h:1/path"]) {
       expect(proxySchema.safeParse(bad).success, bad).toBe(false);
     }
-    expect(addLoginBodySchema.safeParse({ kind: "lookup", username: "spare", cookies: expected }).success).toBe(true); // 代理可以不填
+    expect(addLoginBodySchema.safeParse({ kind: "alt", username: "spare", cookies: expected }).success).toBe(true); // 代理可以不填
   });
 
   it("normalizes what people paste as a proxy", () => {

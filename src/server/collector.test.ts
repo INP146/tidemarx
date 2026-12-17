@@ -93,9 +93,9 @@ describe("overview", () => {
   });
 
   it("maps the self pool to a self role", async () => {
-    worker.logins = [selfLogin(ME, "me"), { ...selfLogin("900", "spare"), pool: "lookup" }];
+    worker.logins = [selfLogin(ME, "me"), { ...selfLogin("900", "spare"), pool: "alt" }];
     const roles = (await collector.overview()).logins.map((l) => l.role);
-    expect(roles).toEqual([{ kind: "self", accountId: ME }, { kind: "lookup" }]);
+    expect(roles).toEqual([{ kind: "self", accountId: ME }, { kind: "alt" }]);
   });
 });
 
@@ -110,8 +110,8 @@ describe("logins", () => {
   });
 
   it("adds a lookup login by the handle the user typed", async () => {
-    await expectRejected(collector.addLogin({ kind: "lookup", username: "nobody", cookies }), "worker-rejected");
-    expect(await collector.addLogin({ kind: "lookup", username: "Spare", cookies })).toMatchObject({ userId: "900", role: { kind: "lookup" } });
+    await expectRejected(collector.addLogin({ kind: "alt", username: "nobody", cookies }), "worker-rejected");
+    expect(await collector.addLogin({ kind: "alt", username: "Spare", cookies })).toMatchObject({ userId: "900", role: { kind: "alt" } });
   });
 
   it("turns auto collection off when the account's own login is deleted", async () => {
@@ -134,7 +134,7 @@ describe("logins", () => {
 
   it("reports an unreachable worker as 503", async () => {
     worker.down = true;
-    await expect(collector.addLogin({ kind: "lookup", username: "spare", cookies })).rejects.toMatchObject({ status: 503 });
+    await expect(collector.addLogin({ kind: "alt", username: "spare", cookies })).rejects.toMatchObject({ status: 503 });
   });
 });
 

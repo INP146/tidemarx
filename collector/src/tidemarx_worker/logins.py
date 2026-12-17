@@ -1,6 +1,6 @@
 """采集账号：登录到 worker 里、用来发请求的 X 账号。设计见 docs/architecture.md“采集账号与分工”。
 
-- 每个用途一个 twscrape 账号池（一个 sqlite 文件）：查资料池 accounts-lookup.db，
+- 每个用途一个 twscrape 账号池（一个 sqlite 文件）：小号池 accounts-alt.db，
   每个被追踪账号一个 self 池 accounts-self-<ID>.db（里面只有它自己）。
 - twscrape 的账号以 username 为主键，但这个字段只用来区分账号和写日志，不会发给 X。
   我们填用户 ID：对方改了 handle 也不用动池子。
@@ -19,21 +19,21 @@ from pathlib import Path
 from twscrape import AccountsPool
 
 from .errors import WorkerError
-from .protocol import AddLoginRequest, AddLookupLogin, Cookies, Login
+from .protocol import AddLoginRequest, AddAltLogin, Cookies, Login
 from .redact import redact_proxy
 from .users import UserLookup, XUser, set_account_proxy, twscrape_cookies
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS logins (
   user_id      TEXT PRIMARY KEY,
-  pool         TEXT NOT NULL CHECK (pool IN ('lookup', 'self')),
+  pool         TEXT NOT NULL CHECK (pool IN ('alt', 'self')),
   username     TEXT NOT NULL,
   display_name TEXT NOT NULL,
   added_at     TEXT NOT NULL
 )
 """
 
-POOL_LABEL = {"lookup": "查资料", "self": "采集自己"}
+POOL_LABEL = {"alt": "小号", "self": "采集自己"}
 
 
 class Logins:
@@ -53,7 +53,7 @@ class Logins:
         self._db.execute(_SCHEMA)
 
     def pool_file(self, pool: str, user_id: str) -> Path:
-        return self._dir / ("accounts-lookup.db" if pool == "lookup" else f"accounts-self-{user_id}.db")
+        return self._dir / ("accounts-alt.db" if pool == "alt" else f"accounts-self-{user_id}.db")
 
     def accounts_pool(self, pool: str, user_id: str) -> AccountsPool:
         return AccountsPool(str(self.pool_file(pool, user_id)))
@@ -66,7 +66,7 @@ class Logins:
         return await self._to_login(self._row(user_id))
 
     async def add(self, req: AddLoginRequest) -> Login:
-        if isinstance(req, AddLookupLogin):
+        if isinstance(req, AddAltLogin):
             user = await self._users.by_handle(req.cookies, req.username, req.proxy)
             if user is None:
                 raise WorkerError(404, f"X 上找不到 @{req.username}。")
@@ -136,7 +136,7 @@ class Logins:
                 for suffix in ("", "-wal", "-shm", "-journal"):
                     Path(f"{self.pool_file('self', user_id)}{suffix}").unlink(missing_ok=True)
             else:
-                await self.accounts_pool("lookup", user_id).delete_accounts(user_id)
+                await self.accounts_pool("alt", user_id).delete_accounts(user_id)
             self._db.execute("DELETE FROM logins WHERE user_id = ?", (user_id,))
 
     def pool_members(self, pool: str) -> "list[str]":  # 字符串注解：类里的 list 方法遮住了内置的 list

@@ -243,23 +243,23 @@ Python worker（Node 的子进程，由 Node 启动和重启；只监听本用�
 
 每个登录到 worker 里的 X 账号只做一类事，靠“放进哪个 twscrape 账号池”来保证，不改 twscrape 的代码（它的池会在池内任挑一个可用账号）：
 
-- **查资料池**（`accounts-lookup.db`）：只放真小号，只用来查用户资料（`user_by_id`；twscrape 0.21 没有批量按 ID 查的接口）。
+- **小号池**（`accounts-alt.db`）：只放真小号，只用来查用户资料（`user_by_id`；twscrape 0.21 没有批量按 ID 查的接口）。
 - **self 池**（每个被追踪的账号一个，`accounts-self-<id>.db`）：里面只有这个账号自己，只用来拉它自己的 follower 和 following。池里的账号 ID 就是要采集的账号 ID（cookie 是否真属于它无法核实，见下面“添加”）。
   - 用自己的号拉自己的列表，可能比别人看到的更全，锁推账号的列表也只有本人或关注者能看到。代价是这个号要经过非官方接口，有被限制的风险。所以 **self 采集是每个账号单独的开关，默认关闭**，不开就只靠归档导入，这个号不会通过 twscrape 发出任何请求。
 - **接口约定**在 `src/shared/collector.ts`（`GET /api/collector`，`/api/collector/logins…`，`/api/collector/accounts/:id/auto` 和 `…/trial`，任务中心的 `/api/collector/runs`）。前端设置页和 Node 的路由（`src/server/collector.ts`）已经做好；Python worker 也已做好，还没用真实 cookie 跑过。
 - **全部在网页上管理**（“采集账号”设置页），不需要登录机器敲命令：
   - 添加：粘贴 `auth_token` 和 `ct0`，或者浏览器扩展导出的整段 cookie（Cookie 请求头、Cookie-Editor 的 JSON、cookies.txt 都认）。前端用 `parseXCookies` 解析，只上传这两项；后端用同一份 `xCookiesSchema` 校验。worker 存进对应的池。不做账号密码登录：X 的登录流程经常要额外验证，cookie 更稳。
   - 选用途：查资料，或者采集某个被追踪的账号。
-  - **cookie 属于谁由用户说明**：twscrape 没有“当前登录的是谁”的查询，我们又不自己拼请求（`viewer` 之类），也不额外上传 `twid` cookie。查资料的小号在页面上手填 handle，worker 用 `user_by_login` 查出 ID 和名字；self 采集不用填，worker 用 `user_by_id(被追踪账号 ID)` 查出现在的 handle（归档里的 handle 可能已经改过）。代价：填错了发现不了。self 采集填错的话，请求会由别的号发出，但拉的仍是目标账号的列表，数据本身没错。页面上提示用户确认。
+  - **cookie 属于谁由用户说明**：twscrape 没有“当前登录的是谁”的查询，我们又不自己拼请求（`viewer` 之类），也不额外上传 `twid` cookie。小号在页面上手填 handle，worker 用 `user_by_login` 查出 ID 和名字；self 采集不用填，worker 用 `user_by_id(被追踪账号 ID)` 查出现在的 handle（归档里的 handle 可能已经改过）。代价：填错了发现不了。self 采集填错的话，请求会由别的号发出，但拉的仍是目标账号的列表，数据本身没错。页面上提示用户确认。
   - 状态：可用、被限流（到几点）、cookie 失效、最近一次使用。失效了可以重新粘贴，也可以删除。
   - **cookie 只写不读**：只存在 worker 的账号库里，Node 不保存，任何接口都不把它返回给前端。worker 的错误信息不回显请求内容；twscrape 的日志只写账号的主键（用户 ID），不写 cookie。
   - **代理（可选）**：每个采集账号可以填一个 http、https 或 socks5 代理（可带用户名密码，必须写端口；格式在 `src/shared/collector.ts` 的 `PROXY_PATTERN`，worker 里有同一个正则，契约样例保证一致）。添加时填，或者在菜单“设置代理”里换、清掉。这个号的所有请求都走它，包括添加、更新 cookie、换代理前试连的那一次查询；不填就从本机网络发出（走 WARP）。代理的密码和 cookie 一样只写不读，接口返回的代理把密码换成 `***`，错误信息里夹带的地址也遮住。
 
 ### worker 里的采集账号（`collector/src/tidemarx_worker/logins.py`）
 
-- **存储**：数据目录（家目录里的 `data/worker`，权限 700）里每个池一个 twscrape 账号库（`accounts-lookup.db`、`accounts-self-<ID>.db`），另有 `worker.db` 的 `logins` 表登记每个采集账号的池、handle、名字和添加时间（twscrape 的库里没有地方放这些）。一个 X 账号只能登记一次，所以一个号不会同时在两个池里。
+- **存储**：数据目录（家目录里的 `data/worker`，权限 700）里每个池一个 twscrape 账号库（`accounts-alt.db`、`accounts-self-<ID>.db`），另有 `worker.db` 的 `logins` 表登记每个采集账号的池、handle、名字和添加时间（twscrape 的库里没有地方放这些）。一个 X 账号只能登记一次，所以一个号不会同时在两个池里。
 - **twscrape 账号的主键填用户 ID**：twscrape 以 `username` 为主键，但这个字段只用来区分账号和写日志，不发给 X。填 ID，对方改了 handle 也不用动池子。
-- **添加和更新 cookie 都先试一次**：建一个只有这份 cookie 的临时池，查一次用户（查资料号按 handle，self 按 ID，更新 cookie 时按已登记的 ID），查到了才写进正式的池，更新时顺便刷新 handle 和名字。这样请求一定是用这份 cookie 发的，失败也不会弄脏正式的池。临时池以 `raise_when_no_account=True`、`wait_timeout=0` 创建：cookie 失效时 twscrape 会把账号标成 inactive，默认返回 `None`（和“查无此人”分不清），这样改成抛错，再看账号是否 inactive，区分“cookie 登录不上”（400，带上 X 的错误）和“被限流”（429）。
+- **添加和更新 cookie 都先试一次**：建一个只有这份 cookie 的临时池，查一次用户（小号按 handle，self 按 ID，更新 cookie 时按已登记的 ID），查到了才写进正式的池，更新时顺便刷新 handle 和名字。这样请求一定是用这份 cookie 发的，失败也不会弄脏正式的池。临时池以 `raise_when_no_account=True`、`wait_timeout=0` 创建：cookie 失效时 twscrape 会把账号标成 inactive，默认返回 `None`（和“查无此人”分不清），这样改成抛错，再看账号是否 inactive，区分“cookie 登录不上”（400，带上 X 的错误）和“被限流”（429）。
 - **cookie 交给 twscrape 时编码成 base64(JSON)**：它的 `parse_cookies` 先试着按 base64 解码，普通的 `a=b; c=d` 可能被解成乱码。
 - **状态**从 twscrape 的账号算：inactive 是失效；有还没到期的锁是被限流，`limitedUntil` 取最晚的那个。twscrape 取账号时也会先锁 15 分钟、用完解开，两种锁从数据上分不开（没有限流头时它也按 15 分钟锁），所以采集进行中的账号不显示限流。
 - **代理**存在 twscrape 账号的 `proxy` 字段（它的 `add_account_cookies` 不收代理，读出来改了再存回去），发请求和生成 `x-client-transaction-id` 时都用它，socks5 由 twscrape 改成 socks5h（域名在代理那边解析）。环境变量 `TWS_PROXY` 在 twscrape 里优先于账号自己的代理，worker 启动时清掉它，代理只有设置页这一个事实来源。换代理时先用池里现有的 cookie 经新代理查一次自己，通了才保存。
@@ -295,10 +295,10 @@ Python worker（Node 的子进程，由 Node 启动和重启；只监听本用�
 
 - **大部分来自采集**：列表接口本来就返回每个人的完整用户对象，worker 把每人一份资料（handle、名字、头像、简介、认证标记、是否锁推）随列表交给 Node（`CollectResult.profiles`），collector 拿到就存，即使这次的列表因为人数对不上没有写入。`Snapshot` 仍然只有 ID，比对只看 ID。
 - **存在 `profiles` 表**：以用户 ID 为主键，存最近一次看到的资料、看到的时间（`seen_at`）和最近一次看到或查过的时间（`checked_at`），直接覆盖，不参与比对，不记历史（见 TODO）。
-- **缺的逐个查**：只靠归档导入的账号、取关之后不在列表里的人，资料要单独查。twscrape 0.21 没有批量按 ID 查的接口（`UsersByRestIds`），按项目原则不自己补，所以 worker 用查资料池的 `user_by_id` 逐个查（`collector/src/tidemarx_worker/lookup.py`）：
+- **缺的逐个查**：只靠归档导入的账号、取关之后不在列表里的人，资料要单独查。twscrape 0.21 没有批量按 ID 查的接口（`UsersByRestIds`），按项目原则不自己补，所以 worker 用小号池的 `user_by_id` 逐个查（`collector/src/tidemarx_worker/lookup.py`）：
   - 前端 `POST /api/profiles {ids}`（最多 500 个）拿库里有的资料；没有的、或者 `checked_at` 超过 30 天的，Node 去重后排队（`src/server/profiles.ts`），一批 10 个交给 worker，同一时间只有一批在查。响应里的 `pending` 是还在排队的 ID，前端过几秒再要。
-  - worker 的池子以 `wait_timeout=0` 创建：所有查资料账号都被限流或失效（或者根本没有查资料账号）时立刻停下，没查的标成 deferred；Node 把这一批和队列里剩下的都放 10 分钟，期间再有人来要也不排队，翻页再快也不会变成连串请求。worker 没运行时同样处理。
-  - 查资料期间 twscrape 给用到的账号加“正在用”的锁，worker 把查资料池的账号标成正在用，设置页不显示成限流。
+  - worker 的池子以 `wait_timeout=0` 创建：所有小号都被限流或失效（或者根本没有小号）时立刻停下，没查的标成 deferred；Node 把这一批和队列里剩下的都放 10 分钟，期间再有人来要也不排队，翻页再快也不会变成连串请求。worker 没运行时同样处理。
+  - 查资料期间 twscrape 给用到的账号加“正在用”的锁，worker 把小号池的账号标成正在用，设置页不显示成限流。
 - **查不到的人**（`user_by_id` 返回空：注销、被封或不存在，分不清）：记为 `unavailable` 和查询时间，保留上次看到的资料。界面显示上次的名字（没有就显示 ID）和“已不可用”，单人页写明什么时候查过。
 - **简介和认证标记**和名字、头像在同一个用户对象里，不多发请求。简介存 X 给的原文，里面的网址是 t.co 短链；同一个对象的 entities 里有每个短链的原地址和显示文字（twscrape 的 `descriptionLinks`），worker 只留出现在简介里的那些（`descriptionLinks` 里还混着“网站”一栏），存在 `description_links`。链接的边界因此以 X 为准，不靠前端从文字里猜。认证标记按 `verified_type` 分金标（Business）、灰标（Government），其余带 `is_blue_verified` 的是蓝标。
 - 头像只存 `pbs.twimg.com` 的 URL，浏览器直接加载（`referrerPolicy="no-referrer"`）。对方换头像后旧 URL 会 404，退回名字首字母，等下次采集或 30 天后重查时刷新。

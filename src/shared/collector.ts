@@ -98,7 +98,7 @@ export function normalizeProxy(input: string): string {
 
 /** 采集账号的用途：查资料（小号池），或者采集某个被追踪账号自己的列表（登录的必须就是它）。 */
 export const collectorRoleSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("lookup") }),
+  z.object({ kind: z.literal("alt") }),
   z.object({ kind: z.literal("self"), accountId: userIdSchema }),
 ]);
 export type CollectorRole = z.infer<typeof collectorRoleSchema>;
@@ -118,11 +118,11 @@ export function normalizeHandle(input: string): string {
 /**
  * POST /api/collector/logins：添加一个采集账号。
  * twscrape 没有“当前登录的是谁”的查询，项目也不自己拼请求（见 AGENTS.md），所以 cookie 属于谁由用户说明：
- * 查资料的小号手填 handle（worker 用它查出 ID）；self 采集不用填，就是被追踪的那个账号。
+ * 小号手填 handle（worker 用它查出 ID）；self 采集不用填，就是被追踪的那个账号。
  * worker 无法核实 cookie 真的属于这个号，填错是用户的责任。
  */
 export const addLoginBodySchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("lookup"), username: handleSchema, cookies: xCookiesSchema, proxy: proxySchema.nullable().optional() }),
+  z.object({ kind: z.literal("alt"), username: handleSchema, cookies: xCookiesSchema, proxy: proxySchema.nullable().optional() }),
   z.object({ kind: z.literal("self"), accountId: userIdSchema, cookies: xCookiesSchema, proxy: proxySchema.nullable().optional() }),
 ]);
 export type AddLoginBody = z.infer<typeof addLoginBodySchema>;

@@ -7,7 +7,7 @@ from .conftest import COOKIES, user
 
 
 def add_lookup(client, username="spare"):
-    assert client.post("/logins", json={"pool": "lookup", "cookies": COOKIES, "username": username, "proxy": None}).status_code == 200
+    assert client.post("/logins", json={"pool": "alt", "cookies": COOKIES, "username": username, "proxy": None}).status_code == 200
 
 
 def lookup(client, ids):
@@ -30,14 +30,14 @@ def test_looks_users_up_one_by_one_through_the_lookup_pool(client, lookup_api):
     assert [u["id"] for u in body["users"]] == ["11", "12"] and body["users"][0]["protected"] is True
     assert body["missing"] == ["404"] and body["deferred"] == [] and body["deferredReason"] is None
     assert lookup_api.calls == ["11", "404", "12"]
-    assert seen_pools == [["900"]] * 3  # 只用查资料池
+    assert seen_pools == [["900"]] * 3  # 只用小号池
 
 
 def test_defers_everything_without_a_lookup_login(client, lookup_api):
     add_self = client.post("/logins", json={"pool": "self", "cookies": COOKIES, "userId": "100", "proxy": None})
     assert add_self.status_code == 200
     body = lookup(client, ["11", "12"])
-    assert body["deferred"] == ["11", "12"] and "查资料用的采集账号" in body["deferredReason"]
+    assert body["deferred"] == ["11", "12"] and "小号" in body["deferredReason"]
     assert lookup_api.calls == []  # self 账号不会被拿来查资料
 
 

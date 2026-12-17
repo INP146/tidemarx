@@ -8,7 +8,7 @@ import { formatTime } from "../../format";
 import { ProxyDialog, ReplaceCookiesDialog, DeleteLoginDialog } from "./loginDialogs";
 
 function roleLabel(role: CollectorRole, accounts: AccountSummary[]) {
-  if (role.kind === "lookup") return "查资料";
+  if (role.kind === "alt") return "小号";
   const a = accounts.find((x) => x.id === role.accountId);
   return `采集 @${a?.username ?? role.accountId}`;
 }

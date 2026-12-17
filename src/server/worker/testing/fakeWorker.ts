@@ -23,7 +23,7 @@ export class FakeWorker implements WorkerClient {
   /** collect 的结果：按账号给出，或者给一个函数（可以抛错，也可以用 onProgress 报进度）。 */
   collectFor = new Map<string, CollectResult | ((onProgress: (p: CollectProgress) => void) => CollectResult | Promise<CollectResult>)>();
   collectCalls: string[] = [];
-  /** 查资料：X 上查得到的人；limited 设为 true 时像所有查资料账号都被限流一样，全部 deferred。 */
+  /** 查资料：X 上查得到的人；limited 设为 true 时像所有小号都被限流一样，全部 deferred。 */
   known = new Map<string, WorkerProfile>();
   limited = false;
   lookupCalls: string[][] = [];
@@ -77,7 +77,7 @@ export class FakeWorker implements WorkerClient {
   async lookupUsers(ids: string[]): Promise<LookupResult> {
     this.check();
     this.lookupCalls.push(ids);
-    if (this.limited) return { users: [], missing: [], deferred: ids, deferredReason: "查资料的账号都被限流或失效了" };
+    if (this.limited) return { users: [], missing: [], deferred: ids, deferredReason: "小号都被限流或失效了" };
     return {
       users: ids.flatMap((id) => this.known.get(id) ?? []),
       missing: ids.filter((id) => !this.known.has(id)),

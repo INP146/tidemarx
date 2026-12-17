@@ -34,7 +34,7 @@ const login = {
   userId: "900",
   username: "spare",
   displayName: "Spare",
-  pool: "lookup",
+  pool: "alt",
   proxy: null,
   status: "active",
   limitedUntil: null,

@@ -6,11 +6,11 @@ import { type AddLoginBody, type CollectorLogin, handleSchema, normalizeHandle }
 import { errorMessage, sendJson } from "../../api";
 import { CookieField, useCookieInput, DialogFrame, useProxyInput, ProxyField, Notice } from "./parts";
 
-type RoleChoice = "lookup" | `self:${string}`;
+type RoleChoice = "alt" | `self:${string}`;
 
 export function AddLoginDialog(props: { open: boolean; onOpenChange: (open: boolean) => void; candidates: AccountSummary[]; onAdded: () => void }) {
   const { text, setText, parsed, cookies } = useCookieInput();
-  const [choice, setChoice] = useState<RoleChoice>("lookup");
+  const [choice, setChoice] = useState<RoleChoice>("alt");
   const [handleText, setHandleText] = useState("");
   const proxyInput = useProxyInput();
   const [busy, setBusy] = useState(false);
@@ -22,21 +22,21 @@ export function AddLoginDialog(props: { open: boolean; onOpenChange: (open: bool
     setText("");
     setHandleText("");
     proxyInput.setText("");
-    setChoice("lookup");
+    setChoice("alt");
     setError(null);
   }, [props.open, setText, proxyInput.setText]);
 
-  const target = choice === "lookup" ? undefined : props.candidates.find((a) => a.id === choice.slice("self:".length));
-  // 查资料的小号由用户说明 cookie 属于谁（twscrape 查不了，见 src/shared/collector.ts 的 addLoginBodySchema）。
+  const target = choice === "alt" ? undefined : props.candidates.find((a) => a.id === choice.slice("self:".length));
+  // 小号由用户说明 cookie 属于谁（twscrape 查不了，见 src/shared/collector.ts 的 addLoginBodySchema）。
   const handle = normalizeHandle(handleText);
   const handleCheck = handleSchema.safeParse(handle);
   const proxy = proxyInput.value;
   const body: AddLoginBody | null =
     !cookies || proxy === undefined
       ? null
-      : choice === "lookup"
+      : choice === "alt"
         ? handleCheck.success
-          ? { kind: "lookup", username: handle, cookies, proxy }
+          ? { kind: "alt", username: handle, cookies, proxy }
           : null
         : { kind: "self", accountId: choice.slice("self:".length), cookies, proxy };
 
@@ -63,7 +63,7 @@ export function AddLoginDialog(props: { open: boolean; onOpenChange: (open: bool
             用途
           </span>
           <RadioGroup className="x-choices" aria-labelledby="x-role-label" value={choice} onValueChange={(v) => setChoice(v as RoleChoice)}>
-            <Choice value="lookup" title="查资料（小号）" description="只用来查名字和头像。用一个出了问题也不心疼的号。" />
+            <Choice value="alt" title="小号" description="只用来查名字和头像。用一个出了问题也不心疼的号。" />
             {props.candidates.map((a) => (
               <Choice
                 key={a.id}
@@ -79,7 +79,7 @@ export function AddLoginDialog(props: { open: boolean; onOpenChange: (open: bool
             twscrape 发出的请求和网页版一样，但仍然有被限制的风险。添加后自动采集还是关着的，要在上面单独打开。
           </Notice>
         )}
-        {choice === "lookup" && (
+        {choice === "alt" && (
           <div className="x-field">
             <label htmlFor="x-handle-input">这份 cookie 是哪个号的</label>
             <input

@@ -139,7 +139,7 @@ export interface UserProfile {
 export interface ProfilesResponse {
   /** 库里有的资料（请求里的 ID 不一定都有）。 */
   profiles: Record<string, UserProfile>;
-  /** 正在排队查的 ID：过几秒再要一次就可能有了。没在这里的缺资料 ID 暂时查不了（没有查资料账号、被限流等），不用再催。 */
+  /** 正在排队查的 ID：过几秒再要一次就可能有了。没在这里的缺资料 ID 暂时查不了（没有小号、被限流等），不用再催。 */
   pending: string[];
 }
 

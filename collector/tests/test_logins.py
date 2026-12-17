@@ -11,7 +11,7 @@ from .conftest import AUTH, COOKIES, CT0
 
 
 def add_lookup(client, username="spare", proxy=None):
-    return client.post("/logins", json={"pool": "lookup", "cookies": COOKIES, "username": username, "proxy": proxy})
+    return client.post("/logins", json={"pool": "alt", "cookies": COOKIES, "username": username, "proxy": proxy})
 
 
 def add_self(client, user_id="100", proxy=None):
@@ -28,12 +28,12 @@ def test_adds_a_lookup_login_by_handle(client, logins, lookup):
     body = res.json()
     Login.model_validate_json(json.dumps(body))  # 响应符合协议
     assert body | {"addedAt": None} == {
-        "userId": "900", "username": "spare", "displayName": "Spare", "pool": "lookup", "proxy": None,
+        "userId": "900", "username": "spare", "displayName": "Spare", "pool": "alt", "proxy": None,
         "status": "active", "limitedUntil": None, "lastUsedAt": None, "addedAt": None,
     }
     assert [c[:2] for c in lookup.calls] == [("handle", "Spare")]
     # twscrape 的池里以用户 ID 为主键，cookie 原样存下。
-    acc = account(logins, "lookup", "900")
+    acc = account(logins, "alt", "900")
     assert acc.cookies == {"auth_token": AUTH, "ct0": CT0} and acc.active
     assert client.get("/logins").json() == [body]
 
@@ -45,7 +45,7 @@ def test_adds_a_self_login_as_the_account_it_collects(client, logins, lookup):
     assert res.json()["username"] == "me_renamed" and res.json()["pool"] == "self"
     assert [c[:2] for c in lookup.calls] == [("id", "100")]
     assert logins.pool_file("self", "100").exists()
-    assert account(logins, "lookup", "100") is None  # 不会进查资料池
+    assert account(logins, "alt", "100") is None  # 不会进小号池
 
 
 def test_reports_users_x_does_not_know(client):
@@ -60,7 +60,7 @@ def test_refuses_a_cookie_x_rejects_and_keeps_nothing(client, logins, lookup):
     res = add_lookup(client)
     assert res.status_code == 400 and res.json() == {"message": "这份 cookie 登录不上"}
     assert client.get("/logins").json() == []
-    assert account(logins, "lookup", "900") is None
+    assert account(logins, "alt", "900") is None
 
 
 def test_refuses_the_same_account_twice_even_for_another_pool(client):
@@ -71,7 +71,7 @@ def test_refuses_the_same_account_twice_even_for_another_pool(client):
 
 def test_maps_twscrape_state_to_status(client, logins):
     add_lookup(client)
-    pool = logins.accounts_pool("lookup", "900")
+    pool = logins.accounts_pool("alt", "900")
     until = (datetime.now(UTC) + timedelta(minutes=10)).replace(microsecond=0)
     asyncio.run(pool.lock_until("900", "UserByScreenName", int(until.timestamp()), 1))
     [login] = client.get("/logins").json()
@@ -110,14 +110,14 @@ def test_deletes_a_login_with_its_cookies(client, logins):
     assert client.delete("/logins/100").status_code == 200
     assert not logins.pool_file("self", "100").exists()
     assert client.delete("/logins/900").json() == {}
-    assert account(logins, "lookup", "900") is None
+    assert account(logins, "alt", "900") is None
     assert client.get("/logins").json() == []
     assert client.delete("/logins/900").status_code == 404
     assert client.put("/logins/900/cookies", json={"cookies": COOKIES}).status_code == 404
 
 
 def test_turns_bad_requests_into_a_message_without_echoing_cookies(client):
-    res = client.post("/logins", json={"pool": "lookup", "cookies": {"authToken": "secret", "ct0": CT0}, "username": "spare", "proxy": None})
+    res = client.post("/logins", json={"pool": "alt", "cookies": {"authToken": "secret", "ct0": CT0}, "username": "spare", "proxy": None})
     assert res.status_code == 400
     assert "格式不对" in res.json()["message"] and "secret" not in res.text
     assert client.delete("/logins/abc").status_code == 400
@@ -134,7 +134,7 @@ def test_stores_a_proxy_and_never_shows_its_password(client, logins, lookup):
     # 验证用的那一次查询也走代理。
     assert lookup.calls[-1][3] == PROXY
     # twscrape 的账号里存完整的代理，发请求时用它。
-    assert account(logins, "lookup", "900").proxy == PROXY
+    assert account(logins, "alt", "900").proxy == PROXY
 
 
 def test_changes_a_proxy_after_trying_it(client, logins, lookup):

@@ -1,8 +1,8 @@
 {
-  "$comment": "POST /logins 的请求体（Node → worker）。查资料池给 handle，self 池给被追踪账号的 ID；proxy 没有就写 null。不允许多余字段。",
+  "$comment": "POST /logins 的请求体（Node → worker）。小号池给 handle，self 池给被追踪账号的 ID；proxy 没有就写 null。不允许多余字段。",
   "valid": [
     {
-      "pool": "lookup",
+      "pool": "alt",
       "cookies": {
         "authToken": "0123456789abcdef0123456789abcdef01234567",
         "ct0": "0123456789abcdef0123456789abcdef"
@@ -20,7 +20,7 @@
       "proxy": "socks5://me:p%40ss@127.0.0.1:1080"
     },
     {
-      "pool": "lookup",
+      "pool": "alt",
       "cookies": {
         "authToken": "0123456789abcdef0123456789abcdef01234567",
         "ct0": "0123456789abcdef0123456789abcdef"
@@ -29,7 +29,7 @@
       "proxy": "http://proxy.example.com:8080"
     },
     {
-      "pool": "lookup",
+      "pool": "alt",
       "cookies": {
         "authToken": "0123456789abcdef0123456789abcdef01234567",
         "ct0": "0123456789abcdef0123456789abcdef"
@@ -42,7 +42,7 @@
     {
       "why": "lookup 缺 handle",
       "value": {
-        "pool": "lookup",
+        "pool": "alt",
         "cookies": {
           "authToken": "0123456789abcdef0123456789abcdef01234567",
           "ct0": "0123456789abcdef0123456789abcdef"
@@ -53,7 +53,7 @@
     {
       "why": "lookup 给了 ID 而不是 handle",
       "value": {
-        "pool": "lookup",
+        "pool": "alt",
         "cookies": {
           "authToken": "0123456789abcdef0123456789abcdef01234567",
           "ct0": "0123456789abcdef0123456789abcdef"
@@ -65,7 +65,7 @@
     {
       "why": "handle 带 @",
       "value": {
-        "pool": "lookup",
+        "pool": "alt",
         "cookies": {
           "authToken": "0123456789abcdef0123456789abcdef01234567",
           "ct0": "0123456789abcdef0123456789abcdef"
@@ -77,7 +77,7 @@
     {
       "why": "handle 超过 15 位",
       "value": {
-        "pool": "lookup",
+        "pool": "alt",
         "cookies": {
           "authToken": "0123456789abcdef0123456789abcdef01234567",
           "ct0": "0123456789abcdef0123456789abcdef"
@@ -112,7 +112,7 @@
     {
       "why": "auth_token 不是 40 位十六进制",
       "value": {
-        "pool": "lookup",
+        "pool": "alt",
         "cookies": {
           "authToken": "abc",
           "ct0": "0123456789abcdef0123456789abcdef"
@@ -124,7 +124,7 @@
     {
       "why": "ct0 太短",
       "value": {
-        "pool": "lookup",
+        "pool": "alt",
         "cookies": {
           "authToken": "0123456789abcdef0123456789abcdef01234567",
           "ct0": "abcd"
@@ -136,7 +136,7 @@
     {
       "why": "cookie 里多了别的项",
       "value": {
-        "pool": "lookup",
+        "pool": "alt",
         "cookies": {
           "authToken": "0123456789abcdef0123456789abcdef01234567",
           "ct0": "0123456789abcdef0123456789abcdef",
@@ -149,7 +149,7 @@
     {
       "why": "请求体多了字段",
       "value": {
-        "pool": "lookup",
+        "pool": "alt",
         "cookies": {
           "authToken": "0123456789abcdef0123456789abcdef01234567",
           "ct0": "0123456789abcdef0123456789abcdef"
@@ -162,7 +162,7 @@
     {
       "why": "缺 proxy（没有代理也要写 null）",
       "value": {
-        "pool": "lookup",
+        "pool": "alt",
         "cookies": {
           "authToken": "0123456789abcdef0123456789abcdef01234567",
           "ct0": "0123456789abcdef0123456789abcdef"
@@ -173,7 +173,7 @@
     {
       "why": "代理没写端口",
       "value": {
-        "pool": "lookup",
+        "pool": "alt",
         "cookies": {
           "authToken": "0123456789abcdef0123456789abcdef01234567",
           "ct0": "0123456789abcdef0123456789abcdef"
@@ -185,7 +185,7 @@
     {
       "why": "代理没写协议",
       "value": {
-        "pool": "lookup",
+        "pool": "alt",
         "cookies": {
           "authToken": "0123456789abcdef0123456789abcdef01234567",
           "ct0": "0123456789abcdef0123456789abcdef"
@@ -197,7 +197,7 @@
     {
       "why": "不支持的代理协议",
       "value": {
-        "pool": "lookup",
+        "pool": "alt",
         "cookies": {
           "authToken": "0123456789abcdef0123456789abcdef01234567",
           "ct0": "0123456789abcdef0123456789abcdef"
@@ -209,7 +209,7 @@
     {
       "why": "代理里有空格",
       "value": {
-        "pool": "lookup",
+        "pool": "alt",
         "cookies": {
           "authToken": "0123456789abcdef0123456789abcdef01234567",
           "ct0": "0123456789abcdef0123456789abcdef"
@@ -221,7 +221,7 @@
     {
       "why": "代理密码里的 @ 没编码",
       "value": {
-        "pool": "lookup",
+        "pool": "alt",
         "cookies": {
           "authToken": "0123456789abcdef0123456789abcdef01234567",
           "ct0": "0123456789abcdef0123456789abcdef"
@@ -233,7 +233,7 @@
     {
       "why": "代理末尾带路径",
       "value": {
-        "pool": "lookup",
+        "pool": "alt",
         "cookies": {
           "authToken": "0123456789abcdef0123456789abcdef01234567",
           "ct0": "0123456789abcdef0123456789abcdef"

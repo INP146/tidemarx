@@ -180,7 +180,7 @@ describe("collector routes", () => {
   });
 
   it("blocks cross-site writes that are not JSON", async () => {
-    worker.logins = [{ ...selfLogin("900", "spare"), pool: "lookup" }];
+    worker.logins = [{ ...selfLogin("900", "spare"), pool: "alt" }];
     const cross = await api.request("/collector/logins/900", { method: "DELETE", headers: { "sec-fetch-site": "cross-site", origin: "https://evil.example" } });
     expect(cross.status).toBe(403);
     expect(worker.logins).toHaveLength(1);
@@ -206,7 +206,7 @@ describe("collector routes", () => {
   });
 
   it("validates bodies and IDs", async () => {
-    expect((await send("POST", "/collector/logins", { kind: "lookup", username: "spare", cookies: { authToken: "x", ct0: "y" } })).status).toBe(400);
+    expect((await send("POST", "/collector/logins", { kind: "alt", username: "spare", cookies: { authToken: "x", ct0: "y" } })).status).toBe(400);
     expect((await send("PUT", "/collector/accounts/abc/auto", { enabled: true, intervalHours: 6, jitterPercent: 15 })).status).toBe(400);
     expect((await send("PUT", "/collector/accounts/100/auto", { enabled: true, intervalHours: 5, jitterPercent: 15 })).status).toBe(400);
     expect((await send("PUT", "/collector/accounts/100/auto", { enabled: true, intervalHours: 6, jitterPercent: 20 })).status).toBe(400);
@@ -220,18 +220,18 @@ describe("collector routes", () => {
     expect(await noLogin.json()).toMatchObject({ error: "no-login", message: expect.stringContaining("采集账号") });
     expect((await send("POST", "/collector/accounts/999/trial")).status).toBe(404);
     worker.down = true;
-    expect((await send("POST", "/collector/logins", { kind: "lookup", username: "spare", cookies })).status).toBe(503);
+    expect((await send("POST", "/collector/logins", { kind: "alt", username: "spare", cookies })).status).toBe(503);
   });
 
   it("validates proxies", async () => {
-    expect((await send("POST", "/collector/logins", { kind: "lookup", username: "spare", cookies, proxy: "127.0.0.1:1080" })).status).toBe(400);
+    expect((await send("POST", "/collector/logins", { kind: "alt", username: "spare", cookies, proxy: "127.0.0.1:1080" })).status).toBe(400);
     expect((await send("PUT", "/collector/logins/900/proxy", { proxy: "ftp://h:21" })).status).toBe(400);
     expect((await send("PUT", "/collector/logins/900/proxy", {})).status).toBe(400);
   });
 
   it("adds a login and reports it back", async () => {
-    const res = await send("POST", "/collector/logins", { kind: "lookup", username: "spare", cookies });
+    const res = await send("POST", "/collector/logins", { kind: "alt", username: "spare", cookies });
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ userId: "900", role: { kind: "lookup" }, status: "active" });
+    expect(await res.json()).toMatchObject({ userId: "900", role: { kind: "alt" }, status: "active" });
   });
 });

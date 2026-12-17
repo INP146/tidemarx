@@ -11,11 +11,11 @@ import { type RawResponse, sendOverSocket } from "../unixHttp";
 //
 //   GET    /health                    → { twscrapeVersion }
 //   GET    /logins                    → WorkerLogin[]
-//   POST   /logins                    { pool: "lookup", cookies, username, proxy } | { pool: "self", cookies, userId, proxy } → WorkerLogin
+//   POST   /logins                    { pool: "alt", cookies, username, proxy } | { pool: "self", cookies, userId, proxy } → WorkerLogin
 //   PUT    /logins/:userId/cookies    { cookies } → WorkerLogin
 //   PUT    /logins/:userId/proxy      { proxy } → WorkerLogin（先用新代理请求一次，通了才保存）
 //   DELETE /logins/:userId            → {}
-//   POST   /users/lookup              { ids }（1–10 个）→ { users, missing, deferred, deferredReason }（逐个查，用查资料池）
+//   POST   /users/lookup              { ids }（1–10 个）→ { users, missing, deferred, deferredReason }（逐个查，用小号池）
 //   POST   /collect                   { accountId } → 202 { jobId }（在后台拉；不能采时当场返回错误）
 //   GET    /collect/:jobId            → { status: "running", startedAt, progress } | { status: "done", result } | { status: "failed", message }
 //
@@ -31,7 +31,7 @@ export const workerLoginSchema = z.object({
   userId: userIdSchema,
   username: z.string().min(1),
   displayName: z.string(),
-  pool: z.enum(["lookup", "self"]),
+  pool: z.enum(["alt", "self"]),
   /** 代理，密码已换成 ***；完整的只存在 worker 里。 */
   proxy: z.string().nullable(),
   // 不认识的状态当作失效，不让整个列表解析失败。
@@ -83,11 +83,11 @@ export const workerErrorSchema = z.object({ message: z.string().min(1) });
 const cookiesRequestSchema = z.strictObject(xCookiesSchema.shape);
 
 /**
- * 添加采集账号。twscrape 查不了 cookie 属于谁，所以由调用方说明：查资料池给 handle（worker 用 user_by_login 查出 ID），
+ * 添加采集账号。twscrape 查不了 cookie 属于谁，所以由调用方说明：小号池给 handle（worker 用 user_by_login 查出 ID），
  * self 池给被追踪账号的 ID（worker 用 user_by_id 查出现在的 handle）。worker 不核实 cookie 真的属于这个号。
  */
 export const addLoginRequestSchema = z.discriminatedUnion("pool", [
-  z.strictObject({ pool: z.literal("lookup"), cookies: cookiesRequestSchema, username: handleSchema, proxy: proxySchema.nullable() }),
+  z.strictObject({ pool: z.literal("alt"), cookies: cookiesRequestSchema, username: handleSchema, proxy: proxySchema.nullable() }),
   z.strictObject({ pool: z.literal("self"), cookies: cookiesRequestSchema, userId: userIdSchema, proxy: proxySchema.nullable() }),
 ]);
 export type AddLoginRequest = z.infer<typeof addLoginRequestSchema>;
