@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Snapshot } from "../shared/snapshot";
-import { type Collector, CollectorError, countMatches, createCollector } from "./collector";
+import { type Collector, CollectorError, countMatches, createCollector, nextRunAt } from "./collector";
 import { type DB, openDatabase } from "./db";
 import { importSnapshot, listSnapshots } from "./store";
 import { FakeWorker, selfLogin } from "./testing/fakeWorker";
@@ -16,7 +16,8 @@ beforeEach(() => {
   db = openDatabase(":memory:");
   worker = new FakeWorker();
   clock = new Date("2026-02-01T00:00:00.000Z");
-  collector = createCollector(db, worker, { now: () => clock });
+  collector = createCollector(db, worker, { now: () => clock, random: () => 0.5 });
+  // random 取中间值，下次采集时间正好是间隔，不浮动（浮动见 nextRunAt 的测试）。
   // 归档基线：follower [3, 2, 1]，following [5]。
   importSnapshot(db, archive("2026-01-01T00:00:00.000Z", ["3", "2", "1"], ["5"]), "archive");
 });
@@ -37,7 +38,29 @@ function fetched(takenAt: string, followers: string[], following: string[], coun
   };
 }
 
-const enable = (intervalHours: 3 | 6 | 12 | 24 = 6) => collector.setAuto(ME, { enabled: true, intervalHours });
+describe("nextRunAt", () => {
+  const from = "2026-02-01T00:00:00.000Z";
+  it("lands within the given percentage of the interval either way", () => {
+    expect(nextRunAt(from, 6, 15, () => 0)).toBe("2026-02-01T05:06:00.000Z");
+    expect(nextRunAt(from, 6, 15, () => 0.5)).toBe("2026-02-01T06:00:00.000Z");
+    expect(Date.parse(nextRunAt(from, 6, 15, () => 0.999999))).toBeLessThan(Date.parse("2026-02-01T06:54:00.000Z"));
+    expect(nextRunAt(from, 6, 25, () => 0)).toBe("2026-02-01T04:30:00.000Z");
+  });
+  it("does not vary when the percentage is 0", () => {
+    expect(nextRunAt(from, 6, 0, () => 0)).toBe("2026-02-01T06:00:00.000Z");
+    expect(nextRunAt(from, 6, 0, () => 0.999999)).toBe("2026-02-01T06:00:00.000Z");
+  });
+  it("varies between runs with the default random", () => {
+    const times = new Set(Array.from({ length: 20 }, () => nextRunAt(from, 6, 15, Math.random)));
+    expect(times.size).toBeGreaterThan(1);
+    for (const t of times) {
+      expect(Date.parse(t)).toBeGreaterThanOrEqual(Date.parse("2026-02-01T05:06:00.000Z"));
+      expect(Date.parse(t)).toBeLessThan(Date.parse("2026-02-01T06:54:00.000Z"));
+    }
+  });
+});
+
+const enable = (intervalHours: 3 | 6 | 12 | 24 = 6) => collector.setAuto(ME, { enabled: true, intervalHours, jitterPercent: 15 });
 const autoOf = async () => (await collector.overview()).autoCollect.find((a) => a.accountId === ME)!;
 
 async function expectRejected(p: Promise<unknown> | (() => unknown), code: string) {
@@ -58,7 +81,7 @@ describe("overview", () => {
   it("lists every tracked account as off by default", async () => {
     const o = await collector.overview();
     expect(o.worker).toEqual({ status: "ok", twscrapeVersion: "0.21.1" });
-    expect(o.autoCollect).toEqual([{ accountId: ME, intervalHours: 6, phase: { kind: "off" }, lastRun: null }]);
+    expect(o.autoCollect).toEqual([{ accountId: ME, intervalHours: 6, jitterPercent: 15, phase: { kind: "off" }, lastRun: null }]);
   });
 
   it("still answers when the worker is down", async () => {
@@ -194,7 +217,7 @@ describe("trial", () => {
     let release!: () => void;
     worker.collectFor.set(ME, () => new Promise((r) => (release = () => r(fetched("2026-02-01T00:00:00.000Z", ["3", "2", "1"], ["5"])))));
     await enable();
-    await collector.setAuto(ME, { enabled: false, intervalHours: 6 });
+    await collector.setAuto(ME, { enabled: false, intervalHours: 6, jitterPercent: 15 });
     release();
     await collector.settled();
     expect((await autoOf()).phase).toEqual({ kind: "off" });
@@ -204,7 +227,7 @@ describe("trial", () => {
   it("marks runs cut short by a restart as interrupted", async () => {
     worker.collectFor.set(ME, () => new Promise(() => {}));
     await enable();
-    const restarted = createCollector(db, worker, { now: () => clock });
+    const restarted = createCollector(db, worker, { now: () => clock, random: () => 0.5 });
     restarted.recoverInterrupted();
     expect((await restarted.overview()).autoCollect[0]!.phase).toMatchObject({ trial: { status: "failed", message: "服务重启，这次采集中断了" } });
   });
@@ -254,7 +277,26 @@ describe("scheduled collection", () => {
 
   it("reschedules from the last run when the interval changes", async () => {
     clock = new Date("2026-02-01T01:00:00.000Z");
-    expect((await collector.setAuto(ME, { enabled: true, intervalHours: 24 })).phase).toEqual({ kind: "on", nextRunAt: "2026-02-02T00:00:00.000Z" });
+    expect((await collector.setAuto(ME, { enabled: true, intervalHours: 24, jitterPercent: 15 })).phase).toEqual({ kind: "on", nextRunAt: "2026-02-02T00:00:00.000Z" });
+  });
+
+  it("schedules with the account's own jitter", async () => {
+    // 同一个库，random 取最小值：下次时间 = 上次 + 间隔 ×（1 − 浮动）。上次采集在 00:00（试跑）。
+    const early = createCollector(db, worker, { now: () => clock, random: () => 0 });
+    clock = new Date("2026-02-01T01:00:00.000Z");
+    expect(await early.setAuto(ME, { enabled: true, intervalHours: 6, jitterPercent: 25 })).toMatchObject({
+      jitterPercent: 25,
+      phase: { kind: "on", nextRunAt: "2026-02-01T04:30:00.000Z" },
+    });
+    expect((await early.setAuto(ME, { enabled: true, intervalHours: 6, jitterPercent: 0 })).phase).toEqual({ kind: "on", nextRunAt: "2026-02-01T06:00:00.000Z" });
+
+    // 定时采集开始时也按这个账号的浮动算。
+    await early.setAuto(ME, { enabled: true, intervalHours: 6, jitterPercent: 10 });
+    clock = new Date("2026-02-01T06:00:00.000Z");
+    worker.collectFor.set(ME, fetched("2026-02-01T06:00:00.000Z", ["3", "2", "1"], ["5"]));
+    early.tick();
+    await early.settled();
+    expect((await early.overview()).autoCollect[0]).toMatchObject({ jitterPercent: 10, phase: { kind: "on", nextRunAt: "2026-02-01T11:24:00.000Z" } });
   });
 });
 
@@ -324,7 +366,7 @@ describe("task center", () => {
   it("marks a run cut short by a restart as failed, without stale progress", async () => {
     worker.collectFor.set(ME, () => new Promise<never>(() => {}));
     await enable();
-    const restarted = createCollector(db, worker, { now: () => clock });
+    const restarted = createCollector(db, worker, { now: () => clock, random: () => 0.5 });
     restarted.recoverInterrupted();
     expect(restarted.runs(10)[0]!.state).toMatchObject({ status: "failed", message: "服务重启，这次采集中断了" });
   });

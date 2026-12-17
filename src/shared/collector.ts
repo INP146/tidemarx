@@ -138,13 +138,17 @@ export type SetProxyBody = z.infer<typeof setProxyBodySchema>;
 /** 自动采集的间隔可选值（小时）。 */
 export const COLLECT_INTERVALS = [3, 6, 12, 24] as const;
 
+/** 下次采集时间在间隔上下随机浮动的百分比（0 = 不浮动），免得每次都在同样的钟点采、几个账号一直同时开始。 */
+export const COLLECT_JITTERS = [0, 10, 15, 25] as const;
+
 /**
- * PUT /api/collector/accounts/:accountId/auto：自动采集的开关和间隔。
+ * PUT /api/collector/accounts/:accountId/auto：自动采集的开关、间隔和浮动。
  * 从关到开时，后端先试跑一次（只比对不写入），确认后才开始定时采集。
  */
 export const autoCollectBodySchema = z.object({
   enabled: z.boolean(),
   intervalHours: z.union(COLLECT_INTERVALS.map((h) => z.literal(h))),
+  jitterPercent: z.union(COLLECT_JITTERS.map((p) => z.literal(p))),
 });
 export type AutoCollectBody = z.infer<typeof autoCollectBodySchema>;
 
@@ -211,6 +215,7 @@ export type TrialState =
 export interface AutoCollect {
   accountId: string;
   intervalHours: (typeof COLLECT_INTERVALS)[number];
+  jitterPercent: (typeof COLLECT_JITTERS)[number];
   /** off：关闭（默认）；trial：已打开，等试跑结果确认；on：定时采集中。 */
   phase: { kind: "off" } | { kind: "trial"; trial: TrialState } | { kind: "on"; nextRunAt: string };
   lastRun: { at: string; ok: boolean; message: string | null } | null;

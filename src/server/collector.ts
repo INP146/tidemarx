@@ -4,6 +4,7 @@ import {
   type AutoCollect,
   type AutoCollectBody,
   COLLECT_INTERVALS,
+  COLLECT_JITTERS,
   type CollectProgress,
   type CollectRun,
   type CollectorLogin,
@@ -23,6 +24,7 @@ import { type CollectResult, type WorkerClient, type WorkerLogin, WorkerRejected
 // 比对和写入都交给 store（previewSnapshot / importSnapshot），这里不另算变化。
 
 export const DEFAULT_INTERVAL: AutoCollect["intervalHours"] = 6;
+export const DEFAULT_JITTER: AutoCollect["jitterPercent"] = 15;
 
 /**
  * 拉到的人数和资料里的人数相差多少以内算“拉全了”。资料里的人数有缓存、会滞后，
@@ -47,6 +49,7 @@ export class CollectorError extends Error {
 type Phase = "off" | "trial" | "on";
 interface SettingRow {
   interval_hours: number;
+  jitter_percent: number;
   phase: Phase;
   next_run_at: string | null;
 }
@@ -78,7 +81,14 @@ const toLogin = (l: WorkerLogin): CollectorLogin => ({
 const asInterval = (h: number): AutoCollect["intervalHours"] =>
   (COLLECT_INTERVALS as readonly number[]).includes(h) ? (h as AutoCollect["intervalHours"]) : DEFAULT_INTERVAL;
 
+const asJitter = (p: number): AutoCollect["jitterPercent"] =>
+  (COLLECT_JITTERS as readonly number[]).includes(p) ? (p as AutoCollect["jitterPercent"]) : DEFAULT_JITTER;
+
 const addHours = (iso: string, h: number) => new Date(Date.parse(iso) + h * 3600_000).toISOString();
+
+/** 下次采集时间：from + 间隔 ×（1 ± 浮动百分比）。random 返回 [0, 1)。 */
+export const nextRunAt = (from: string, hours: number, jitterPercent: number, random: () => number) =>
+  addHours(from, hours * (1 + (jitterPercent / 100) * (2 * random() - 1)));
 
 /** worker 的错误换成给 HTTP 层的错误。 */
 function fromWorker(e: unknown): never {
@@ -124,17 +134,22 @@ const isComplete = (t: TrialResult) => t.follower.complete && t.following.comple
 
 export interface CollectorOptions {
   now?: () => Date;
+  /** 下次采集时间的随机浮动用，返回 [0, 1)；默认 Math.random。 */
+  random?: () => number;
 }
 
 export function createCollector(db: DB, worker: WorkerClient, options: CollectorOptions = {}) {
   const now = () => (options.now ?? (() => new Date()))().toISOString();
+  const random = options.random ?? Math.random;
+  const nextRun = (from: string, s: SettingRow) => nextRunAt(from, s.interval_hours, s.jitter_percent, random);
   const pending = new Set<Promise<void>>();
   /** 进行中的采集的最新进度（runId → 进度）。只在内存里：进度是给人看的，不入库。 */
   const progress = new Map<number, CollectProgress>();
 
   const getSetting = (accountId: string): SettingRow =>
-    (db.prepare("SELECT interval_hours, phase, next_run_at FROM auto_collect WHERE account_id = ?").get(accountId) as SettingRow | undefined) ?? {
+    (db.prepare("SELECT interval_hours, jitter_percent, phase, next_run_at FROM auto_collect WHERE account_id = ?").get(accountId) as SettingRow | undefined) ?? {
       interval_hours: DEFAULT_INTERVAL,
+      jitter_percent: DEFAULT_JITTER,
       phase: "off",
       next_run_at: null,
     };
@@ -142,10 +157,11 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
   const putSetting = (accountId: string, s: SettingRow) =>
     db
       .prepare(
-        `INSERT INTO auto_collect (account_id, interval_hours, phase, next_run_at) VALUES (?, ?, ?, ?)
-         ON CONFLICT (account_id) DO UPDATE SET interval_hours = excluded.interval_hours, phase = excluded.phase, next_run_at = excluded.next_run_at`,
+        `INSERT INTO auto_collect (account_id, interval_hours, jitter_percent, phase, next_run_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (account_id) DO UPDATE SET interval_hours = excluded.interval_hours, jitter_percent = excluded.jitter_percent,
+           phase = excluded.phase, next_run_at = excluded.next_run_at`,
       )
-      .run(accountId, s.interval_hours, s.phase, s.next_run_at);
+      .run(accountId, s.interval_hours, s.jitter_percent, s.phase, s.next_run_at);
 
   const latestRun = (accountId: string, where = "1"): RunRow | undefined =>
     db.prepare(`SELECT * FROM collect_runs WHERE account_id = ? AND ${where} ORDER BY run_id DESC LIMIT 1`).get(accountId) as RunRow | undefined;
@@ -221,6 +237,7 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
     return {
       accountId,
       intervalHours: asInterval(s.interval_hours),
+      jitterPercent: asJitter(s.jitter_percent),
       phase:
         s.phase === "trial"
           ? { kind: "trial", trial: trialState(accountId) }
@@ -310,9 +327,9 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
     async setAuto(accountId: string, body: AutoCollectBody): Promise<AutoCollect> {
       requireAccount(accountId);
       const s = getSetting(accountId);
-      const interval = body.intervalHours;
+      const schedule = { interval_hours: body.intervalHours, jitter_percent: body.jitterPercent };
       if (!body.enabled) {
-        putSetting(accountId, { interval_hours: interval, phase: "off", next_run_at: null });
+        putSetting(accountId, { ...schedule, phase: "off", next_run_at: null });
         dropTrialSnapshots(accountId);
       } else if (s.phase === "off") {
         let login: WorkerLogin | undefined;
@@ -324,15 +341,15 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
         if (!login) throw new CollectorError(409, "no-login", "还没有添加这个账号自己的采集账号");
         if (login.status === "invalid") throw new CollectorError(409, "login-invalid", "这个账号的采集 cookie 失效了，先更新");
         if (running(accountId)) throw new CollectorError(409, "busy", "这个账号正在采集，等它结束再打开");
-        putSetting(accountId, { interval_hours: interval, phase: "trial", next_run_at: null });
+        putSetting(accountId, { ...schedule, phase: "trial", next_run_at: null });
         startRun(accountId, "trial");
       } else if (s.phase === "on") {
-        // 改间隔：从上次采集开始重新算，已经过了就尽快采一次。
+        // 改间隔或浮动：从上次采集开始重新算，已经过了就尽快采一次。
         const last = latestRun(accountId)?.started_at ?? now();
-        const next = addHours(last, interval);
-        putSetting(accountId, { interval_hours: interval, phase: "on", next_run_at: next < now() ? now() : next });
+        const next = nextRun(last, { ...s, ...schedule });
+        putSetting(accountId, { ...schedule, phase: "on", next_run_at: next < now() ? now() : next });
       } else {
-        putSetting(accountId, { ...s, interval_hours: interval });
+        putSetting(accountId, { ...s, ...schedule });
       }
       return autoCollect(accountId);
     },
@@ -364,7 +381,7 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
         throw e;
       }
       db.prepare("UPDATE collect_runs SET snapshot = NULL, snapshot_id = ? WHERE run_id = ?").run(snapshotId, run.run_id);
-      putSetting(accountId, { interval_hours: s.interval_hours, phase: "on", next_run_at: addHours(snapshot.takenAt, s.interval_hours) });
+      putSetting(accountId, { ...s, phase: "on", next_run_at: nextRun(snapshot.takenAt, s) });
       return autoCollect(accountId);
     },
 
@@ -399,11 +416,11 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
     /** 定时器每次调用：到点的账号各采集一次（同一个账号同时只有一次）。 */
     tick() {
       const due = db
-        .prepare("SELECT account_id, interval_hours FROM auto_collect WHERE phase = 'on' AND (next_run_at IS NULL OR next_run_at <= ?)")
-        .all(now()) as { account_id: string; interval_hours: number }[];
+        .prepare("SELECT * FROM auto_collect WHERE phase = 'on' AND (next_run_at IS NULL OR next_run_at <= ?)")
+        .all(now()) as (SettingRow & { account_id: string })[];
       for (const d of due) {
         if (running(d.account_id)) continue;
-        db.prepare("UPDATE auto_collect SET next_run_at = ? WHERE account_id = ?").run(addHours(now(), d.interval_hours), d.account_id);
+        db.prepare("UPDATE auto_collect SET next_run_at = ? WHERE account_id = ?").run(nextRun(now(), d), d.account_id);
         startRun(d.account_id, "scheduled");
       }
     },

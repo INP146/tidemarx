@@ -2768,7 +2768,13 @@ p {
   font-size: 13px;
 }
 
-.x-interval-select {
+.x-auto-schedule {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.x-auto-select {
   min-width: 128px;
 }
 
@@ -3166,8 +3172,8 @@ p {
     grid-template-columns: 40px minmax(0, 1fr) auto;
   }
 
-  .x-interval-select {
-    grid-column: 2;
+  .x-auto-schedule {
+    grid-column: 2 / -1;
     grid-row: 2;
     justify-self: start;
   }

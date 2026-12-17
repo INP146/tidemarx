@@ -207,13 +207,15 @@ describe("collector routes", () => {
 
   it("validates bodies and IDs", async () => {
     expect((await send("POST", "/collector/logins", { kind: "lookup", username: "spare", cookies: { authToken: "x", ct0: "y" } })).status).toBe(400);
-    expect((await send("PUT", "/collector/accounts/abc/auto", { enabled: true, intervalHours: 6 })).status).toBe(400);
-    expect((await send("PUT", "/collector/accounts/100/auto", { enabled: true, intervalHours: 5 })).status).toBe(400);
+    expect((await send("PUT", "/collector/accounts/abc/auto", { enabled: true, intervalHours: 6, jitterPercent: 15 })).status).toBe(400);
+    expect((await send("PUT", "/collector/accounts/100/auto", { enabled: true, intervalHours: 5, jitterPercent: 15 })).status).toBe(400);
+    expect((await send("PUT", "/collector/accounts/100/auto", { enabled: true, intervalHours: 6, jitterPercent: 20 })).status).toBe(400);
+    expect((await send("PUT", "/collector/accounts/100/auto", { enabled: true, intervalHours: 6 })).status).toBe(400);
   });
 
   it("maps collector errors to status codes and messages", async () => {
     await post({ source: "archive", snapshot });
-    const noLogin = await send("PUT", "/collector/accounts/100/auto", { enabled: true, intervalHours: 6 });
+    const noLogin = await send("PUT", "/collector/accounts/100/auto", { enabled: true, intervalHours: 6, jitterPercent: 15 });
     expect(noLogin.status).toBe(409);
     expect(await noLogin.json()).toMatchObject({ error: "no-login", message: expect.stringContaining("采集账号") });
     expect((await send("POST", "/collector/accounts/999/trial")).status).toBe(404);

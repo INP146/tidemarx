@@ -80,8 +80,11 @@ describe("request bodies", () => {
     expect(normalizeProxy("  SOCKS5://127.0.0.1:1080/ ")).toBe("socks5://127.0.0.1:1080");
   });
 
-  it("accepts only the offered intervals", () => {
-    expect(autoCollectBodySchema.safeParse({ enabled: true, intervalHours: 6 }).success).toBe(true);
-    expect(autoCollectBodySchema.safeParse({ enabled: true, intervalHours: 5 }).success).toBe(false);
+  it("accepts only the offered intervals and jitters", () => {
+    expect(autoCollectBodySchema.safeParse({ enabled: true, intervalHours: 6, jitterPercent: 15 }).success).toBe(true);
+    expect(autoCollectBodySchema.safeParse({ enabled: true, intervalHours: 6, jitterPercent: 0 }).success).toBe(true);
+    expect(autoCollectBodySchema.safeParse({ enabled: true, intervalHours: 5, jitterPercent: 15 }).success).toBe(false);
+    expect(autoCollectBodySchema.safeParse({ enabled: true, intervalHours: 6, jitterPercent: 20 }).success).toBe(false);
+    expect(autoCollectBodySchema.safeParse({ enabled: true, intervalHours: 6 }).success).toBe(false);
   });
 });

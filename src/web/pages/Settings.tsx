@@ -13,6 +13,7 @@ import {
   type AutoCollect,
   type AutoCollectBody,
   COLLECT_INTERVALS,
+  COLLECT_JITTERS,
   type CollectorLogin,
   type CollectorOverview,
   type CollectorRole,
@@ -32,7 +33,8 @@ import { errorMessage, logout, sendJson, useApi } from "../api";
 import { Avatar, Deltas, Empty, ErrorBox, Header, KIND_LABEL, Loading, Section } from "../components";
 import { formatCount, formatDate, formatTime } from "../format";
 
-type Interval = AutoCollectBody["intervalHours"];
+const INTERVAL_ITEMS = COLLECT_INTERVALS.map((h) => ({ value: h, label: `每 ${h} 小时` }));
+const JITTER_ITEMS = COLLECT_JITTERS.map((p) => ({ value: p, label: p === 0 ? "准点" : `浮动 ±${p}%` }));
 
 const POLL_MS = 3000;
 
@@ -183,6 +185,7 @@ function AutoCollectRow(props: { account: AccountSummary; auto: AutoCollect; log
   };
   const base = `/collector/accounts/${account.id}`;
   const save = (body: AutoCollectBody) => run(() => sendJson("PUT", `${base}/auto`, body));
+  const schedule = { intervalHours: auto.intervalHours, jitterPercent: auto.jitterPercent };
 
   // 打开需要：采集服务在运行，并且有这个账号自己的、cookie 还有效的采集账号。关闭总是可以。
   const blocker = !workerUp
@@ -202,12 +205,27 @@ function AutoCollectRow(props: { account: AccountSummary; auto: AutoCollect; log
           <span className="muted">@{account.username}</span>
           <span className="x-auto-status">{autoStatus(auto, enabled ? null : blocker)}</span>
         </div>
-        <IntervalSelect value={auto.intervalHours} disabled={busy} onChange={(h) => void save({ enabled, intervalHours: h })} />
+        <div className="x-auto-schedule">
+          <ChoiceSelect
+            label="采集间隔"
+            items={INTERVAL_ITEMS}
+            value={auto.intervalHours}
+            disabled={busy}
+            onChange={(h) => void save({ ...schedule, enabled, intervalHours: h })}
+          />
+          <ChoiceSelect
+            label="采集时间的随机浮动"
+            items={JITTER_ITEMS}
+            value={auto.jitterPercent}
+            disabled={busy}
+            onChange={(p) => void save({ ...schedule, enabled, jitterPercent: p })}
+          />
+        </div>
         <Switch.Root
           className="x-switch"
           checked={enabled}
           disabled={busy || (!enabled && blocker !== null)}
-          onCheckedChange={(checked) => void save({ enabled: checked, intervalHours: auto.intervalHours })}
+          onCheckedChange={(checked) => void save({ ...schedule, enabled: checked })}
           aria-label={`@${account.username} 的自动采集`}
         >
           <Switch.Thumb className="x-switch-thumb" />
@@ -247,7 +265,7 @@ function autoStatus(auto: AutoCollect, blocker: string | null): ReactNode {
     case "on":
       return (
         <>
-          每 {auto.intervalHours} 小时 · 下次 {formatTime(auto.phase.nextRunAt)}
+          {auto.jitterPercent > 0 ? "约" : ""}每 {auto.intervalHours} 小时 · 下次 {formatTime(auto.phase.nextRunAt)}
           {last && <> · {last}</>}
         </>
       );
@@ -319,11 +337,18 @@ function TrialKindCard({ label, kind }: { label: string; kind: TrialKind }) {
   );
 }
 
-function IntervalSelect({ value, disabled, onChange }: { value: Interval; disabled: boolean; onChange: (h: Interval) => void }) {
-  const items = COLLECT_INTERVALS.map((h) => ({ value: h, label: `每 ${h} 小时` }));
+/** 自动采集那一行的下拉选择（间隔、浮动）。 */
+function ChoiceSelect<T extends number>(props: {
+  label: string;
+  items: { value: T; label: string }[];
+  value: T;
+  disabled: boolean;
+  onChange: (value: T) => void;
+}) {
+  const { items, onChange } = props;
   return (
-    <Select.Root<Interval> items={items} value={value} onValueChange={(next) => next !== null && onChange(next)} disabled={disabled} modal={false}>
-      <Select.Trigger className="x-overview-select x-interval-select" aria-label="采集间隔">
+    <Select.Root<T> items={items} value={props.value} onValueChange={(next) => next !== null && onChange(next)} disabled={props.disabled} modal={false}>
+      <Select.Trigger className="x-overview-select x-auto-select" aria-label={props.label}>
         <Select.Value />
         <Select.Icon>
           <FiChevronDown aria-hidden />

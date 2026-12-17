@@ -38,10 +38,11 @@ CREATE INDEX events_by_time ON events (account_id, not_after);
 -- ---- 自动采集（twscrape worker），设计见 docs/architecture.md「以后的数据源」 ----
 -- 采集账号（cookie、属于哪个池）只存在 worker 里，这里不存。
 
--- 被追踪账号的自动采集设置。没有这一行 = 关闭，间隔取默认值。
+-- 被追踪账号的自动采集设置。没有这一行 = 关闭，间隔和浮动取默认值。
 CREATE TABLE auto_collect (
   account_id     TEXT PRIMARY KEY REFERENCES accounts(account_id),
   interval_hours INTEGER NOT NULL,
+  jitter_percent INTEGER NOT NULL,                                     -- 下次采集时间在间隔上下随机浮动的百分比，0 = 不浮动
   phase          TEXT NOT NULL CHECK (phase IN ('off', 'trial', 'on')), -- trial：已打开，等试跑结果确认
   next_run_at    TEXT                                                  -- phase = 'on' 时的下次采集时间
 );
