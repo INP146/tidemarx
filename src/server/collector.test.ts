@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Snapshot } from "../shared/snapshot";
-import { type Collector, CollectorError, countMatches, createCollector, nextRunAt } from "./collector";
+import { type Collector, CollectorError, createCollector, looksComplete, nextRunAt } from "./collector";
 import { type DB, openDatabase } from "./db";
 import { importSnapshot, listSnapshots } from "./store";
 import { altLogin, FakeWorker, selfLogin } from "./worker/testing/fakeWorker";
@@ -68,12 +68,22 @@ async function expectRejected(p: Promise<unknown> | (() => unknown), code: strin
   await expect(run).rejects.toSatisfy((e) => e instanceof CollectorError && e.code === code);
 }
 
-describe("countMatches", () => {
-  it("allows a small lag between the list and the profile count", () => {
-    expect(countMatches(100, 103)).toBe(true);
-    expect(countMatches(100, 104)).toBe(false);
-    expect(countMatches(10_000, 10_050)).toBe(true);
-    expect(countMatches(10_000, 10_060)).toBe(false);
+describe("looksComplete", () => {
+  it("without an earlier collection, allows only a small gap to the profile count", () => {
+    expect(looksComplete(100, 103, null)).toBe(true);
+    expect(looksComplete(100, 104, null)).toBe(false);
+    expect(looksComplete(10_000, 10_050, null)).toBe(true);
+    expect(looksComplete(10_000, 10_060, null)).toBe(false);
+  });
+
+  it("with an earlier collection, judges how much the gap changed, not its size", () => {
+    // 一直差 7 个（被封、停用的号）是正常的。
+    expect(looksComplete(304, 311, 7)).toBe(true);
+    expect(looksComplete(305, 313, 7)).toBe(true);
+    expect(looksComplete(300, 311, 7)).toBe(false); // 突然多缺了 4 个
+    expect(looksComplete(10, 311, 7)).toBe(false); // 截断
+    expect(looksComplete(10_000, 10_090, 40)).toBe(true);
+    expect(looksComplete(10_000, 10_100, 40)).toBe(false);
   });
 });
 
@@ -165,8 +175,8 @@ describe("trial", () => {
         result: {
           takenAt: "2026-02-01T00:00:00.000Z",
           previousTakenAt: "2026-01-01T00:00:00.000Z",
-          follower: { fetched: 3, reported: 3, complete: true, followed: 1, unfollowed: 1, refollowed: 0 },
-          following: { fetched: 1, reported: 1, complete: true, followed: 0, unfollowed: 0, refollowed: 0 },
+          follower: { fetched: 3, reported: 3, previousGap: null, complete: true, followed: 1, unfollowed: 1, refollowed: 0 },
+          following: { fetched: 1, reported: 1, previousGap: null, complete: true, followed: 0, unfollowed: 0, refollowed: 0 },
         },
       },
     });
@@ -182,13 +192,13 @@ describe("trial", () => {
     expect(db.prepare("SELECT COUNT(*) FROM collect_runs WHERE snapshot IS NOT NULL").pluck().get()).toBe(0);
   });
 
-  it("refuses to confirm a list that does not match the profile counts", async () => {
-    worker.collectFor.set(ME, fetched("2026-02-01T00:00:00.000Z", ["3"], ["5"], { followers: 3000 }));
+  it("flags a list far from the profile counts, but leaves confirming to the user", async () => {
+    worker.collectFor.set(ME, fetched("2026-02-01T00:00:00.000Z", ["3", "2", "1"], ["5"], { followers: 10 }));
     await enable();
     await collector.settled();
-    expect((await autoOf()).phase).toMatchObject({ trial: { result: { follower: { complete: false } } } });
-    await expectRejected(() => collector.confirmTrial(ME), "incomplete");
-    expect(listSnapshots(db, ME)).toHaveLength(1);
+    expect((await autoOf()).phase).toMatchObject({ trial: { result: { follower: { complete: false, previousGap: null } } } });
+    collector.confirmTrial(ME);
+    expect(listSnapshots(db, ME)).toHaveLength(2);
   });
 
   it("refuses a trial that a newer archive has overtaken", async () => {
@@ -263,7 +273,7 @@ describe("scheduled collection", () => {
     collector.tick();
     await collector.settled();
     expect(listSnapshots(db, ME)).toHaveLength(2); // 归档 + 确认的试跑
-    expect((await autoOf()).lastRun).toMatchObject({ status: "failed", message: expect.stringContaining("对不上") });
+    expect((await autoOf()).lastRun).toMatchObject({ status: "failed", message: expect.stringContaining("差得比上次多") });
   });
 
   it("records a worker failure without stopping the schedule", async () => {
@@ -483,5 +493,34 @@ describe("collecting through the alt pool", () => {
       [OTHER, "ok"],
       [ME, "failed"],
     ]);
+  });
+});
+
+describe("a steady gap to the profile counts", () => {
+  // 资料里一直多 7 个关注者（被封、停用的号计数里还算着，列表里不返回）。
+  beforeEach(async () => {
+    worker.logins = [selfLogin(ME, "me")];
+    worker.collectFor.set(ME, fetched("2026-02-01T00:00:00.000Z", ["3", "2", "1"], ["5"], { followers: 10 }));
+    await enable();
+    await collector.settled();
+    collector.confirmTrial(ME); // 下次：2026-02-01T06:00
+  });
+
+  it("is accepted on later runs and compared with the last written one", async () => {
+    clock = new Date("2026-02-01T06:00:00.000Z");
+    worker.collectFor.set(ME, fetched("2026-02-01T06:00:00.000Z", ["4", "3", "2", "1"], ["5"], { followers: 12 }));
+    collector.tick();
+    await collector.settled();
+    expect(listSnapshots(db, ME)).toHaveLength(3);
+    expect(collector.runs(1)[0]!.state).toMatchObject({ status: "ok", written: true, result: { follower: { previousGap: 7, complete: true } } });
+  });
+
+  it("still catches a gap that suddenly grows", async () => {
+    clock = new Date("2026-02-01T06:00:00.000Z");
+    worker.collectFor.set(ME, fetched("2026-02-01T06:00:00.000Z", ["3"], ["5"], { followers: 20 }));
+    collector.tick();
+    await collector.settled();
+    expect(listSnapshots(db, ME)).toHaveLength(2);
+    expect(collector.runs(1)[0]!.state).toMatchObject({ status: "failed", result: { follower: { previousGap: 7, complete: false } } });
   });
 });

@@ -29,11 +29,15 @@ export const DEFAULT_INTERVAL: AutoCollect["intervalHours"] = 6;
 export const DEFAULT_JITTER: AutoCollect["jitterPercent"] = 15;
 
 /**
- * 拉到的人数和资料里的人数相差多少以内算“拉全了”。资料里的人数有缓存、会滞后，
- * 所以允许一点误差：差 3 人以内，或者不超过 0.5%。这是初值，等真实试跑的结果再调。
+ * 列表看起来是否完整。资料里的人数（reported）通常比拉到的多几个：被封、停用的号计数里还算着，列表里不返回
+ * （实测公开账号差 1～7 个），所以不能要求两者相等。缺口本身不说明问题，缺口突然变大才说明列表被截断了：
+ * - 有上一次写入的采集时，这次的缺口和上次的相差不超过容差；
+ * - 没有时（第一次试跑），缺口本身不超过容差。
+ * 容差：3 人，或资料人数的 0.5%，取大的（资料人数有缓存、会滞后）。
  */
-export function countMatches(fetched: number, reported: number): boolean {
-  return Math.abs(fetched - reported) <= Math.max(3, Math.ceil(reported * 0.005));
+export function looksComplete(fetched: number, reported: number, previousGap: number | null): boolean {
+  const gap = reported - fetched;
+  return Math.abs(gap - (previousGap ?? 0)) <= Math.max(3, Math.ceil(reported * 0.005));
 }
 
 /** 给 HTTP 层的错误：状态码 + 给用户看的中文。 */
@@ -113,13 +117,17 @@ function toSnapshot(r: CollectResult): Snapshot {
   return parsed.data;
 }
 
-function trialResult(changes: SnapshotChanges, r: CollectResult): TrialResult {
+/** previous：上一次写入的采集的比对结果，缺口和它比；没有为空。 */
+function trialResult(changes: SnapshotChanges, r: CollectResult, previous: TrialResult | null): TrialResult {
   const kind = (k: "follower" | "following", reported: number): TrialKind => {
     const c = changes[k];
+    const before = previous?.[k];
+    const previousGap = before ? before.reported - before.fetched : null;
     return {
       fetched: c.total,
       reported,
-      complete: countMatches(c.total, reported),
+      previousGap,
+      complete: looksComplete(c.total, reported, previousGap),
       followed: c.followed.length,
       unfollowed: c.unfollowed.length,
       refollowed: c.refollowed.length,
@@ -193,6 +201,12 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
 
   const running = (accountId: string) => latestRun(accountId, "finished_at IS NULL") !== undefined;
 
+  /** 上一次写入了快照的采集的比对结果（缺口和它比）。 */
+  const lastWrittenResult = (accountId: string): TrialResult | null => {
+    const run = latestRun(accountId, "snapshot_id IS NOT NULL AND result IS NOT NULL");
+    return run ? (JSON.parse(run.result!) as TrialResult) : null;
+  };
+
   /** 作废还没确认的试跑快照：整份列表不留在库里。 */
   const dropTrialSnapshots = (accountId: string) =>
     db.prepare("UPDATE collect_runs SET snapshot = NULL WHERE account_id = ? AND snapshot IS NOT NULL").run(accountId);
@@ -226,7 +240,7 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
         // 资料不参与比对：拉到就存，即使这次的列表因为人数对不上不写入。
         saveProfiles(db, fetched.profiles, fetched.takenAt);
         const snapshot = toSnapshot(fetched);
-        const result = trialResult(previewSnapshot(db, snapshot, "graphql"), fetched);
+        const result = trialResult(previewSnapshot(db, snapshot, "graphql"), fetched, lastWrittenResult(accountId));
         if (purpose === "trial") {
           // 试跑期间被关掉或重新试跑了：结果照记，但不保留快照。
           const keep = getSetting(accountId).phase === "trial";
@@ -234,7 +248,7 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
           return;
         }
         if (!isComplete(result)) {
-          finish(runId, { outcome: "failed", result, message: "拉到的人数和资料里的人数对不上，列表可能不全，这次没有写入" });
+          finish(runId, { outcome: "failed", result, message: "这次拉到的人数和资料里的人数差得比上次多，列表可能不全，这次没有写入" });
           return;
         }
         const changes = importSnapshot(db, snapshot, "graphql");
@@ -410,14 +424,13 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
       return autoCollect(accountId);
     },
 
-    /** 确认试跑结果：把试跑拉到的快照原样写入，开始定时采集。 */
+    /** 确认试跑结果：把试跑拉到的快照原样写入，开始定时采集。人数核对没通过也可以确认（用户看过比对结果自己判断），之后的缺口和这次比。 */
     confirmTrial(accountId: string): AutoCollect {
       requireAccount(accountId);
       const s = getSetting(accountId);
       if (s.phase !== "trial") throw new CollectorError(409, "not-in-trial", "自动采集没有打开，或者已经确认过了");
       const run = latestRun(accountId, "purpose = 'trial'");
       if (!run || run.outcome !== "ok" || !run.result || !run.snapshot) throw new CollectorError(409, "no-trial", "没有可以确认的试跑结果");
-      if (!isComplete(JSON.parse(run.result) as TrialResult)) throw new CollectorError(409, "incomplete", "人数对不上，列表可能不全，不能确认");
       const snapshot = JSON.parse(run.snapshot) as Snapshot;
       let snapshotId: number;
       try {

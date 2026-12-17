@@ -197,7 +197,15 @@ export interface TrialKind {
   fetched: number;
   /** 资料里显示的人数（followers_count / friends_count）。 */
   reported: number;
-  /** 拉到的人数和资料里的人数是否吻合（阈值由后端定）。不吻合时不能确认。 */
+  /**
+   * 上一次写入的采集里，资料人数比拉到的多几个（缺口）；之前没有写入过采集为空。
+   * 被封、停用的号计数里还算着、列表里不返回，所以缺口通常不是 0，但应该稳定。
+   */
+  previousGap: number | null;
+  /**
+   * 列表看起来是否完整（规则在后端 looksComplete）：缺口和上一次比没有突然变大；没有上一次时，缺口本身要很小。
+   * 定时采集不完整就不写入；试跑不完整也可以确认，由用户看着比对结果判断。
+   */
   complete: boolean;
   followed: number;
   unfollowed: number;

@@ -226,10 +226,11 @@ function KindResult({ label, kind }: { label: string; kind: TrialKind }) {
         <span className={kind.complete ? "muted" : "x-text-danger"}>
           {" "}
           · 拉到 {formatCount(kind.fetched)} / 资料 {formatCount(kind.reported)}
+          {kind.previousGap !== null && ` · 上次缺 ${formatCount(kind.previousGap)}`}
           {!kind.complete && (
             <>
               {" "}
-              <FiAlertTriangle aria-label="人数不符" />
+              <FiAlertTriangle aria-label="可能不全" />
             </>
           )}
         </span>

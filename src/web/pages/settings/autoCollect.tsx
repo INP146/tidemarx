@@ -181,12 +181,13 @@ function TrialPanel(props: { result: TrialResult; busy: boolean; onConfirm: () =
         <TrialKindCard label={KIND_LABEL.following} kind={result.following} />
       </div>
       {!complete && (
-        <Notice tone="danger" title="列表可能不全，不能确认">
-          拉到的人数和资料里的人数对不上。照这个结果写入，缺的人会被记成取关。可以过一会儿重新试跑；一直对不上的话，这个账号先只靠导入归档。
+        <Notice tone="warn" title="列表可能不全，确认前先看一眼">
+          拉到的人数比资料里的少得多。少几个是正常的（被封、停用的号计数里还算着，列表里不返回）；如果取关的人数也异常地多，多半是列表被截断了，照这个结果写入，缺的人会被记成取关。
+          可以过一会儿重新试跑；确认后，以后每次采集的缺口都和这次比，突然变大就不写入。
         </Notice>
       )}
       <div className="x-auto-actions">
-        <button type="button" className="x-solid-button" disabled={props.busy || !complete} onClick={props.onConfirm}>
+        <button type="button" className="x-solid-button" disabled={props.busy} onClick={props.onConfirm}>
           确认，开始定时采集
         </button>
         <button type="button" className="x-outline-button" disabled={props.busy} onClick={props.onRetry}>
@@ -204,11 +205,11 @@ function TrialKindCard({ label, kind }: { label: string; kind: TrialKind }) {
         <strong>{label}</strong>
         {kind.complete ? (
           <span className="x-badge is-on">
-            <FiCheck aria-hidden /> 人数吻合
+            <FiCheck aria-hidden /> 人数正常
           </span>
         ) : (
           <span className="x-badge is-danger">
-            <FiAlertTriangle aria-hidden /> 人数不符
+            <FiAlertTriangle aria-hidden /> 可能不全
           </span>
         )}
       </div>
@@ -217,6 +218,11 @@ function TrialKindCard({ label, kind }: { label: string; kind: TrialKind }) {
         <dd className="num">{formatCount(kind.fetched)}</dd>
         <dt>资料显示</dt>
         <dd className="num">{formatCount(kind.reported)}</dd>
+        <dt>缺口</dt>
+        <dd>
+          <span className="num">{formatCount(kind.reported - kind.fetched)}</span>
+          {kind.previousGap !== null && <span className="muted"> · 上次 {formatCount(kind.previousGap)}</span>}
+        </dd>
         <dt>变化</dt>
         <dd>
           <Deltas up={kind.followed} down={kind.unfollowed} />
