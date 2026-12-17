@@ -54,22 +54,25 @@ export function Sidebar({ accounts, current, importing, onImport }: NavProps) {
   return (
     <aside className="x-left-rail">
       <div className="x-sidebar">
-        <Link href="/" className="x-logo" aria-label="Tidemarx 首页">
-          <Logo />
-        </Link>
-        <nav className="x-nav" aria-label="主导航">
-          {sections.map((s) => (
-            <Link key={s.href} href={s.href} className={s.active ? "x-nav-item is-active" : "x-nav-item"} title={s.label}>
-              {s.icon}
-              <span>{s.label}</span>
-            </Link>
-          ))}
-        </nav>
-        <button type="button" className="x-post-button" disabled={importing} onClick={onImport} title="导入归档">
-          <FiUpload />
-          <span>{importing ? "导入中…" : "导入归档"}</span>
-        </button>
-        <p className="x-side-note">导入时只在浏览器里读出 ID 列表上传，私信等内容不离开浏览器。</p>
+        {/* 窗口矮时（横屏手机）只有这一段滚动，底部的账号按钮（切换账号的入口）始终露在外面。 */}
+        <div className="x-sidebar-scroll">
+          <Link href="/" className="x-logo" aria-label="Tidemarx 首页">
+            <Logo />
+          </Link>
+          <nav className="x-nav" aria-label="主导航">
+            {sections.map((s) => (
+              <Link key={s.href} href={s.href} className={s.active ? "x-nav-item is-active" : "x-nav-item"} title={s.label}>
+                {s.icon}
+                <span>{s.label}</span>
+              </Link>
+            ))}
+          </nav>
+          <button type="button" className="x-post-button" disabled={importing} onClick={onImport} title="导入归档">
+            <FiUpload />
+            <span>{importing ? "导入中…" : "导入归档"}</span>
+          </button>
+          <p className="x-side-note">导入时只在浏览器里读出 ID 列表上传，私信等内容不离开浏览器。</p>
+        </div>
 
         {current && (
           <div className="x-account-wrap" ref={menu}>

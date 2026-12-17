@@ -160,6 +160,7 @@ p {
   --page-margin: 16px;
   display: flex;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
 }
 
@@ -180,6 +181,7 @@ p {
   flex: 0 1 var(--content-width);
   min-width: 0;
   height: 100vh;
+  height: 100dvh;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: none;
@@ -207,6 +209,7 @@ p {
   --content-gutter: 16px;
   flex: 0 0 var(--aside-block);
   height: 100vh;
+  height: 100dvh;
   padding: 12px 10px 64px var(--aside-gap);
   overflow-y: auto;
   overscroll-behavior: none;
@@ -358,8 +361,27 @@ p {
   align-items: flex-start;
   width: 275px;
   height: 100vh;
+  height: 100dvh;
   padding: 0 12px 12px;
   transition: width 200ms ease-out;
+}
+
+/* 窗口矮（横屏手机、iPad 上 Safari 的工具栏露出来时）放不下整列：标志、导航、导入按钮这一段自己滚动，
+   账号按钮留在底部。账号菜单要伸出侧边栏，所以它不能在会裁掉溢出的滚动区里。 */
+.x-sidebar-scroll {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: inherit;
+  width: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: none;
+  scrollbar-width: none;
+}
+
+.x-sidebar-scroll::-webkit-scrollbar {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
