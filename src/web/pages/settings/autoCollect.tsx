@@ -1,5 +1,4 @@
 import { Menu } from "@base-ui/react/menu";
-import { Select } from "@base-ui/react/select";
 import { Switch } from "@base-ui/react/switch";
 import { type ReactNode, useState } from "react";
 import { FiAlertTriangle, FiCheck, FiChevronDown, FiMoreHorizontal } from "react-icons/fi";
@@ -19,7 +18,7 @@ import { Deltas, KIND_LABEL } from "../../components";
 import { formatCount, formatDate, formatTime } from "../../format";
 import { AccountAvatar } from "../../profiles";
 import { DeleteAccountDialog } from "./deleteAccountDialog";
-import { Notice } from "./parts";
+import { ChoiceSelect, Notice } from "./parts";
 
 const INTERVAL_ITEMS = COLLECT_INTERVALS.map((h) => ({ value: h, label: `每 ${h} 小时` }));
 const JITTER_ITEMS = COLLECT_JITTERS.map((p) => ({ value: p, label: p === 0 ? "准点" : `浮动 ±${p}%` }));
@@ -276,39 +275,3 @@ function TrialKindCard({ label, kind, baseline }: { label: string; kind: TrialKi
   );
 }
 
-/** 自动采集那一行的下拉选择（用哪个号、间隔、浮动）。 */
-function ChoiceSelect<T extends number | string>(props: {
-  label: string;
-  items: { value: T; label: string; disabled?: boolean }[];
-  value: T;
-  disabled: boolean;
-  onChange: (value: T) => void;
-}) {
-  const { items, onChange } = props;
-  return (
-    <Select.Root<T> items={items} value={props.value} onValueChange={(next) => next !== null && onChange(next)} disabled={props.disabled} modal={false}>
-      <Select.Trigger className="x-overview-select x-auto-select" aria-label={props.label}>
-        <Select.Value />
-        <Select.Icon>
-          <FiChevronDown aria-hidden />
-        </Select.Icon>
-      </Select.Trigger>
-      <Select.Portal>
-        <Select.Positioner className="x-overview-select-positioner" align="end" sideOffset={6} alignItemWithTrigger={false}>
-          <Select.Popup className="x-overview-select-popup">
-            <Select.List className="x-overview-select-list">
-              {items.map((i) => (
-                <Select.Item key={i.value} value={i.value} disabled={i.disabled} className="x-overview-select-item">
-                  <Select.ItemText>{i.label}</Select.ItemText>
-                  <Select.ItemIndicator className="x-overview-select-indicator">
-                    <FiCheck aria-hidden />
-                  </Select.ItemIndicator>
-                </Select.Item>
-              ))}
-            </Select.List>
-          </Select.Popup>
-        </Select.Positioner>
-      </Select.Portal>
-    </Select.Root>
-  );
-}

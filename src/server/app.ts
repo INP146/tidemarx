@@ -1,13 +1,14 @@
 import { type Context, Hono } from "hono";
 import { csrf } from "hono/csrf";
 import { z } from "zod";
-import { type ApiError, importBodySchema, listSortSchema, profilesBodySchema, type RelationPage, relationListSchema, relationStateSchema } from "../shared/api";
+import { type ApiError, importBodySchema, listSortSchema, profilesBodySchema, type RelationPage, relationListSchema, relationStateSchema, timeZoneBodySchema } from "../shared/api";
 import { addAccountBodySchema, addLoginBodySchema, previewAccountBodySchema, autoCollectBodySchema, replaceCookiesBodySchema, setProxyBodySchema } from "../shared/collector";
 import { userIdSchema } from "../shared/userId";
 import { type Collector, CollectorError } from "./collector";
 import type { Auth } from "./auth";
 import type { DB } from "./db";
 import type { Profiles } from "./profiles";
+import { getSettings, setTimeZone } from "./settings";
 import {
   accountExists,
   currentEntries,
@@ -71,6 +72,13 @@ export function createApi(db: DB, collector: Collector, profiles: Profiles, auth
   });
 
   api.get("/accounts", (c) => c.json(listAccounts(db)));
+
+  /** 全站设置：按哪个时区算日子。 */
+  api.get("/settings", (c) => c.json(getSettings(db)));
+  api.put("/settings/time-zone", async (c) => {
+    const body = await parseBody(c, timeZoneBodySchema);
+    return body.ok ? c.json(setTimeZone(db, body.data.timeZone)) : body.res;
+  });
 
   /** 资料（名字、头像）：返回库里有的，缺的排队交给采集服务去查。只读，用 POST 是因为一次可能有几百个 ID。 */
   api.post("/profiles", async (c) => {

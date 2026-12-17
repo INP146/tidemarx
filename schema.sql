@@ -35,6 +35,12 @@ CREATE TABLE events (
 CREATE INDEX events_by_user ON events (account_id, kind, user_id, seq);
 CREATE INDEX events_by_time ON events (account_id, not_after);
 
+-- 全站设置，只有一行。没有这一行时都取默认值。
+CREATE TABLE site_settings (
+  id        INTEGER PRIMARY KEY CHECK (id = 1),
+  time_zone TEXT                            -- 按哪个时区算日子（IANA 名，如 Asia/Shanghai）；空 = 服务器的时区。见 docs/architecture.md「时区」
+);
+
 -- ---- 自动采集（twscrape worker），设计见 docs/architecture.md「以后的数据源」 ----
 -- 采集账号（cookie、属于哪个池）只存在 worker 里，这里不存。
 

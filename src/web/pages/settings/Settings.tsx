@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { FiPlus } from "react-icons/fi";
-import type { AccountSummary } from "../../../shared/api";
+import type { AccountSummary, SiteSettings, TimeZoneBody } from "../../../shared/api";
 import type { CollectorOverview } from "../../../shared/collector";
-import { errorMessage, logout, useApi, useDataChanged, useStartTracking } from "../../api";
+import { errorMessage, logout, sendJson, useApi, useDataChanged, useSettings, useStartTracking } from "../../api";
+import { browserTimeZone, timeZoneLabel } from "../../timeZone";
 import { Empty, ErrorBox, Header, Loading, Section } from "../../components";
 import { AutoCollectRow } from "./autoCollect";
 import { LoginRow } from "./logins";
 import { AddLoginDialog } from "./addLoginDialog";
-import { Notice } from "./parts";
+import { ChoiceSelect, Notice } from "./parts";
 
 const POLL_MS = 3000;
 
@@ -32,8 +33,54 @@ export function SettingsPage({ accounts }: { accounts: AccountSummary[] }) {
       {overview.status === "loading" && <Loading />}
       {overview.status === "error" && <ErrorBox message={overview.message} />}
       {overview.status === "ok" && <SettingsBody accounts={accounts} overview={overview.data} reload={reload} />}
+      <TimeZoneSection />
       <LoginSection />
     </>
+  );
+}
+
+/** 跟着服务器的时区（没设过时就是它）。 */
+const FOLLOW_SERVER = "";
+
+/**
+ * 按哪个时区算日子：日期和时间的显示、日期范围、概览按天和周分段都用它，在哪个时区打开页面都一样。
+ * 默认跟着服务器的时区。见 docs/architecture.md「时区」。
+ */
+function TimeZoneSection() {
+  const { settings, update } = useSettings();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const browser = browserTimeZone();
+  const zones = Intl.supportedValuesOf("timeZone");
+  const named = (zone: string) => `${zone}（${timeZoneLabel(zone)}）`;
+  const items = [
+    { value: FOLLOW_SERVER, label: `跟着服务器：${named(settings.serverTimeZone)}` },
+    // 设过的时区不在浏览器的列表里（别名）时也要能显示出来。
+    ...(settings.chosenTimeZone && !zones.includes(settings.chosenTimeZone) ? [settings.chosenTimeZone] : []),
+    ...zones,
+  ].map((z) => (typeof z === "string" ? { value: z, label: named(z) } : z));
+  const choose = async (zone: string) => {
+    setSaving(true);
+    setError(null);
+    try {
+      update(await sendJson<SiteSettings>("PUT", "/settings/time-zone", { timeZone: zone === FOLLOW_SERVER ? null : zone } satisfies TimeZoneBody));
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Section
+      title="时区"
+      aside={<ChoiceSelect label="按哪个时区算日子" items={items} value={settings.chosenTimeZone ?? FOLLOW_SERVER} disabled={saving} onChange={(z) => void choose(z)} />}
+    >
+      <p className="x-settings-intro">
+        日期和时间的显示、日期范围、概览按天和周分段，都按这个时区算，在哪里打开页面都一样。默认跟着运行服务的机器。
+        {browser !== settings.timeZone && `这个浏览器在 ${named(browser)}，和它不同，页面上的时间都是${timeZoneLabel(settings.timeZone)}。`}
+      </p>
+      {error && <p className="x-form-error">{error}</p>}
+    </Section>
   );
 }
 

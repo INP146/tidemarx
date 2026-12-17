@@ -14,6 +14,7 @@ import { formatCount, formatDate, formatSigned, formatTime, formatWindow } from 
 import { DateRangePicker } from "../dateRangePicker";
 import { intervalsInRange, presetRange, rangeBounds, snapshotDay, type DateRange } from "../overviewData";
 import { lastPerBucket, pickUnit, segmentIntervals } from "../segments";
+import { browserTimeZone, currentTimeZone, timeZoneLabel } from "../timeZone";
 
 const KINDS = ["follower", "following"] as const;
 const METRICS = KINDS.map((value) => ({ value, label: `${KIND_LABEL[value]}人数` }));
@@ -43,7 +44,10 @@ export function OverviewPage({ account }: { account: AccountSummary }) {
   );
 }
 
-/** 账号下各页共用的标题栏：概览页标题是账号名，其他页是页面名；下面一行是 @handle 和最近快照时间。 */
+/**
+ * 账号下各页共用的标题栏：概览页标题是账号名，其他页是页面名；下面一行是 @handle 和最近快照时间。
+ * 浏览器所在的时区和设置的不同时，时间后面标出是哪个时区（页面上的时间都按设置的时区，见 timeZone.ts）。
+ */
 export function AccountHeader({ account, section, back }: { account: AccountSummary; section?: string; back?: string }) {
   return (
     <Header
@@ -52,6 +56,7 @@ export function AccountHeader({ account, section, back }: { account: AccountSumm
         <>
           @{account.username}
           {account.lastTakenAt && ` · 最近快照 ${formatTime(account.lastTakenAt)}`}
+          {account.lastTakenAt && currentTimeZone() !== browserTimeZone() && `（${timeZoneLabel()}）`}
         </>
       }
       back={back}

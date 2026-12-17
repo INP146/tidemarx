@@ -179,6 +179,34 @@ export interface ProfilesResponse {
   pending: string[];
 }
 
+// ---- 全站设置（时区见 docs/architecture.md「时区」） ----
+
+/** 是不是一个可用的 IANA 时区名（浏览器和 Node 的 Intl 都认）。 */
+export function isTimeZone(zone: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: zone });
+    return zone.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** PUT /api/settings/time-zone：按哪个时区算日子；null = 跟着服务器的时区。 */
+export const timeZoneBodySchema = z.strictObject({
+  timeZone: z.string().max(64).refine(isTimeZone, "不认识这个时区").nullable(),
+});
+export type TimeZoneBody = z.infer<typeof timeZoneBodySchema>;
+
+/** GET /api/settings 的响应。 */
+export interface SiteSettings {
+  /** 实际用的时区：设过就是设的那个，没设过是服务器的。 */
+  timeZone: string;
+  /** 设置里存的；null = 没设过，跟着服务器。 */
+  chosenTimeZone: string | null;
+  /** 服务器所在的时区。 */
+  serverTimeZone: string;
+}
+
 // ---- 登录（设计见 docs/architecture.md「登录」） ----
 
 /** POST /api/auth/login 的请求体。 */

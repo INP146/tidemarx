@@ -3,6 +3,7 @@
 // 区间太短（频繁采集）时把相邻的合并成一段，太长（只有归档，7 天一次）时一个区间就是一段。
 import type { SnapshotChanges } from "../shared/api";
 import type { RelationKind } from "../shared/snapshot";
+import { zoned, zonedDay } from "./timeZone";
 
 export type SegmentUnit = "hour" | "day" | "week" | "month";
 
@@ -25,9 +26,9 @@ export function pickUnit(spanMs: number): SegmentUnit {
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-/** 时刻所在的日历单位（浏览器本地时间，和时间的显示一致），同一单位得到同一个键。周从周一开始。 */
+/** 时刻所在的日历单位（按全站设置的时区，和时间的显示一致），同一单位得到同一个键。周从周一开始。 */
 export function bucketKey(time: string | number, unit: SegmentUnit): string {
-  const d = new Date(time);
+  const d = zoned(time);
   const day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   switch (unit) {
     case "hour":
@@ -35,7 +36,7 @@ export function bucketKey(time: string | number, unit: SegmentUnit): string {
     case "day":
       return day;
     case "week": {
-      const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
+      const monday = zonedDay(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
       return `${monday.getFullYear()}-${pad(monday.getMonth() + 1)}-${pad(monday.getDate())}`;
     }
     case "month":

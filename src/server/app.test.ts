@@ -268,3 +268,26 @@ describe("collector routes", () => {
     expect(await res.json()).toMatchObject({ userId: "900", role: { kind: "alt" }, status: "active" });
   });
 });
+
+describe("settings", () => {
+  const putZone = (timeZone: unknown) =>
+    api.request("/settings/time-zone", {
+      method: "PUT",
+      headers: { "content-type": "application/json", "sec-fetch-site": "same-origin" },
+      body: JSON.stringify({ timeZone }),
+    });
+
+  it("follows the server's time zone until one is chosen", async () => {
+    const server = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    expect(await (await api.request("/settings")).json()).toEqual({ timeZone: server, chosenTimeZone: null, serverTimeZone: server });
+    const res = await putZone("Asia/Tokyo");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ timeZone: "Asia/Tokyo", chosenTimeZone: "Asia/Tokyo" });
+    expect(await (await api.request("/settings")).json()).toMatchObject({ timeZone: "Asia/Tokyo" });
+    expect(await (await putZone(null)).json()).toMatchObject({ timeZone: server, chosenTimeZone: null });
+  });
+
+  it("rejects names that are not time zones", async () => {
+    for (const zone of ["Mars/Olympus", "", 8]) expect((await putZone(zone)).status).toBe(400);
+  });
+});

@@ -1,21 +1,17 @@
 // 时间和数字的显示。变化只知道发生在一个区间里，界面按区间显示，不编造具体时间。
+// 日期和时间按全站设置的时区显示（timeZone.ts），不按浏览器的本地时间。
+import { dateFormat } from "./timeZone";
 
-const dateTime = new Intl.DateTimeFormat("zh-CN", {
-  year: "numeric",
-  month: "numeric",
-  day: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-});
-const dateOnly = new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "numeric", day: "numeric" });
-const monthDay = new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric" });
-const monthDayTime = new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+const DATE_TIME = { year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" } as const;
+const DATE_ONLY = { year: "numeric", month: "numeric", day: "numeric" } as const;
+const MONTH_DAY = { month: "numeric", day: "numeric" } as const;
+const MONTH_DAY_TIME = { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" } as const;
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 
-export const formatTime = (iso: string | number) => dateTime.format(new Date(iso));
-export const formatDate = (iso: string | number) => dateOnly.format(new Date(iso));
-export const formatMonthDay = (iso: string | number) => monthDay.format(new Date(iso));
-export const formatMonthDayTime = (iso: string | number) => monthDayTime.format(new Date(iso));
+export const formatTime = (iso: string | number) => dateFormat(DATE_TIME).format(new Date(iso));
+export const formatDate = (iso: string | number) => dateFormat(DATE_ONLY).format(new Date(iso));
+export const formatMonthDay = (iso: string | number) => dateFormat(MONTH_DAY).format(new Date(iso));
+export const formatMonthDayTime = (iso: string | number) => dateFormat(MONTH_DAY_TIME).format(new Date(iso));
 export const formatCount = (n: number) => n.toLocaleString("zh-CN");
 /** 坐标轴用：一万以下写全，以上用 12.9K 这种缩写。 */
 export const formatAxis = (n: number) => (Math.abs(n) < 10000 ? formatCount(n) : compact.format(n));

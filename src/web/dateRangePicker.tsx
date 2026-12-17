@@ -7,15 +7,21 @@ import { createContext, useContext, useState } from "react";
 import { DayPicker, useDayPicker, type MonthCaptionProps } from "react-day-picker";
 import { zhCN } from "react-day-picker/locale";
 import { FiCalendar, FiCheck, FiChevronDown, FiChevronLeft, FiChevronRight } from "react-icons/fi";
-import { snapshotDay, type DateRange } from "./overviewData";
+import type { DateRange } from "./overviewData";
+import { zoned } from "./timeZone";
 
 type Edge = "from" | "to";
 
-/** `YYYY-MM-DD`（浏览器本地的日历日）转成当天零点。 */
+// 日历里的 Date 只用来表示“哪一天”：`YYYY-MM-DD`（已经是按全站时区算出的日子）和浏览器本地零点的 Date 互相转换，
+// 格式化时也不带时区，显示出来的就是这个日子本身。不要拿这些 Date 当时刻用。
+/** `YYYY-MM-DD` 转成表示这一天的 Date。 */
 const toDate = (day: string) => {
   const [year = 0, month = 1, date = 1] = day.split("-").map(Number);
   return new Date(year, month - 1, date);
 };
+/** 表示某一天的 Date 转回 `YYYY-MM-DD`。 */
+const toDay = (date: Date) =>
+  `${String(date.getFullYear()).padStart(4, "0")}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 const monthStart = (date: Date) => new Date(date.getFullYear(), date.getMonth(), 1);
 const monthKey = (date: Date) => `${date.getFullYear()}-${date.getMonth()}`;
 const monthLabel = new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "long" });
@@ -50,7 +56,7 @@ export function DateRangePicker(props: {
   };
 
   const pick = (date: Date) => {
-    const day = snapshotDay(date);
+    const day = toDay(date);
     if (editing === "from") {
       onChange({ from: day, to: day > value.to ? day : value.to });
       setEditing("to");
@@ -87,7 +93,7 @@ export function DateRangePicker(props: {
             <div className="x-date-fields">
               {(["from", "to"] as const).map((edge) => {
                 const date = edge === "from" ? from : to;
-                const format = date.getFullYear() === new Date().getFullYear() ? fieldDay : fieldDayWithYear;
+                const format = date.getFullYear() === zoned(Date.now()).getFullYear() ? fieldDay : fieldDayWithYear;
                 return (
                   <button key={edge} type="button" className="x-date-field" aria-pressed={editing === edge} onClick={() => edit(edge)}>
                     <span>{edge === "from" ? "开始日期" : "结束日期"}</span>

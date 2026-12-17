@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { KindChanges, SnapshotChanges } from "../shared/api";
-import { intervalsBetween, intervalsInRange } from "./overviewData";
+import { intervalsBetween, intervalsInRange, presetRange, rangeBounds, snapshotDay } from "./overviewData";
+import { browserTimeZone, setTimeZone } from "./timeZone";
 
-// 时间按本地时间构造，和日期范围（浏览器本地的日历日）一致，测试不依赖时区。
+// 时间按本地时间构造；没设时区时日期范围用的就是本地时区，所以测试不依赖机器在哪个时区。按指定时区的情况单独测。
 const local = (y: number, m: number, d: number, h = 0) => new Date(y, m - 1, d, h).toISOString();
 const kind = (): KindChanges => ({ total: 0, followed: [], unfollowed: [], refollowed: [], mutual: [] });
 
@@ -62,5 +63,30 @@ describe("intervalsBetween", () => {
     expect(intervalsBetween(weekly, 4, 2)).toEqual([]);
     expect(intervalsBetween(weekly, 2, 2)).toEqual([]);
     expect(intervalsBetween(weekly, 9, 2)).toEqual([]);
+  });
+});
+
+describe("days in the configured time zone", () => {
+  afterEach(() => setTimeZone(browserTimeZone()));
+
+  it("names the day of a moment in the configured zone", () => {
+    setTimeZone("Asia/Shanghai");
+    expect(snapshotDay("2026-10-01T17:00:00Z")).toBe("2026-10-02");
+    setTimeZone("America/New_York");
+    expect(snapshotDay("2026-10-01T17:00:00Z")).toBe("2026-10-01");
+  });
+
+  it("spans from the first day's midnight to the midnight after the last day, 23 hours on a DST day", () => {
+    setTimeZone("America/New_York");
+    expect(rangeBounds({ from: "2026-03-08", to: "2026-03-08" })).toEqual({
+      from: Date.parse("2026-03-08T05:00:00Z"),
+      to: Date.parse("2026-03-09T04:00:00Z"),
+    });
+  });
+
+  it("counts preset days back from the latest snapshot's day in the configured zone", () => {
+    setTimeZone("Asia/Tokyo");
+    const [latest] = history([local(2026, 1, 1), "2026-03-01T16:00:00Z"]);
+    expect(presetRange(latest!, 7)).toEqual({ from: "2026-02-24", to: "2026-03-02" });
   });
 });

@@ -1,35 +1,35 @@
 import type { SnapshotChanges } from "../shared/api";
+import { zoned, zonedDay } from "./timeZone";
 
 export interface DateRange {
   from: string;
   to: string;
 }
 
-/** 用浏览器本地的日历日，和快照时间的显示保持一致。 */
+/** 时刻所在的日历日（按全站设置的时区，和时间的显示一致），`YYYY-MM-DD`。 */
 export function snapshotDay(value: string | Date): string {
-  const date = new Date(value);
+  const date = zoned(value);
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `${String(date.getFullYear()).padStart(4, "0")}-${month}-${day}`;
 }
 
 export function presetRange(latest: SnapshotChanges, days: number): DateRange {
-  const start = new Date(latest.takenAt);
+  const start = zoned(latest.takenAt);
   start.setDate(start.getDate() - days + 1);
   return { from: snapshotDay(start), to: snapshotDay(latest.takenAt) };
 }
 
-/** 本地日历日的零点（毫秒）。 */
+/** 日历日的零点（毫秒，按全站设置的时区）。 */
 const dayStart = (day: string) => {
   const [year = 0, month = 1, date = 1] = day.split("-").map(Number);
-  return new Date(year, month - 1, date).getTime();
+  return zonedDay(year, month - 1, date).getTime();
 };
 
-/** 所选的这几天对应的时间段（毫秒）：首日零点到末日次日零点，本地时间。 */
+/** 所选的这几天对应的时间段（毫秒）：首日零点到末日次日零点，按全站设置的时区（夏令时那天不是 24 小时也对）。 */
 export function rangeBounds(range: DateRange): { from: number; to: number } {
-  const end = new Date(dayStart(range.to));
-  end.setDate(end.getDate() + 1);
-  return { from: dayStart(range.from), to: end.getTime() };
+  const [year = 0, month = 1, date = 1] = range.to.split("-").map(Number);
+  return { from: dayStart(range.from), to: zonedDay(year, month - 1, date + 1).getTime() };
 }
 
 /**

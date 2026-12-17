@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
-import { DataVersion, errorMessage, getAuthStatus, onUnauthorized } from "./api";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { SiteSettings } from "../shared/api";
+import { DataVersion, errorMessage, getAuthStatus, getJson, onUnauthorized, Settings } from "./api";
 import { ErrorBox } from "./components";
 import { LoginPage } from "./pages/Login";
 import { Shell } from "./shell/shell";
+import { setTimeZone } from "./timeZone";
 
 // 入口：先确认已登录（没登录只显示登录页），再进外壳（shell/）。
 
@@ -36,11 +38,49 @@ export function App() {
   return <SignedIn />;
 }
 
+/**
+ * 登录以后：先取全站设置，设好时区（日期显示、日期范围、概览的分段都按它算，见 timeZone.ts）再渲染页面。
+ * 设置页改了时区时整个外壳按新时区重新渲染（key）。
+ */
 function SignedIn() {
   const [version, setVersion] = useState(0);
+  const [settings, setSettings] = useState<SiteSettings | { error: string } | null>(null);
+  useEffect(() => {
+    getJson<SiteSettings>("/settings").then(
+      (s) => {
+        setTimeZone(s.timeZone);
+        setSettings(s);
+      },
+      (e: unknown) => setSettings({ error: errorMessage(e) }),
+    );
+  }, []);
+  const context = useMemo(
+    () =>
+      settings && !("error" in settings)
+        ? {
+            settings,
+            update: (next: SiteSettings) => {
+              setTimeZone(next.timeZone);
+              setSettings(next);
+            },
+          }
+        : null,
+    [settings],
+  );
+
+  if (settings === null) return null;
+  if ("error" in settings) {
+    return (
+      <main className="x-login">
+        <ErrorBox message={settings.error} />
+      </main>
+    );
+  }
   return (
-    <DataVersion.Provider value={version}>
-      <Shell onImported={() => setVersion((v) => v + 1)} />
-    </DataVersion.Provider>
+    <Settings.Provider value={context}>
+      <DataVersion.Provider value={version}>
+        <Shell key={settings.timeZone} onImported={() => setVersion((v) => v + 1)} />
+      </DataVersion.Provider>
+    </Settings.Provider>
   );
 }

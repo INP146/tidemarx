@@ -1,6 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
+import { Select } from "@base-ui/react/select";
 import { type ReactNode, useMemo, useState } from "react";
-import { FiAlertTriangle, FiCheck, FiX } from "react-icons/fi";
+import { FiAlertTriangle, FiCheck, FiChevronDown, FiX } from "react-icons/fi";
 import { CookieParseError, normalizeProxy, parseXCookies, proxySchema, type XCookies } from "../../../shared/collector";
 
 /** 粘贴 cookie 的输入框，边输入边解析，告诉用户认出了什么、缺什么。 */
@@ -121,5 +122,42 @@ export function Notice({ tone, title, children }: { tone: "warn" | "danger"; tit
         <p>{children}</p>
       </div>
     </div>
+  );
+}
+
+/** 设置页的下拉选择（自动采集的用哪个号、间隔、浮动，时区）。 */
+export function ChoiceSelect<T extends number | string>(props: {
+  label: string;
+  items: { value: T; label: string; disabled?: boolean }[];
+  value: T;
+  disabled: boolean;
+  onChange: (value: T) => void;
+}) {
+  const { items, onChange } = props;
+  return (
+    <Select.Root<T> items={items} value={props.value} onValueChange={(next) => next !== null && onChange(next)} disabled={props.disabled} modal={false}>
+      <Select.Trigger className="x-overview-select x-auto-select" aria-label={props.label}>
+        <Select.Value />
+        <Select.Icon>
+          <FiChevronDown aria-hidden />
+        </Select.Icon>
+      </Select.Trigger>
+      <Select.Portal>
+        <Select.Positioner className="x-overview-select-positioner" align="end" sideOffset={6} alignItemWithTrigger={false}>
+          <Select.Popup className="x-overview-select-popup">
+            <Select.List className="x-overview-select-list">
+              {items.map((i) => (
+                <Select.Item key={i.value} value={i.value} disabled={i.disabled} className="x-overview-select-item">
+                  <Select.ItemText>{i.label}</Select.ItemText>
+                  <Select.ItemIndicator className="x-overview-select-indicator">
+                    <FiCheck aria-hidden />
+                  </Select.ItemIndicator>
+                </Select.Item>
+              ))}
+            </Select.List>
+          </Select.Popup>
+        </Select.Positioner>
+      </Select.Portal>
+    </Select.Root>
   );
 }

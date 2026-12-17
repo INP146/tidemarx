@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { type ApiError, type AuthStatus, type ImportBody, type LoginBody, type ImportResult, UNAUTHORIZED } from "../shared/api";
+import { type ApiError, type AuthStatus, type ImportBody, type LoginBody, type ImportResult, type SiteSettings, UNAUTHORIZED } from "../shared/api";
 import type { Snapshot } from "../shared/snapshot";
 
 // 前端访问 /api 的唯一入口。接口类型都来自 src/shared/api.ts。
@@ -69,6 +69,14 @@ export const DataVersion = createContext(0);
 /** 数据变了（导入、确认试跑、添加账号之后），让读数据的页面重新请求（由外壳提供）。 */
 export const DataChanged = createContext<() => void>(() => {});
 export const useDataChanged = () => useContext(DataChanged);
+
+/** 全站设置（时区），登录后先取到它才渲染页面；update 在设置页改了以后换上新的（由 App 提供）。 */
+export const Settings = createContext<{ settings: SiteSettings; update: (next: SiteSettings) => void } | null>(null);
+export function useSettings() {
+  const value = useContext(Settings);
+  if (!value) throw new Error("useSettings 只能在登录后的页面里用");
+  return value;
+}
 
 /** 打开“追踪一个账号”对话框：按 handle 添加，或者导入归档（由外壳提供）。 */
 export const StartTracking = createContext<() => void>(() => {});

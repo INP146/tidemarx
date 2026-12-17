@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { KindChanges, SnapshotChanges } from "../shared/api";
 import { bucketKey, foldQuiet, lastPerBucket, pickUnit, segmentIntervals } from "./segments";
+import { browserTimeZone, setTimeZone } from "./timeZone";
 
-// 时间都按本地时间构造，和分段用的日历（浏览器本地时间）一致，测试不依赖时区。
+// 时间都按本地时间构造；没设时区时分段用的就是浏览器（这里是 Node）的本地时区，所以测试不依赖机器在哪个时区。按指定时区的情况单独测。
 const local = (y: number, m: number, d: number, h = 0) => new Date(y, m - 1, d, h).toISOString();
 
 const kind = (followed = 0, unfollowed = 0): KindChanges => ({
@@ -40,6 +41,17 @@ describe("pickUnit", () => {
 });
 
 describe("bucketKey", () => {
+  afterEach(() => setTimeZone(browserTimeZone()));
+
+  it("buckets by the configured time zone, not the browser's", () => {
+    // 同一个时刻：东京已经是 3 月 2 日（周一）凌晨 1 点，洛杉矶还是 3 月 1 日（周日）早上 8 点。
+    const t = "2026-03-01T16:00:00Z";
+    setTimeZone("Asia/Tokyo");
+    expect([bucketKey(t, "hour"), bucketKey(t, "day"), bucketKey(t, "week")]).toEqual(["2026-03-02T01", "2026-03-02", "2026-03-02"]);
+    setTimeZone("America/Los_Angeles");
+    expect([bucketKey(t, "hour"), bucketKey(t, "day"), bucketKey(t, "week")]).toEqual(["2026-03-01T08", "2026-03-01", "2026-02-23"]);
+  });
+
   it("starts weeks on Monday in local time", () => {
     // 2026-03-02 是周一。
     expect(bucketKey(local(2026, 3, 1, 23), "week")).toBe("2026-02-23");
