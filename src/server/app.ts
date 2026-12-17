@@ -2,7 +2,7 @@ import { type Context, Hono } from "hono";
 import { csrf } from "hono/csrf";
 import { z } from "zod";
 import { type ApiError, importBodySchema, listSortSchema, profilesBodySchema, type RelationPage, relationListSchema, relationStateSchema } from "../shared/api";
-import { addLoginBodySchema, autoCollectBodySchema, replaceCookiesBodySchema, setProxyBodySchema } from "../shared/collector";
+import { addAccountBodySchema, addLoginBodySchema, autoCollectBodySchema, replaceCookiesBodySchema, setProxyBodySchema } from "../shared/collector";
 import { userIdSchema } from "../shared/userId";
 import { type Collector, CollectorError } from "./collector";
 import type { Auth } from "./auth";
@@ -170,6 +170,10 @@ function collectorRoutes(collector: Collector) {
     return id ? handle(c, () => collector.deleteLogin(id)) : fail(c, 400, "bad-request", "用户 ID 格式不对");
   });
 
+  r.post("/accounts", async (c) => {
+    const body = await parseBody(c, addAccountBodySchema);
+    return body.ok ? handle(c, () => collector.addAccount(body.data.username)) : body.res;
+  });
   r.put("/accounts/:accountId/auto", async (c) => {
     const id = idParam(c, "accountId");
     if (!id) return fail(c, 400, "bad-request", "账号 ID 格式不对");

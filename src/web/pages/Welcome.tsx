@@ -1,3 +1,4 @@
+import { Link } from "wouter";
 import { useStartImport } from "../api";
 import { Header } from "../components";
 
@@ -27,6 +28,9 @@ export function WelcomePage() {
         <button type="button" className="x-solid-button" onClick={startImport}>
           导入归档
         </button>
+        <p className="muted">
+          没有归档的公开账号，也可以在<Link href="/settings">设置</Link>里添加一个小号，再用“追踪账号”按 handle 添加，第一次采集就是起点。
+        </p>
       </section>
     </>
   );

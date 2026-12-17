@@ -231,6 +231,18 @@ describe("collector routes", () => {
     expect((await send("PUT", "/collector/logins/900/proxy", {})).status).toBe(400);
   });
 
+  it("starts tracking an account by handle", async () => {
+    worker.logins = [{ ...selfLogin("900", "spare"), pool: "alt" }];
+    worker.known.set("1800000000000000001", { id: "1800000000000000001", username: "someone", displayName: "Someone", avatarUrl: null, protected: false, description: "", descriptionLinks: [], verified: null });
+    expect((await send("POST", "/collector/accounts", { username: "@someone" })).status).toBe(400);
+    expect((await send("POST", "/collector/accounts", { username: "nobody" })).status).toBe(404);
+    const res = await send("POST", "/collector/accounts", { username: "someone" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ id: "1800000000000000001", snapshots: 0 });
+    expect((await send("POST", "/collector/accounts", { username: "someone" })).status).toBe(409);
+    expect(((await (await api.request("/accounts")).json()) as { id: string }[]).map((a) => a.id)).toContain("1800000000000000001");
+  });
+
   it("adds a login and reports it back", async () => {
     const res = await send("POST", "/collector/logins", { kind: "alt", username: "spare", cookies });
     expect(res.status).toBe(200);

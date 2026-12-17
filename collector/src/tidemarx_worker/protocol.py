@@ -209,3 +209,9 @@ class CollectRequest(Model):
 
     account_id: UserId
     via: Literal["alt", "self"]
+
+
+class UserByHandleRequest(Model):
+    """POST /users/by-handle：用小号池按 handle 查一个人（添加被追踪的账号时用），响应是 Profile。"""
+
+    username: Handle

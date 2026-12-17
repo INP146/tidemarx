@@ -1,0 +1,38 @@
+{
+  "$comment": "POST /users/by-handle 的请求体（Node → worker）：用小号池按 handle 查一个人（添加被追踪的账号时用）。handle 不带 @。不允许多余字段。",
+  "valid": [
+    {
+      "username": "someone_01"
+    },
+    {
+      "username": "A"
+    }
+  ],
+  "invalid": [
+    {
+      "why": "带 @",
+      "value": {
+        "username": "@someone"
+      }
+    },
+    {
+      "why": "超过 15 位",
+      "value": {
+        "username": "aaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "why": "空",
+      "value": {
+        "username": ""
+      }
+    },
+    {
+      "why": "多了字段",
+      "value": {
+        "username": "someone",
+        "id": "900"
+      }
+    }
+  ]
+}

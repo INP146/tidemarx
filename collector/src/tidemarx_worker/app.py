@@ -21,8 +21,10 @@ from .protocol import (
     Login,
     LookupRequest,
     LookupResult,
+    Profile,
     ReplaceCookiesRequest,
     SetProxyRequest,
+    UserByHandleRequest,
 )
 
 UserIdPath = Annotated[str, Path(pattern=r"^[1-9][0-9]{0,19}$")]
@@ -75,6 +77,10 @@ def create_app(logins: Logins, jobs: Jobs, lookup: Lookup) -> FastAPI:
     async def lookup_users(req: LookupRequest) -> LookupResult:
         # 一批最多 10 个、逐个查，所有账号都被限流时立刻返回（没查的在 deferred 里），不会挂很久。
         return await lookup.lookup(req.ids)
+
+    @app.post("/users/by-handle")
+    async def user_by_handle(req: UserByHandleRequest) -> Profile:
+        return await lookup.by_handle(req.username)
 
     @app.post("/collect", status_code=202)
     async def start_collect(req: CollectRequest) -> CollectJobStarted:

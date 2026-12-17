@@ -1,6 +1,6 @@
 # tidemarx
 
-追踪自己能登录的 X 账号的 follower / following 变化：导入 X 官方的账号数据归档（zip），按导入记录新增、取关和“取关后又关注”。Web App，前端 React，后端 Node（Hono）+ SQLite，跑在用户自己的一台常开机器上，远程访问走 Cloudflare Tunnel，网页自己有密码登录，只给自己用。
+追踪 X 账号的 follower / following 变化：自己的号导入 X 官方的账号数据归档（zip），也可以用小号定时采集（公开账号不用归档，按 handle 添加），按每次快照记录新增、取关和“取关后又关注”。Web App，前端 React，后端 Node（Hono）+ SQLite，跑在用户自己的一台常开机器上，远程访问走 Cloudflare Tunnel，网页自己有密码登录，只给自己用。
 
 功能边界与设计决定见 `docs/` 下的各份文档（安装与运行的设计见 `docs/install.md`），已知缺口和暂缓的改进见 `docs/TODO.md`。
 

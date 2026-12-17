@@ -208,20 +208,21 @@ function OutcomeBadge({ run }: { run: CollectRun }) {
 
 /** 和上一次快照比对的结果：两种列表各一段。 */
 function ResultLine({ result }: { result: TrialResult }) {
+  const baseline = result.previousTakenAt === null;
   return (
     <dl className="x-task-result">
-      <KindResult label={KIND_LABEL.follower} kind={result.follower} />
-      <KindResult label={KIND_LABEL.following} kind={result.following} />
+      <KindResult label={KIND_LABEL.follower} kind={result.follower} baseline={baseline} />
+      <KindResult label={KIND_LABEL.following} kind={result.following} baseline={baseline} />
     </dl>
   );
 }
 
-function KindResult({ label, kind }: { label: string; kind: TrialKind }) {
+function KindResult({ label, kind, baseline }: { label: string; kind: TrialKind; baseline: boolean }) {
   return (
     <div>
       <dt>{label}</dt>
       <dd>
-        <Deltas up={kind.followed} down={kind.unfollowed} />
+        {baseline ? <span className="muted">起点</span> : <Deltas up={kind.followed} down={kind.unfollowed} />}
         {kind.refollowed > 0 && <span className="muted"> · 取关后又关注 {formatCount(kind.refollowed)}</span>}
         <span className={kind.complete ? "muted" : "x-text-danger"}>
           {" "}

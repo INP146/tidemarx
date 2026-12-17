@@ -1,8 +1,8 @@
 import { createContext, useContext } from "react";
-import { Redirect, Route, Switch } from "wouter";
+import { Link, Redirect, Route, Switch } from "wouter";
 import type { AccountSummary } from "../../shared/api";
 import type { Loaded } from "../api";
-import { ErrorBox, Loading } from "../components";
+import { Empty, ErrorBox, Header, Loading } from "../components";
 import { ChangesPage } from "../pages/Changes";
 import { OverviewPage } from "../pages/Overview";
 import { RELATION_LISTS, RelationsPage } from "../pages/Relations";
@@ -57,6 +57,7 @@ function AccountRoutes({ accountId, section }: { accountId: string; section?: st
   if (accounts.status === "error") return <ErrorBox message={accounts.message} />;
   const account = accounts.data.find((a) => a.id === accountId);
   if (!account) return <ErrorBox message={`没有这个账号：${accountId}`} />;
+  if (account.snapshots === 0) return <PendingAccount account={account} />;
 
   switch (section) {
     case undefined:
@@ -69,4 +70,16 @@ function AccountRoutes({ accountId, section }: { accountId: string; section?: st
       return <RelationsPage key={list.list} account={account} list={list.list} />;
     }
   }
+}
+
+/** 按 handle 添加、还没有任何快照的账号：等第一次采集（或导入它的归档）作为起点。 */
+function PendingAccount({ account }: { account: AccountSummary }) {
+  return (
+    <>
+      <Header title={account.displayName || account.username} subtitle={`@${account.username}`} />
+      <Empty>
+        还没有快照。在<Link href="/settings">设置</Link>里打开它的自动采集，第一次采集确认后就是追踪的起点；也可以导入它的归档。
+      </Empty>
+    </>
+  );
 }

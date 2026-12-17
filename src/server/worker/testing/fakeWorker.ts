@@ -86,6 +86,13 @@ export class FakeWorker implements WorkerClient {
     };
   }
 
+  async userByHandle(username: string): Promise<WorkerProfile> {
+    this.check();
+    const found = [...this.known.values()].find((p) => p.username.toLowerCase() === username.toLowerCase());
+    if (!found) throw new WorkerRejected(404, `X 上找不到 @${username}。`);
+    return found;
+  }
+
   async collect(accountId: string, via: CollectVia, onProgress: (p: CollectProgress) => void = () => {}) {
     this.check();
     this.collectCalls.push({ accountId, via });

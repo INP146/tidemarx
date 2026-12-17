@@ -128,6 +128,10 @@ export const addLoginBodySchema = z.discriminatedUnion("kind", [
 ]);
 export type AddLoginBody = z.infer<typeof addLoginBodySchema>;
 
+/** POST /api/collector/accounts：按 handle 开始追踪一个公开账号（用小号查出 ID）。还没有快照，第一次采集作为基线。 */
+export const addAccountBodySchema = z.object({ username: handleSchema });
+export type AddAccountBody = z.infer<typeof addAccountBodySchema>;
+
 /** PUT /api/collector/logins/:userId/cookies：cookie 失效后换一份（必须还是同一个号）。 */
 export const replaceCookiesBodySchema = z.object({ cookies: xCookiesSchema });
 export type ReplaceCookiesBody = z.infer<typeof replaceCookiesBodySchema>;
@@ -214,8 +218,8 @@ export interface TrialKind {
 
 export interface TrialResult {
   takenAt: string;
-  /** 上一次快照的时间，比对就是和它比。 */
-  previousTakenAt: string;
+  /** 上一次快照的时间，比对就是和它比；账号还没有快照时为空，这次就是基线（不算变化，只看人数）。 */
+  previousTakenAt: string | null;
   follower: TrialKind;
   following: TrialKind;
 }

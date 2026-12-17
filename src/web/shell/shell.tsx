@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import type { AccountSummary } from "../../shared/api";
 import { RightRail } from "../aside";
-import { errorMessage, StartImport, uploadSnapshot, useApi } from "../api";
+import { DataChanged, errorMessage, StartImport, uploadSnapshot, useApi } from "../api";
 import { restoreScroll } from "../history";
 import { useCollapsingTopbar } from "./collapsingTopbar";
 import { ImportToast, type ImportState, readZip } from "./importArchive";
@@ -29,7 +29,8 @@ export function Shell({ onImported }: { onImported: () => void }) {
       ? (list.find((a) => a.id === lastId.current) ?? list[0])
       : undefined;
 
-  const aside = currentId ? current : undefined;
+  // 还没有快照的账号（按 handle 添加、等第一次采集）没有可放进右栏的东西。
+  const aside = currentId && current && current.snapshots > 0 ? current : undefined;
 
   // 内容区自己滚动：换页时回到顶部，后退、前进时回到离开时的位置。
   useEffect(() => (content.current ? restoreScroll(content.current) : undefined), [location]);
@@ -56,28 +57,30 @@ export function Shell({ onImported }: { onImported: () => void }) {
 
   return (
     <Accounts.Provider value={accounts}>
-      <StartImport.Provider value={pickFile}>
-        {/* 账号相关的页面是三栏（右栏见 ../aside.tsx），任务、设置等是两栏；两种主区总宽一样，换页时主栏不跳。 */}
-        <div ref={shell} className={aside ? "x-shell has-aside" : "x-shell"}>
-          <Sidebar accounts={list} current={current} importing={importing} onImport={pickFile} />
-          <MobileBars accounts={list} current={current} importing={importing} onImport={pickFile} topbar={topbar} />
-          <main className="x-content" ref={content}>
-            <Routes />
-          </main>
-          {aside && <RightRail account={aside} onChangesPage={/^\/accounts\/[^/]+\/changes$/.test(location)} />}
-        </div>
-        <input
-          ref={fileInput}
-          type="file"
-          accept=".zip,application/zip"
-          hidden
-          onChange={(e) => {
-            void onFile(e.target.files?.[0]);
-            e.target.value = "";
-          }}
-        />
-        <ImportToast state={imp} onClose={closeToast} />
-      </StartImport.Provider>
+      <DataChanged.Provider value={onImported}>
+        <StartImport.Provider value={pickFile}>
+          {/* 账号相关的页面是三栏（右栏见 ../aside.tsx），任务、设置等是两栏；两种主区总宽一样，换页时主栏不跳。 */}
+          <div ref={shell} className={aside ? "x-shell has-aside" : "x-shell"}>
+            <Sidebar accounts={list} current={current} importing={importing} onImport={pickFile} />
+            <MobileBars accounts={list} current={current} importing={importing} onImport={pickFile} topbar={topbar} />
+            <main className="x-content" ref={content}>
+              <Routes />
+            </main>
+            {aside && <RightRail account={aside} onChangesPage={/^\/accounts\/[^/]+\/changes$/.test(location)} />}
+          </div>
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".zip,application/zip"
+            hidden
+            onChange={(e) => {
+              void onFile(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+          <ImportToast state={imp} onClose={closeToast} />
+        </StartImport.Provider>
+      </DataChanged.Provider>
     </Accounts.Provider>
   );
 }

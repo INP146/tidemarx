@@ -18,8 +18,9 @@ import {
 import { type Snapshot, snapshotSchema } from "../shared/snapshot";
 import type { DB } from "./db";
 import { saveProfiles } from "./profiles";
-import { accountExists, ImportRejected, importSnapshot, listAccounts, previewSnapshot } from "./store";
-import { type CollectResult, type WorkerClient, type WorkerLogin, WorkerRejected, WorkerUnreachable } from "./worker/worker";
+import type { AccountSummary } from "../shared/api";
+import { accountExists, addAccount, ImportRejected, importSnapshot, listAccounts, previewSnapshot } from "./store";
+import { type CollectResult, type WorkerClient, type WorkerLogin, type WorkerProfile, WorkerRejected, WorkerUnreachable } from "./worker/worker";
 
 // 自动采集：设置、试跑、确认、定时采集。设计见 docs/architecture.md「以后的数据源」。
 // 比对和写入都交给 store（previewSnapshot / importSnapshot），这里不另算变化。
@@ -135,8 +136,7 @@ function trialResult(changes: SnapshotChanges, r: CollectResult, previous: Trial
   };
   return {
     takenAt: changes.takenAt,
-    // 被追踪的账号至少有一次快照（归档基线），所以总有“上一次”。
-    previousTakenAt: changes.previousTakenAt!,
+    previousTakenAt: changes.previousTakenAt,
     follower: kind("follower", r.account.followersCount),
     following: kind("following", r.account.friendsCount),
   };
@@ -340,6 +340,21 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
         worker_ = { status: "unreachable", message: e.message };
       }
       return { worker: worker_, logins, autoCollect: listAccounts(db).map((a) => autoCollect(a.id)) };
+    },
+
+    /** 按 handle 开始追踪一个公开账号：用小号查出 ID 和资料，记下账号（还没有快照），之后打开自动采集，第一次采集作为基线。 */
+    async addAccount(username: string): Promise<AccountSummary> {
+      let profile: WorkerProfile;
+      try {
+        profile = await worker.userByHandle(username);
+      } catch (e) {
+        if (e instanceof WorkerRejected && e.status === 404) throw new CollectorError(404, "no-such-user", e.message);
+        return fromWorker(e);
+      }
+      if (accountExists(db, profile.id)) throw new CollectorError(409, "exists", `@${profile.username} 已经在追踪了`);
+      addAccount(db, { id: profile.id, username: profile.username, displayName: profile.displayName });
+      saveProfiles(db, [profile], now());
+      return listAccounts(db).find((a) => a.id === profile.id)!;
     },
 
     async addLogin(body: AddLoginBody): Promise<CollectorLogin> {

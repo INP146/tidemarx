@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import { FiPlus } from "react-icons/fi";
 import type { AccountSummary } from "../../../shared/api";
 import type { CollectorOverview } from "../../../shared/collector";
-import { errorMessage, logout, useApi } from "../../api";
+import { errorMessage, logout, useApi, useDataChanged } from "../../api";
 import { Empty, ErrorBox, Header, Loading, Section } from "../../components";
 import { AutoCollectRow } from "./autoCollect";
 import { LoginRow } from "./logins";
+import { AddAccountDialog } from "./addAccountDialog";
 import { AddLoginDialog } from "./addLoginDialog";
 import { Notice } from "./parts";
 
@@ -60,6 +61,13 @@ function LoginSection() {
 function SettingsBody({ accounts, overview, reload }: { accounts: AccountSummary[]; overview: CollectorOverview; reload: () => void }) {
   const workerUp = overview.worker.status === "ok";
   const [adding, setAdding] = useState(false);
+  const [tracking, setTracking] = useState(false);
+  const dataChanged = useDataChanged();
+  // 确认试跑会写入快照：账号的人数、快照数跟着变，外壳的账号列表也要刷新。
+  const reloadAll = () => {
+    reload();
+    dataChanged();
+  };
   const selfLoginOf = (accountId: string) => overview.logins.find((l) => l.role.kind === "self" && l.role.accountId === accountId);
   const alts = overview.logins.filter((l) => l.role.kind === "alt");
   // 还没有自己采集账号的被追踪账号，添加时可以选它们。
@@ -73,20 +81,28 @@ function SettingsBody({ accounts, overview, reload }: { accounts: AccountSummary
         </Notice>
       )}
 
-      <Section title="自动采集" aside="默认关闭">
+      <Section
+        title="自动采集"
+        aside={
+          <button type="button" className="x-outline-button" onClick={() => setTracking(true)} disabled={!workerUp}>
+            <FiPlus />
+            追踪账号
+          </button>
+        }
+      >
         <p className="x-settings-intro">
           打开后定时拉这个账号的关注者和正在关注列表，和上一次快照比对。第一次会先试跑、只比对不写入，你确认结果后才开始。
           默认用小号拉，被追踪的账号自己不发任何请求；小号看不到锁推账号的列表，锁推账号要改成用它自己的号（遇到锁推时这次会跳过）。
-          关闭时只靠导入归档。
+          关闭时只靠导入归档。没有归档的公开账号用“追踪账号”按 handle 添加，第一次采集就是起点。默认关闭。
         </p>
         {accounts.length === 0 ? (
-          <Empty>先导入一份归档，作为追踪的起点，才能打开自动采集。</Empty>
+          <Empty>还没有被追踪的账号。导入一份归档，或者用“追踪账号”按 handle 添加一个公开账号。</Empty>
         ) : (
           <div className="x-list">
             {accounts.map((a) => {
               const auto = overview.autoCollect.find((x) => x.accountId === a.id);
               return auto ? (
-                <AutoCollectRow key={a.id} account={a} auto={auto} login={selfLoginOf(a.id)} alts={alts} workerUp={workerUp} reload={reload} />
+                <AutoCollectRow key={a.id} account={a} auto={auto} login={selfLoginOf(a.id)} alts={alts} workerUp={workerUp} reload={reloadAll} />
               ) : null;
             })}
           </div>
@@ -118,6 +134,14 @@ function SettingsBody({ accounts, overview, reload }: { accounts: AccountSummary
         )}
       </Section>
 
+      <AddAccountDialog
+        open={tracking}
+        onOpenChange={setTracking}
+        onAdded={() => {
+          setTracking(false);
+          reloadAll();
+        }}
+      />
       <AddLoginDialog
         open={adding}
         onOpenChange={setAdding}

@@ -112,7 +112,14 @@ def lookup_api():
             await api.on_call(api.pool, str(uid))
         return api.known.get(str(uid))
 
+    async def user_by_login(handle):
+        api.calls.append(f"@{handle}")
+        if api.on_call:
+            await api.on_call(api.pool, handle)
+        return next((u for u in api.known.values() if u.username.lower() == handle.lower()), None)
+
     api.user_by_id = user_by_id
+    api.user_by_login = user_by_login
     return api
 
 

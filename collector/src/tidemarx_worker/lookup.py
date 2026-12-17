@@ -14,6 +14,7 @@ from twscrape.accounts_pool import NoAccountError
 from twscrape.queue_client import AbortReqError
 
 from .collect import ListApi, to_profile, twscrape_api
+from .errors import WorkerError
 from .logins import Logins
 from .protocol import LookupResult, Profile
 from .redact import redact_text
@@ -51,3 +52,25 @@ class Lookup:
             finally:
                 self._logins.release(pool_ids)
             return LookupResult(users=users, missing=missing, deferred=[], deferred_reason=None)
+
+    async def by_handle(self, handle: str) -> Profile:
+        """按 handle 查一个人（添加被追踪的账号时用），用小号池。和逐个查资料排同一把锁，请求节奏一样。
+        查不到抛 404；没有小号、小号都被限流或失效时当场报错（429），不等。"""
+        async with self._lock:
+            pool_ids = self._logins.pool_members("alt")
+            if not pool_ids:
+                raise WorkerError(409, "还没有小号：先在设置页添加一个，用它来查这个账号。")
+            pool = AccountsPool(str(self._logins.pool_file("alt", "")), raise_when_no_account=True, wait_timeout=0)
+            api = self._make_api(pool)
+            self._logins.use(pool_ids)
+            try:
+                user = await api.user_by_login(handle)
+            except NoAccountError:
+                raise WorkerError(429, "小号都被限流或失效了，过一会儿再试。") from None
+            except AbortReqError as e:
+                raise WorkerError(502, f"X 返回了错误：{redact_text(str(e))}") from None
+            finally:
+                self._logins.release(pool_ids)
+            if user is None:
+                raise WorkerError(404, f"X 上找不到 @{handle}。")
+            return to_profile(user)

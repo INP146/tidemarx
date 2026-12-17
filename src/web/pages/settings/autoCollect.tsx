@@ -174,11 +174,13 @@ function TrialPanel(props: { result: TrialResult; busy: boolean; onConfirm: () =
   return (
     <div className="x-trial">
       <p className="muted">
-        {formatTime(result.takenAt)} 拉到的列表，和 {formatDate(result.previousTakenAt)} 的快照比对（还没写入）：
+        {result.previousTakenAt === null
+          ? `${formatTime(result.takenAt)} 拉到的列表（还没写入）。这个账号还没有快照，确认后这次就是追踪的起点：`
+          : `${formatTime(result.takenAt)} 拉到的列表，和 ${formatDate(result.previousTakenAt)} 的快照比对（还没写入）：`}
       </p>
       <div className="x-trial-grid">
-        <TrialKindCard label={KIND_LABEL.follower} kind={result.follower} />
-        <TrialKindCard label={KIND_LABEL.following} kind={result.following} />
+        <TrialKindCard label={KIND_LABEL.follower} kind={result.follower} baseline={result.previousTakenAt === null} />
+        <TrialKindCard label={KIND_LABEL.following} kind={result.following} baseline={result.previousTakenAt === null} />
       </div>
       {!complete && (
         <Notice tone="warn" title="列表可能不全，确认前先看一眼">
@@ -198,7 +200,7 @@ function TrialPanel(props: { result: TrialResult; busy: boolean; onConfirm: () =
   );
 }
 
-function TrialKindCard({ label, kind }: { label: string; kind: TrialKind }) {
+function TrialKindCard({ label, kind, baseline }: { label: string; kind: TrialKind; baseline: boolean }) {
   return (
     <div className="x-trial-card">
       <div className="x-trial-head">
@@ -223,11 +225,15 @@ function TrialKindCard({ label, kind }: { label: string; kind: TrialKind }) {
           <span className="num">{formatCount(kind.reported - kind.fetched)}</span>
           {kind.previousGap !== null && <span className="muted"> · 上次 {formatCount(kind.previousGap)}</span>}
         </dd>
-        <dt>变化</dt>
-        <dd>
-          <Deltas up={kind.followed} down={kind.unfollowed} />
-          {kind.refollowed > 0 && <span className="muted"> · 取关后又关注 {formatCount(kind.refollowed)}</span>}
-        </dd>
+        {!baseline && (
+          <>
+            <dt>变化</dt>
+            <dd>
+              <Deltas up={kind.followed} down={kind.unfollowed} />
+              {kind.refollowed > 0 && <span className="muted"> · 取关后又关注 {formatCount(kind.refollowed)}</span>}
+            </dd>
+          </>
+        )}
       </dl>
     </div>
   );

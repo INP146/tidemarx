@@ -12,9 +12,11 @@ import {
   collectResultSchema,
   replaceCookiesRequestSchema,
   setProxyRequestSchema,
+  userByHandleRequestSchema,
   workerErrorSchema,
   workerHealthSchema,
   workerLoginSchema,
+  workerProfileSchema,
 } from "./worker";
 
 // 和 worker 的契约测试：collector/contract/ 里的每份样例，这边的 zod schema 和 worker 的 pydantic 模型
@@ -35,6 +37,8 @@ const SCHEMAS: Record<string, z.ZodType> = {
   "set-proxy-request.json": setProxyRequestSchema,
   "lookup-request.json": lookupRequestSchema,
   "lookup-result.json": lookupResultSchema,
+  "user-by-handle-request.json": userByHandleRequestSchema,
+  "profile.json": workerProfileSchema,
 };
 
 interface Contract {

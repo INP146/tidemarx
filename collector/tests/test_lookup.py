@@ -86,3 +86,42 @@ def test_does_not_show_lookup_accounts_as_limited_while_looking_up(client, looku
 def test_limits_the_batch_size(client):
     assert client.post("/users/lookup", json={"ids": [str(i) for i in range(1, 12)]}).status_code == 400
     assert client.post("/users/lookup", json={"ids": []}).status_code == 400
+
+
+# ---- 按 handle 查（添加被追踪的账号） ----
+
+
+def test_finds_a_user_by_handle_through_the_alt_pool(client, lookup_api, logins):
+    add_lookup(client)
+    lookup_api.known = {"1800000000000000001": user("1800000000000000001", username="Someone", displayname="Someone")}
+    seen_pools = []
+
+    async def on_call(pool, handle):
+        seen_pools.append([a.username for a in await pool.get_all()])
+
+    lookup_api.on_call = on_call
+    res = client.post("/users/by-handle", json={"username": "someone"})
+    assert res.status_code == 200
+    assert res.json()["id"] == "1800000000000000001" and res.json()["username"] == "Someone"
+    assert seen_pools == [["900"]]
+    assert not logins.busy
+
+
+def test_reports_an_unknown_handle_and_a_missing_alt_pool(client, lookup_api):
+    res = client.post("/users/by-handle", json={"username": "someone"})
+    assert res.status_code == 409 and "还没有小号" in res.json()["message"]
+    add_lookup(client)
+    res = client.post("/users/by-handle", json={"username": "nobody"})
+    assert res.status_code == 404 and "@nobody" in res.json()["message"]
+    assert client.post("/users/by-handle", json={"username": "@nobody"}).status_code == 400
+
+
+def test_does_not_wait_when_every_alt_login_is_limited(client, lookup_api):
+    add_lookup(client)
+
+    async def on_call(pool, handle):
+        raise NoAccountError("No account available for queue UserByScreenName")
+
+    lookup_api.on_call = on_call
+    res = client.post("/users/by-handle", json={"username": "someone"})
+    assert res.status_code == 429 and "限流" in res.json()["message"]

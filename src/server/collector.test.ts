@@ -524,3 +524,38 @@ describe("a steady gap to the profile counts", () => {
     expect(collector.runs(1)[0]!.state).toMatchObject({ status: "failed", result: { follower: { previousGap: 7, complete: false } } });
   });
 });
+
+describe("tracking a public account by handle", () => {
+  const SOMEONE = "1800000000000000001";
+  const someone = { id: SOMEONE, username: "Someone", displayName: "Someone", avatarUrl: null, protected: false, description: "", descriptionLinks: [], verified: null };
+  const theirList = (takenAt: string, followers: string[], following: string[]): CollectResult => ({
+    ...fetched(takenAt, followers, following),
+    account: { id: SOMEONE, username: "Someone", displayName: "Someone", followersCount: followers.length, friendsCount: following.length },
+  });
+
+  beforeEach(() => {
+    worker.logins = [altLogin("900", "spare")];
+    worker.known.set(SOMEONE, someone);
+  });
+
+  it("looks the handle up and starts tracking it without a snapshot", async () => {
+    const added = await collector.addAccount("someone");
+    expect(added).toEqual({ id: SOMEONE, username: "Someone", displayName: "Someone", snapshots: 0, lastTakenAt: null, followers: 0, following: 0 });
+    expect(db.prepare("SELECT username FROM profiles WHERE user_id = ?").pluck().get(SOMEONE)).toBe("Someone");
+    await expectRejected(collector.addAccount("Someone"), "exists");
+    await expectRejected(collector.addAccount("nobody"), "no-such-user");
+    worker.down = true;
+    await expect(collector.addAccount("someone")).rejects.toMatchObject({ status: 503 });
+  });
+
+  it("uses the first collection as the baseline", async () => {
+    await collector.addAccount("someone");
+    worker.collectFor.set(SOMEONE, theirList("2026-02-01T00:00:00.000Z", ["3", "2", "1"], ["5"]));
+    await collector.setAuto(SOMEONE, { enabled: true, via: "alt", intervalHours: 6, jitterPercent: 15 });
+    await collector.settled();
+    const auto = (await collector.overview()).autoCollect.find((a) => a.accountId === SOMEONE)!;
+    expect(auto.phase).toMatchObject({ trial: { status: "ready", result: { previousTakenAt: null, follower: { fetched: 3, followed: 0, unfollowed: 0 } } } });
+    collector.confirmTrial(SOMEONE);
+    expect(listSnapshots(db, SOMEONE)).toEqual([expect.objectContaining({ baseline: true, source: "graphql", takenAt: "2026-02-01T00:00:00.000Z" })]);
+  });
+});

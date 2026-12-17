@@ -369,6 +369,11 @@ export function listAccounts(db: DB): AccountSummary[] {
   });
 }
 
+/** 开始追踪一个账号（还没有快照：第一次采集或导入的归档作为基线）。调用方先确认它还没在追踪。 */
+export function addAccount(db: DB, account: { id: string; username: string; displayName: string }): void {
+  db.prepare("INSERT INTO accounts (account_id, username, display_name) VALUES (?, ?, ?)").run(account.id, account.username, account.displayName);
+}
+
 export function accountExists(db: DB, accountId: string): boolean {
   return db.prepare("SELECT 1 FROM accounts WHERE account_id = ?").get(accountId) !== undefined;
 }

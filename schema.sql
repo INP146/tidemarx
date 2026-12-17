@@ -2,7 +2,7 @@
 -- 第一版发布前没有迁移链：直接改这个文件，开发用的数据库删掉重建（db.ts 会拒绝打开结构对不上的库）。
 -- 第一版发布后按 docs/data-versioning.md：发布的版本冻结一份结构，相邻版本之间写迁移步骤。
 
--- 被追踪的账号（自己能登录的号）。资料取自最近一次快照。
+-- 被追踪的账号：导入归档时写入，或者按 handle 添加（还没有快照，第一次采集作为基线）。资料取自最近一次快照。
 CREATE TABLE accounts (
   account_id   TEXT PRIMARY KEY,            -- X 的用户 ID，超过 2^53，按字符串存
   username     TEXT NOT NULL,

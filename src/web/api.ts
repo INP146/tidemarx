@@ -66,6 +66,10 @@ export const errorMessage = (e: unknown) => (e instanceof Error ? e.message : St
 /** 数据版本：每导入一次加一，读数据的页面据此重新请求。 */
 export const DataVersion = createContext(0);
 
+/** 数据变了（导入、确认试跑、添加账号之后），让读数据的页面重新请求（由外壳提供）。 */
+export const DataChanged = createContext<() => void>(() => {});
+export const useDataChanged = () => useContext(DataChanged);
+
 /** 打开文件选择框，导入一份归档（由外壳提供）。 */
 export const StartImport = createContext<() => void>(() => {});
 export const useStartImport = () => useContext(StartImport);
