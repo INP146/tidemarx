@@ -2403,10 +2403,6 @@ p {
     min-height: 56px;
   }
 
-  .x-header .x-outline-button span {
-    display: none;
-  }
-
   .x-list-head {
     display: none;
   }

@@ -1,7 +1,7 @@
 import { Select } from "@base-ui/react/select";
 import { useRef, useState, type ReactNode } from "react";
 import type { IconType } from "react-icons";
-import { FiBarChart2, FiCalendar, FiCheck, FiChevronDown, FiExternalLink, FiTrendingUp, FiX } from "react-icons/fi";
+import { FiBarChart2, FiCalendar, FiCheck, FiChevronDown, FiTrendingUp, FiX } from "react-icons/fi";
 import { Link } from "wouter";
 import type { AccountSummary, SnapshotChanges } from "../../shared/api";
 import type { RelationKind } from "../../shared/snapshot";
@@ -54,12 +54,6 @@ export function AccountHeader({ account, section, back }: { account: AccountSumm
         </>
       }
       back={back}
-      actions={
-        <a className="x-outline-button" href={`https://x.com/${account.username}`} target="_blank" rel="noreferrer" title="在 X 上打开">
-          <span>在 X 上打开</span>
-          <FiExternalLink />
-        </a>
-      }
     />
   );
 }
