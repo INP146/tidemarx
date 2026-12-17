@@ -1,6 +1,6 @@
 """入口：python -m tidemarx_worker --socket <路径> --data <目录>。
 
-- 由 Node 启动和监视（src/server/workerProcess.ts），不单独运行。命令行参数是两者之间的内部约定：
+- 由 Node 启动和监视（src/server/worker/workerProcess.ts），不单独运行。命令行参数是两者之间的内部约定：
   路径由 Node 按家目录算好传进来（src/server/paths.ts），这里不自己推布局。
 - 只监听一个 Unix socket（--socket），不监听任何 TCP 端口。
 - 谁能连上 socket 由它所在的目录决定：uvicorn 会把 socket 文件本身设成 0666，所以目录必须只有本用户能进，

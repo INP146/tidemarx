@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { queryStatus, type ServerStatus } from "./control";
-import { CODE_ROOT, type Paths } from "./paths";
+import { CODE_ROOT, type Paths } from "../paths";
 import { readReleaseInfo } from "./releaseInfo";
 import { serviceManager } from "./service";
 

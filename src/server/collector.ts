@@ -18,7 +18,7 @@ import { type Snapshot, snapshotSchema } from "../shared/snapshot";
 import type { DB } from "./db";
 import { saveProfiles } from "./profiles";
 import { accountExists, ImportRejected, importSnapshot, listAccounts, previewSnapshot } from "./store";
-import { type CollectResult, type WorkerClient, type WorkerLogin, WorkerRejected, WorkerUnreachable } from "./worker";
+import { type CollectResult, type WorkerClient, type WorkerLogin, WorkerRejected, WorkerUnreachable } from "./worker/worker";
 
 // 自动采集：设置、试跑、确认、定时采集。设计见 docs/architecture.md「以后的数据源」。
 // 比对和写入都交给 store（previewSnapshot / importSnapshot），这里不另算变化。

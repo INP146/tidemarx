@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 import { queryStatus, type ServerStatus } from "./control";
-import type { Paths } from "./paths";
+import type { Paths } from "../paths";
 import { readReleaseInfo, refuseInDevelopment } from "./releaseInfo";
 import { type ServiceManager, serviceManager } from "./service";
 

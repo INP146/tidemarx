@@ -3,8 +3,8 @@ import type { Snapshot } from "../shared/snapshot";
 import { type Collector, CollectorError, countMatches, createCollector, nextRunAt } from "./collector";
 import { type DB, openDatabase } from "./db";
 import { importSnapshot, listSnapshots } from "./store";
-import { FakeWorker, selfLogin } from "./testing/fakeWorker";
-import type { CollectResult } from "./worker";
+import { FakeWorker, selfLogin } from "./worker/testing/fakeWorker";
+import type { CollectResult } from "./worker/worker";
 
 const ME = "100";
 let db: DB;

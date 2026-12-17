@@ -3,17 +3,17 @@ import path from "node:path";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
-import { createApi } from "./app";
-import { createAuth } from "./auth";
-import { createCollector } from "./collector";
-import { createProfiles } from "./profiles";
-import { openDatabase } from "./db";
+import { createApi } from "../app";
+import { createAuth } from "../auth";
+import { createCollector } from "../collector";
+import { createProfiles } from "../profiles";
+import { openDatabase } from "../db";
 import { type Config, ConfigError, readConfig } from "./config";
 import { AlreadyRunning, ControlError, type ControlServer, listenControl } from "./control";
-import { CODE_ROOT, type Paths, WEB_DIR, WORKER_PYTHON } from "./paths";
+import { CODE_ROOT, type Paths, WEB_DIR, WORKER_PYTHON } from "../paths";
 import { readReleaseInfo } from "./releaseInfo";
-import { httpWorker } from "./worker";
-import { superviseWorker } from "./workerProcess";
+import { httpWorker } from "../worker/worker";
+import { superviseWorker } from "../worker/workerProcess";
 
 // tidemarx start：在前台运行服务（网页和 API，带起采集服务）。设计见 docs/install.md“统一的命令”。
 

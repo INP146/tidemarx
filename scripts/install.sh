@@ -164,7 +164,7 @@ fi
 
 # ---- 7. 只留当前和上一个版本（回退用）、正在运行的服务用的版本，以及它们用到的 Node、uv ----
 # 服务按真实路径加载代码，current 换了它还在用原来的目录；删了它，页面和 worker 都会坏掉（连续更新两次而不重启时）。
-# 经控制 socket 问它的代码目录（src/server/control.ts）；回答了却说不出来（更早的版本），就这次不清理。
+# 经控制 socket 问它的代码目录（src/server/commands/control.ts）；回答了却说不出来（更早的版本），就这次不清理。
 keep_versions="versions/$version"
 [ -n "$previous" ] && keep_versions="$keep_versions $previous"
 RT_MANIFEST="$dest/runtime.env"

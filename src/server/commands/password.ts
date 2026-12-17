@@ -1,8 +1,8 @@
 import readline from "node:readline";
 import { Writable } from "node:stream";
-import { createAuth, hashPassword, MIN_PASSWORD_LENGTH } from "./auth";
-import { openDatabase } from "./db";
-import type { Paths } from "./paths";
+import { createAuth, hashPassword, MIN_PASSWORD_LENGTH } from "../auth";
+import { openDatabase } from "../db";
+import type { Paths } from "../paths";
 
 // tidemarx password：设置或重设网页的登录密码（设计见 docs/architecture.md「登录」）。
 // 只能在服务器上运行，网页上不能设密码。重设后已有的登录全部失效。服务运行着也可以执行。

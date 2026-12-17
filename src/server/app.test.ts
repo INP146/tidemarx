@@ -5,7 +5,7 @@ import { createAuth } from "./auth";
 import { createCollector } from "./collector";
 import { createProfiles } from "./profiles";
 import { type DB, openDatabase } from "./db";
-import { FakeWorker, selfLogin } from "./testing/fakeWorker";
+import { FakeWorker, selfLogin } from "./worker/testing/fakeWorker";
 
 let db: DB;
 let worker: FakeWorker;

@@ -4,8 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { queryStatus } from "./control";
-import { type Paths, resolveHome } from "./paths";
-import type { ServiceAction } from "./cli";
+import { type Paths, resolveHome } from "../paths";
+import type { ServiceAction } from "../cli";
 import { readReleaseInfo, refuseInDevelopment } from "./releaseInfo";
 
 // tidemarx service install|uninstall|restart：把服务装成当前用户的后台服务（设计见 docs/install.md“统一的命令”）。

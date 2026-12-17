@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type DB, openDatabase } from "./db";
 import { createProfiles, type Profiles, REFRESH_MS, RETRY_MS, saveProfiles } from "./profiles";
-import { FakeWorker } from "./testing/fakeWorker";
-import type { WorkerProfile } from "./worker";
+import { FakeWorker } from "./worker/testing/fakeWorker";
+import type { WorkerProfile } from "./worker/worker";
 
 let db: DB;
 let worker: FakeWorker;

@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { type CollectProgress, handleSchema, proxySchema, type XCookies, xCookiesSchema } from "../shared/collector";
-import { userIdSchema } from "../shared/userId";
-import { type RawResponse, sendOverSocket } from "./unixHttp";
+import { type CollectProgress, handleSchema, proxySchema, type XCookies, xCookiesSchema } from "../../shared/collector";
+import { userIdSchema } from "../../shared/userId";
+import { type RawResponse, sendOverSocket } from "../unixHttp";
 
 // Node 访问 Python worker（twscrape）的唯一入口。worker 只监听一个 Unix socket（所在目录只有本用户能进），只由 Node 访问；
 // 不监听 TCP 端口，所以本机别的用户的程序调不到它（见 collector/src/tidemarx_worker/__main__.py、docs/install.md）。

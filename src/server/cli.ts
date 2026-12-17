@@ -62,17 +62,17 @@ async function run(parsed: Exclude<Parsed, { help: true } | { error: string }>):
   // 各命令按需加载：status、password 不必加载服务端的全部代码。
   switch (parsed.command) {
     case "start":
-      return (await import("./start")).start(paths);
+      return (await import("./commands/start")).start(paths);
     case "password":
-      return (await import("./password")).password(paths);
+      return (await import("./commands/password")).password(paths);
     case "status":
-      return (await import("./status")).status(paths);
+      return (await import("./commands/status")).status(paths);
     case "service":
-      return (await import("./service")).service(paths, parsed.action, { ifInstalled: parsed.ifInstalled });
+      return (await import("./commands/service")).service(paths, parsed.action, { ifInstalled: parsed.ifInstalled });
     case "update":
-      return (await import("./update")).update(paths, parsed.version);
+      return (await import("./commands/update")).update(paths, parsed.version);
     case "uninstall":
-      return (await import("./uninstall")).uninstall(paths, { purge: parsed.purge, yes: parsed.yes });
+      return (await import("./commands/uninstall")).uninstall(paths, { purge: parsed.purge, yes: parsed.yes });
   }
 }
 

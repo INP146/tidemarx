@@ -2,7 +2,7 @@ import fs from "node:fs";
 import { createServer, type Server } from "node:http";
 import path from "node:path";
 import { z } from "zod";
-import { sendOverSocket } from "./unixHttp";
+import { sendOverSocket } from "../unixHttp";
 
 // 服务的控制 socket（家目录里的 run/server.sock），设计见 docs/install.md“统一的命令”。两个用处：
 // - 单实例锁：同一个家目录同时只能有一个服务，否则两个 Node 写同一个库、两个 worker 抢同一个 socket。

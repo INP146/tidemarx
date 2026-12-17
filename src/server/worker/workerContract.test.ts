@@ -20,7 +20,7 @@ import {
 // 和 worker 的契约测试：collector/contract/ 里的每份样例，这边的 zod schema 和 worker 的 pydantic 模型
 // （collector/tests/test_contract.py）都必须给出同样的结论。加消息时两边都要登记，漏了哪边测试就失败。
 
-const CONTRACT_DIR = path.join(import.meta.dirname, "../../collector/contract");
+const CONTRACT_DIR = path.join(import.meta.dirname, "../../../collector/contract");
 
 const SCHEMAS: Record<string, z.ZodType> = {
   "health.json": workerHealthSchema,

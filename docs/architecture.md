@@ -29,7 +29,7 @@
 只有一个用户、一个密码，没有注册和用户名。实现在 `src/server/auth.ts`，登录页是 `src/web/pages/Login.tsx`。
 
 - **为什么自己做，不只靠 Cloudflare Access**：Access 只在走 Cloudflare 时才有，Node 也分不出请求有没有经过它（cloudflared 同样从本机连进来），Tunnel 的 hostname 漏配了 Access 策略，整个站就敞开了。要能部署到公网服务器、直接走公网出口，网页就得自己挡住。代价：在 Access 后面时要登录两次。
-- **密码只能在服务器上设**：`tidemarx password`（`src/server/password.ts`；开发时 `npm run tidemarx -- password`）。终端里输入两次、不回显；不是终端时从标准输入读第一行，至少 8 个字符。网页上不能设密码，也不能改：部署到公网后，“第一个打开页面的人设密码”会被别人抢先。没设密码时谁也登录不了，后端启动时打一条警告，登录页提示去执行这条命令。服务运行着也可以执行。
+- **密码只能在服务器上设**：`tidemarx password`（`src/server/commands/password.ts`；开发时 `npm run tidemarx -- password`）。终端里输入两次、不回显；不是终端时从标准输入读第一行，至少 8 个字符。网页上不能设密码，也不能改：部署到公网后，“第一个打开页面的人设密码”会被别人抢先。没设密码时谁也登录不了，后端启动时打一条警告，登录页提示去执行这条命令。服务运行着也可以执行。
 - **密码哈希**用 Node 自带的 scrypt，参数取 OWASP Password Storage Cheat Sheet 的下限（N=2^17、r=8、p=1，每次约 128MB 内存、几百毫秒）。哈希写成 `scrypt$N$r$p$salt$hash`，参数跟着哈希走，以后调高参数时旧哈希照样能验证。不引入 argon2：它是原生模块，部署时多一个要编译的东西，scrypt 在 OWASP 的推荐里排第二，对单用户足够。
 - **会话**照 OWASP Session Management 和 Lucia 的会话指南：登录成功后发一个 32 字节的随机令牌，放在 HttpOnly、SameSite=Lax 的 cookie 里；库里（`auth_sessions`）只存令牌的 SHA-256，库泄露了也拿不到能用的令牌。30 天不用就过期；剩余有效期不到一半时，用一次就延回 30 天（不必每个请求都写库）。改密码时删掉全部会话，所有设备都要重新登录。退出只删当前这个会话。
   - 生产环境（`NODE_ENV=production`）cookie 带 Secure，名字用 `__Host-` 前缀（只能由本站以 HTTPS 设置，不能带 Domain）。所以生产模式必须经 HTTPS 访问（Tunnel 或反向代理）；开发时是 http://localhost，不带 Secure。
@@ -218,14 +218,14 @@ Python worker（Node 的子进程，由 Node 启动和重启；只监听本用�
 - worker 放在本仓库 `collector/` 下，自带 `pyproject.toml` 和 `uv.lock`（Python 版本见 `collector/.python-version`，用 uv 管理）。HTTP 层用 FastAPI + uvicorn，只监听一个 Unix socket，不开 TCP 端口，位置是家目录里的 `run/worker.sock`（家目录见 `docs/install.md`“家目录”）。
   - **为什么是 socket**：TCP 的 127.0.0.1 本机任何用户的程序都能连，worker 又不认证，别人就能借采集账号发请求、换掉 cookie。Unix socket 的访问由文件权限决定，不用另做认证。uvicorn 会把 socket 文件设成 0666，所以真正起作用的是所在目录：worker 启动前检查目录属于当前用户、权限不含组和其他人（新建时设成 700，已有的目录不替用户改，只报错），并把 umask 设成 077。
   - 同一个 socket 上已经有 worker 在听就拒绝启动；上次没清掉的 socket 文件（连不上）直接删掉。路径超过系统上限（macOS 103 字节、Linux 107 字节）时启动报错。
-  - Node 用自带的 `node:http`（`socketPath`）发请求，不用全局 `fetch`：它要连 socket 得另装 undici，和 Node 内置的那份版本不一定一致。协议以 `src/server/worker.ts` 的 zod schema 为准，Python 端在 `collector/src/tidemarx_worker/protocol.py` 用 pydantic 写对应的模型（JSON 里是 camelCase）。
-- **契约测试**：`collector/contract/` 里每条消息一份 JSON 样例，分合法（`valid`）和非法（`invalid`，每条写明原因）。`src/server/workerContract.test.ts`（zod）和 `collector/tests/test_contract.py`（pydantic）都必须接受全部合法样例、拒绝全部非法样例；两边都核对“每个样例文件都有对应的 schema”，加消息时漏了哪边就失败。worker 发出去的消息另外做往返检查：pydantic 读进来再输出必须和样例逐字一致。
+  - Node 用自带的 `node:http`（`socketPath`）发请求，不用全局 `fetch`：它要连 socket 得另装 undici，和 Node 内置的那份版本不一定一致。协议以 `src/server/worker/worker.ts` 的 zod schema 为准，Python 端在 `collector/src/tidemarx_worker/protocol.py` 用 pydantic 写对应的模型（JSON 里是 camelCase）。
+- **契约测试**：`collector/contract/` 里每条消息一份 JSON 样例，分合法（`valid`）和非法（`invalid`，每条写明原因）。`src/server/worker/workerContract.test.ts`（zod）和 `collector/tests/test_contract.py`（pydantic）都必须接受全部合法样例、拒绝全部非法样例；两边都核对“每个样例文件都有对应的 schema”，加消息时漏了哪边就失败。worker 发出去的消息另外做往返检查：pydantic 读进来再输出必须和样例逐字一致。
 - **两边的严格程度**：pydantic 用 strict（不把 `"3"` 当整数、不把时间戳当时间）且不允许多余字段，正则用默认的 Rust 引擎（`$` 和 JS 一样只匹配末尾）。Node 的请求体用 `z.strictObject`，发出前按协议重新组装再校验（cookie 只取两项）；Node 读响应时忽略多余字段，worker 以后加字段不会让 Node 失败。唯一有意的不一致是登录状态：Node 把不认识的状态当作失效（`worker.test.ts` 覆盖），这条不放进契约样例。
 - 进程由 launchd 或 systemd 托管，和 Node 进程一样。worker 没起来时网页照常可用，只是不能采集、不能查资料。
 
 ### Node 这边的实现
 
-- **worker 协议**只在 `src/server/worker.ts` 定义（`/health`、`/logins`、`/collect`），请求和响应都用 zod 校验，和 worker 的一致性靠契约测试（见上）。不认识的登录状态当作失效，不让整个列表解析失败。采集是后台任务：`POST /collect` 立刻返回任务 ID，`httpWorker.collect` 每 10 秒查一次进度，拿到整份列表才返回，对 `collector.ts` 仍是“给账号、拿列表”。查进度时连不上 worker 连续 6 次（约 1 分钟）才放弃；查到 404（worker 重启过，任务没了）就记为失败。连接方式见上（Unix socket）。
+- **worker 协议**只在 `src/server/worker/worker.ts` 定义（`/health`、`/logins`、`/collect`），请求和响应都用 zod 校验，和 worker 的一致性靠契约测试（见上）。不认识的登录状态当作失效，不让整个列表解析失败。采集是后台任务：`POST /collect` 立刻返回任务 ID，`httpWorker.collect` 每 10 秒查一次进度，拿到整份列表才返回，对 `collector.ts` 仍是“给账号、拿列表”。查进度时连不上 worker 连续 6 次（约 1 分钟）才放弃；查到 404（worker 重启过，任务没了）就记为失败。连接方式见上（Unix socket）。
 - **采集账号只存在 worker 里**，Node 不存：用途由它属于哪个池决定，self 池的账号就是它要采集的账号（`role.accountId = userId`）。删掉一个被追踪账号自己的登录，它的自动采集一起关掉。
 - **自动采集的状态存在 `auto_collect` 和 `collect_runs`**（`schema.sql`）：
   - `auto_collect`：每个账号的间隔、随机浮动、阶段（off / trial / on）、下次采集时间。没有这一行就是关闭。

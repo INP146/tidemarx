@@ -1,4 +1,4 @@
-import type { CollectProgress, XCookies } from "../../shared/collector";
+import type { CollectProgress, XCookies } from "../../../shared/collector";
 import {
   type AddLoginRequest,
   type CollectResult,

@@ -1,6 +1,6 @@
 import type { BioLink, ProfilesResponse, UserProfile } from "../shared/api";
 import type { DB } from "./db";
-import { LOOKUP_BATCH, type WorkerClient, type WorkerProfile, WorkerRejected, WorkerUnreachable } from "./worker";
+import { LOOKUP_BATCH, type WorkerClient, type WorkerProfile, WorkerRejected, WorkerUnreachable } from "./worker/worker";
 
 // 用户的资料（名字、头像、简介）。设计见 docs/architecture.md「名字、头像等资料」。
 // - 采集时列表接口顺带返回每个人的资料，collector 拿到就存（saveProfiles）。

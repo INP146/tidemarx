@@ -1,5 +1,5 @@
 """和 Node 的契约测试：collector/contract/ 里的每份样例，这边的 pydantic 模型和 Node 的 zod schema
-（src/server/workerContract.test.ts）都必须给出同样的结论。加消息时两边都要登记，漏了哪边测试就失败。"""
+（src/server/worker/workerContract.test.ts）都必须给出同样的结论。加消息时两边都要登记，漏了哪边测试就失败。"""
 
 import json
 from pathlib import Path

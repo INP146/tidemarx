@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { Paths } from "./paths";
+import type { Paths } from "../paths";
 import { readReleaseInfo, refuseInDevelopment } from "./releaseInfo";
 
 // tidemarx update [--version X.Y.Z]：下载那个版本（默认最新的正式版）的安装脚本并运行。更新和重新安装走同一段代码

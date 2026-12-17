@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { z } from "zod";
-import { RELEASE_FILE } from "./paths";
+import { RELEASE_FILE } from "../paths";
 
 // 发布物里的 release.json（由 scripts/release.ts 的 build 写入）：版本、提交、GitHub 仓库。
 // 开发时没有这个文件。“是不是开发环境”只在这里判断（AGENTS.md“平台与运行环境”）：

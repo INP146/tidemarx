@@ -18,7 +18,7 @@ function favicon(): Plugin {
   };
 }
 
-// 开发时 Vite 只管前端，/api 转发给 tsx watch 跑的 Node 服务（端口见 src/server/start.ts）。
+// 开发时 Vite 只管前端，/api 转发给 tsx watch 跑的 Node 服务（端口见 src/server/commands/start.ts）。
 export default defineConfig({
   plugins: [react(), favicon()],
   build: { outDir: "dist/web", emptyOutDir: true },

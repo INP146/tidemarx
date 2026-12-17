@@ -4,7 +4,7 @@ import { type Auth, createAuth, hashPassword, verifyPassword } from "./auth";
 import { createCollector } from "./collector";
 import { type DB, openDatabase } from "./db";
 import { createProfiles } from "./profiles";
-import { FakeWorker } from "./testing/fakeWorker";
+import { FakeWorker } from "./worker/testing/fakeWorker";
 
 // 测试里用小参数，免得每次哈希都要几百毫秒；参数写在哈希里，验证时照样按哈希里的算。
 const FAST = { N: 2 ** 10, r: 8, p: 1 };

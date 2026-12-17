@@ -1,5 +1,5 @@
-"""和 Node 之间的协议。以 src/server/worker.ts 的 zod schema 为准，这里照着写；
-两边用同一份 JSON 样例（collector/contract/）做契约测试（tests/test_contract.py 和 src/server/workerContract.test.ts）。
+"""和 Node 之间的协议。以 src/server/worker/worker.ts 的 zod schema 为准，这里照着写；
+两边用同一份 JSON 样例（collector/contract/）做契约测试（tests/test_contract.py 和 src/server/worker/workerContract.test.ts）。
 
 - 字段在 JSON 里是 camelCase，这里写 snake_case。
 - strict：不做类型转换（"3" 不算整数，时间戳不算时间），和 zod 一致。

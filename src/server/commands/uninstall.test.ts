@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import type { ServerStatus } from "./control";
-import { homePaths, type Paths } from "./paths";
+import { homePaths, type Paths } from "../paths";
 import type { ServiceManager } from "./service";
 import { looksLikeHome, uninstall, type UninstallDeps } from "./uninstall";
 

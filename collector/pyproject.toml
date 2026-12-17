@@ -1,5 +1,5 @@
 # tidemarx 的采集 worker：twscrape + 一个只监听 Unix socket 的 HTTP 服务，只由 Node 后端访问。
-# 设计见 ../docs/architecture.md“以后的数据源”，协议以 ../src/server/worker.ts 为准。
+# 设计见 ../docs/architecture.md“以后的数据源”，协议以 ../src/server/worker/worker.ts 为准。
 #
 # 版本固定（uv.lock 带哈希，一起提交）：
 # - twscrape：跟着上游 release 主动升级，不低于 0.21.0（0.18.0 修了空页停止翻页、0.21.0 加了跨页去重）。

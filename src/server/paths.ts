@@ -26,7 +26,7 @@ export interface Paths {
 
 /**
  * 代码的根目录：开发时是仓库，安装后是 versions/<版本>/。和家目录无关。
- * 这个文件开发时在 src/server/，发布物里打包进 dist/server/，两处到根目录的层数相同（见 vite.server.config.ts）。
+ * 这个文件开发时在 src/server/，发布物里打包进 dist/server/，两处到根目录的层数相同（见 vite.server.config.ts），所以它要留在 src/server/ 顶层。
  * 代码目录里的位置只在这里算。
  */
 export const CODE_ROOT = path.resolve(import.meta.dirname, "../..");

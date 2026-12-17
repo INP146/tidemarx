@@ -1,4 +1,4 @@
-"""HTTP 接口。协议以 src/server/worker.ts 为准，模型在 protocol.py；出错时返回 4xx/5xx 和 {message}（给用户看的中文）。"""
+"""HTTP 接口。协议以 src/server/worker/worker.ts 为准，模型在 protocol.py；出错时返回 4xx/5xx 和 {message}（给用户看的中文）。"""
 
 from importlib.metadata import version
 from typing import Annotated
