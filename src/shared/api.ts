@@ -18,7 +18,7 @@ export const relationListSchema = z.enum(["follower", "following", "mutual", "se
 export type RelationList = z.infer<typeof relationListSchema>;
 
 /**
- * 某个人在某一时刻和账号的关系，四种互不重叠：互关、只有对方关注我、只有我关注对方、都没有。
+ * 某个人在某一时刻和账号的关系，四种互不重叠：互关、只有对方关注我、只有我关注对方、互不关注。
  * “出现过”列表按它筛选：过去（每次快照之后有过的状态，含现在）和现在各勾几种。
  */
 export const relationStateSchema = z.enum(["mutual", "follower", "following", "none"]);

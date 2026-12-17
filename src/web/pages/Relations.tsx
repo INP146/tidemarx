@@ -19,7 +19,7 @@ const STATE_OPTIONS: readonly { value: RelationState; label: string }[] = [
   { value: "mutual", label: "互关" },
   { value: "follower", label: "只关注我" },
   { value: "following", label: "只被我关注" },
-  { value: "none", label: "都没有" },
+  { value: "none", label: "互不关注" },
 ];
 const STATES = STATE_OPTIONS.map((o) => o.value);
 
