@@ -18,7 +18,7 @@ import { errorMessage, sendJson } from "../../api";
 import { Deltas, KIND_LABEL } from "../../components";
 import { formatCount, formatDate, formatTime } from "../../format";
 import { AccountAvatar } from "../../profiles";
-import { DeleteAccountDialog } from "./addAccountDialog";
+import { DeleteAccountDialog } from "./deleteAccountDialog";
 import { Notice } from "./parts";
 
 const INTERVAL_ITEMS = COLLECT_INTERVALS.map((h) => ({ value: h, label: `每 ${h} 小时` }));

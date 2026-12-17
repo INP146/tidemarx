@@ -1,5 +1,5 @@
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
-import { FiBell, FiCheck, FiHome, FiList, FiLogOut, FiMoreHorizontal, FiSettings, FiUpload, FiUsers, FiX } from "react-icons/fi";
+import { FiBell, FiCheck, FiHome, FiList, FiLogOut, FiMoreHorizontal, FiSettings, FiUserPlus, FiUsers, FiX } from "react-icons/fi";
 import { Link, useLocation } from "wouter";
 import type { AccountSummary } from "../../shared/api";
 import { errorMessage, logout } from "../api";
@@ -12,7 +12,8 @@ interface NavProps {
   accounts: AccountSummary[];
   current?: AccountSummary;
   importing: boolean;
-  onImport: () => void;
+  /** 打开“追踪一个账号”（按 handle 添加，或者导入归档）。 */
+  onTrack: () => void;
 }
 
 /** 导航：当前账号下的几个视图，加上和账号无关的任务和设置。 */
@@ -35,7 +36,7 @@ function useSections(current?: AccountSummary) {
 
 const displayName = (a: AccountSummary) => a.displayName || a.username;
 
-export function Sidebar({ accounts, current, importing, onImport }: NavProps) {
+export function Sidebar({ accounts, current, importing, onTrack }: NavProps) {
   const sections = useSections(current);
   const [menuOpen, setMenuOpen] = useState(false);
   const [location] = useLocation();
@@ -67,18 +68,25 @@ export function Sidebar({ accounts, current, importing, onImport }: NavProps) {
               </Link>
             ))}
           </nav>
-          <button type="button" className="x-post-button" disabled={importing} onClick={onImport} title="导入归档">
-            <FiUpload />
-            <span>{importing ? "导入中…" : "导入归档"}</span>
+          <button type="button" className="x-post-button" disabled={importing} onClick={onTrack} title="追踪账号">
+            <FiUserPlus />
+            <span>{importing ? "导入中…" : "追踪账号"}</span>
           </button>
-          <p className="x-side-note">导入时只在浏览器里读出 ID 列表上传，私信等内容不离开浏览器。</p>
+          <p className="x-side-note">按 handle 添加公开账号，或者导入自己的归档。</p>
         </div>
 
         {current && (
           <div className="x-account-wrap" ref={menu}>
             {menuOpen && (
               <div className="x-menu">
-                <AccountMenu accounts={accounts} current={current} onImport={onImport} />
+                <AccountMenu
+                  accounts={accounts}
+                  current={current}
+                  onTrack={() => {
+                    setMenuOpen(false);
+                    onTrack();
+                  }}
+                />
               </div>
             )}
             <button type="button" className="x-account" onClick={() => setMenuOpen((o) => !o)} aria-expanded={menuOpen}>
@@ -96,8 +104,8 @@ export function Sidebar({ accounts, current, importing, onImport }: NavProps) {
   );
 }
 
-/** 切换账号，或者导入另一份归档（侧边栏菜单和手机抽屉共用）。 */
-function AccountMenu({ accounts, current, onImport }: { accounts: AccountSummary[]; current?: AccountSummary; onImport: () => void }) {
+/** 切换账号，或者追踪另一个账号（侧边栏的账号菜单）。 */
+function AccountMenu({ accounts, current, onTrack }: { accounts: AccountSummary[]; current?: AccountSummary; onTrack: () => void }) {
   return (
     <>
       {accounts.map((a) => (
@@ -111,8 +119,8 @@ function AccountMenu({ accounts, current, onImport }: { accounts: AccountSummary
         </Link>
       ))}
       <div className="x-menu-sep" />
-      <button type="button" className="x-menu-action" onClick={onImport}>
-        导入一份归档
+      <button type="button" className="x-menu-action" onClick={onTrack}>
+        追踪另一个账号
       </button>
       <button type="button" className="x-menu-action" onClick={() => logout().catch((e: unknown) => alert(errorMessage(e)))}>
         退出登录
@@ -121,8 +129,8 @@ function AccountMenu({ accounts, current, onImport }: { accounts: AccountSummary
   );
 }
 
-/** 手机上：顶栏（头像打开抽屉：当前账号、带文字的导航、导入、切换账号、退出登录）+ 底部导航。 */
-export function MobileBars({ accounts, current, importing, onImport, topbar }: NavProps & { topbar: RefObject<HTMLElement | null> }) {
+/** 手机上：顶栏（头像打开抽屉：当前账号、带文字的导航、追踪账号、切换账号、退出登录）+ 底部导航。 */
+export function MobileBars({ accounts, current, importing, onTrack, topbar }: NavProps & { topbar: RefObject<HTMLElement | null> }) {
   const sections = useSections(current);
   const [drawer, setDrawer] = useState(false);
   const [location] = useLocation();
@@ -199,9 +207,17 @@ export function MobileBars({ accounts, current, importing, onImport, topbar }: N
                 </Link>
               ))}
             </nav>
-            <button type="button" className="x-post-button" disabled={importing} onClick={onImport}>
-              <FiUpload />
-              <span>{importing ? "导入中…" : "导入归档"}</span>
+            <button
+              type="button"
+              className="x-post-button"
+              disabled={importing}
+              onClick={() => {
+                setDrawer(false);
+                onTrack();
+              }}
+            >
+              <FiUserPlus />
+              <span>{importing ? "导入中…" : "追踪账号"}</span>
             </button>
             {accounts.length > 1 && (
               <div className="x-drawer-accounts">

@@ -2,17 +2,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import type { AccountSummary } from "../../shared/api";
 import { RightRail } from "../aside";
-import { DataChanged, errorMessage, StartImport, uploadSnapshot, useApi } from "../api";
+import { DataChanged, errorMessage, StartTracking, uploadSnapshot, useApi } from "../api";
 import { restoreScroll } from "../history";
 import { useCollapsingTopbar } from "./collapsingTopbar";
 import { ImportToast, type ImportState, readZip } from "./importArchive";
 import { MobileBars, Sidebar } from "./nav";
 import { Accounts, Routes } from "./routes";
+import { TrackAccountDialog } from "./trackAccount";
 
-/** 外壳：左边导航（手机上是顶栏、底部导航和抽屉）、内容区、账号页的右栏，以及导入归档。 */
+/** 外壳：左边导航（手机上是顶栏、底部导航和抽屉）、内容区、账号页的右栏，以及追踪账号（按 handle 添加、导入归档）。 */
 export function Shell({ onImported }: { onImported: () => void }) {
   const accounts = useApi<AccountSummary[]>("/accounts");
   const [imp, setImp] = useState<ImportState>({ status: "idle" });
+  const [tracking, setTracking] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const content = useRef<HTMLElement>(null);
   const shell = useRef<HTMLDivElement>(null);
@@ -52,17 +54,18 @@ export function Shell({ onImported }: { onImported: () => void }) {
     }
   };
   const pickFile = useCallback(() => fileInput.current?.click(), []);
+  const startTracking = useCallback(() => setTracking(true), []);
   const closeToast = useCallback(() => setImp({ status: "idle" }), []);
   const importing = imp.status === "working";
 
   return (
     <Accounts.Provider value={accounts}>
       <DataChanged.Provider value={onImported}>
-        <StartImport.Provider value={pickFile}>
+        <StartTracking.Provider value={startTracking}>
           {/* 账号相关的页面是三栏（右栏见 ../aside.tsx），任务、设置等是两栏；两种主区总宽一样，换页时主栏不跳。 */}
           <div ref={shell} className={aside ? "x-shell has-aside" : "x-shell"}>
-            <Sidebar accounts={list} current={current} importing={importing} onImport={pickFile} />
-            <MobileBars accounts={list} current={current} importing={importing} onImport={pickFile} topbar={topbar} />
+            <Sidebar accounts={list} current={current} importing={importing} onTrack={startTracking} />
+            <MobileBars accounts={list} current={current} importing={importing} onTrack={startTracking} topbar={topbar} />
             <main className="x-content" ref={content}>
               <Routes />
             </main>
@@ -78,8 +81,20 @@ export function Shell({ onImported }: { onImported: () => void }) {
               e.target.value = "";
             }}
           />
+          <TrackAccountDialog
+            open={tracking}
+            onOpenChange={setTracking}
+            importing={importing}
+            onImport={pickFile}
+            onAdded={(account) => {
+              setTracking(false);
+              onImported();
+              // 从设置页添加的留在设置页，接着打开它的自动采集；别处添加的去它的账号页。
+              if (location !== "/settings") navigate(`/accounts/${account.id}`);
+            }}
+          />
           <ImportToast state={imp} onClose={closeToast} />
-        </StartImport.Provider>
+        </StartTracking.Provider>
       </DataChanged.Provider>
     </Accounts.Provider>
   );

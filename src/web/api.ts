@@ -70,9 +70,9 @@ export const DataVersion = createContext(0);
 export const DataChanged = createContext<() => void>(() => {});
 export const useDataChanged = () => useContext(DataChanged);
 
-/** 打开文件选择框，导入一份归档（由外壳提供）。 */
-export const StartImport = createContext<() => void>(() => {});
-export const useStartImport = () => useContext(StartImport);
+/** 打开“追踪一个账号”对话框：按 handle 添加，或者导入归档（由外壳提供）。 */
+export const StartTracking = createContext<() => void>(() => {});
+export const useStartTracking = () => useContext(StartTracking);
 
 export type Loaded<T> = { status: "loading" } | { status: "error"; message: string } | { status: "ok"; data: T };
 

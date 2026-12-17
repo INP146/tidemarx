@@ -2,11 +2,10 @@ import { useEffect, useState } from "react";
 import { FiPlus } from "react-icons/fi";
 import type { AccountSummary } from "../../../shared/api";
 import type { CollectorOverview } from "../../../shared/collector";
-import { errorMessage, logout, useApi, useDataChanged } from "../../api";
+import { errorMessage, logout, useApi, useDataChanged, useStartTracking } from "../../api";
 import { Empty, ErrorBox, Header, Loading, Section } from "../../components";
 import { AutoCollectRow } from "./autoCollect";
 import { LoginRow } from "./logins";
-import { AddAccountDialog } from "./addAccountDialog";
 import { AddLoginDialog } from "./addLoginDialog";
 import { Notice } from "./parts";
 
@@ -61,7 +60,7 @@ function LoginSection() {
 function SettingsBody({ accounts, overview, reload }: { accounts: AccountSummary[]; overview: CollectorOverview; reload: () => void }) {
   const workerUp = overview.worker.status === "ok";
   const [adding, setAdding] = useState(false);
-  const [tracking, setTracking] = useState(false);
+  const startTracking = useStartTracking();
   const dataChanged = useDataChanged();
   // 确认试跑会写入快照：账号的人数、快照数跟着变，外壳的账号列表也要刷新。
   const reloadAll = () => {
@@ -84,7 +83,7 @@ function SettingsBody({ accounts, overview, reload }: { accounts: AccountSummary
       <Section
         title="自动采集"
         aside={
-          <button type="button" className="x-outline-button" onClick={() => setTracking(true)} disabled={!workerUp}>
+          <button type="button" className="x-outline-button" onClick={startTracking}>
             <FiPlus />
             追踪账号
           </button>
@@ -96,7 +95,7 @@ function SettingsBody({ accounts, overview, reload }: { accounts: AccountSummary
           关闭时只靠导入归档。没有归档的公开账号用“追踪账号”按 handle 添加，第一次采集就是起点。默认关闭。
         </p>
         {accounts.length === 0 ? (
-          <Empty>还没有被追踪的账号。导入一份归档，或者用“追踪账号”按 handle 添加一个公开账号。</Empty>
+          <Empty>还没有被追踪的账号。用“追踪账号”导入一份归档，或者按 handle 添加一个公开账号。</Empty>
         ) : (
           <div className="x-list">
             {accounts.map((a) => {
@@ -134,14 +133,6 @@ function SettingsBody({ accounts, overview, reload }: { accounts: AccountSummary
         )}
       </Section>
 
-      <AddAccountDialog
-        open={tracking}
-        onOpenChange={setTracking}
-        onAdded={() => {
-          setTracking(false);
-          reloadAll();
-        }}
-      />
       <AddLoginDialog
         open={adding}
         onOpenChange={setAdding}

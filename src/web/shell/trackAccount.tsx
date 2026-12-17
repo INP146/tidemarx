@@ -1,19 +1,26 @@
-import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { type FormEvent, useEffect, useState } from "react";
 import { FiExternalLink } from "react-icons/fi";
-import type { AccountSummary } from "../../../shared/api";
-import { type AccountPreview, handleSchema, normalizeHandle } from "../../../shared/collector";
-import { errorMessage, sendJson } from "../../api";
-import { xUserUrl } from "../../components";
-import { formatCount, formatTime } from "../../format";
-import { ProfileBio, ProfileMarks, UserAvatar } from "../../profiles";
-import { DialogFrame, Notice } from "./parts";
+import type { AccountSummary } from "../../shared/api";
+import { type AccountPreview, handleSchema, normalizeHandle } from "../../shared/collector";
+import { errorMessage, sendJson } from "../api";
+import { xUserUrl } from "../components";
+import { formatCount, formatTime } from "../format";
+import { DialogFrame, Notice } from "../pages/settings/parts";
+import { ProfileBio, ProfileMarks, UserAvatar } from "../profiles";
 
 /**
- * 按 handle 开始追踪一个账号，分两步：先找出这个人给用户看（本地有资料就用本地的，没有才用小号查 X），
- * 确认是要找的号再追踪（确认时不再请求 X）。追踪后在“自动采集”里打开，第一次采集就是起点。
+ * 追踪一个账号，两条路（见 docs/architecture.md“开始追踪一个账号”）：
+ * - 按 handle：先找出这个人给用户看（本地有资料就用本地的，没有才用小号查 X），确认是要找的号再追踪（确认时不再请求 X）。
+ *   追踪后在设置的“自动采集”里打开，第一次采集就是起点。
+ * - 导入归档：自己的号。归档里写着是谁的号，所以已经在追踪的账号的新归档也从这里导入。
  */
-export function AddAccountDialog(props: { open: boolean; onOpenChange: (open: boolean) => void; onAdded: (account: AccountSummary) => void }) {
+export function TrackAccountDialog(props: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onAdded: (account: AccountSummary) => void;
+  importing: boolean;
+  onImport: () => void;
+}) {
   const [text, setText] = useState("");
   const [preview, setPreview] = useState<AccountPreview | null>(null);
   const [busy, setBusy] = useState(false);
@@ -52,29 +59,56 @@ export function AddAccountDialog(props: { open: boolean; onOpenChange: (open: bo
   return (
     <DialogFrame open={props.open} onOpenChange={props.onOpenChange} title="追踪一个账号">
       {!preview ? (
-        <form className="x-form" onSubmit={lookUp}>
-          <div className="x-field">
-            <label htmlFor="x-track-handle">账号</label>
-            <input
-              id="x-track-handle"
-              className="x-input"
-              spellCheck={false}
-              autoComplete="off"
-              autoCapitalize="off"
-              placeholder="@handle 或 x.com 链接"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-            />
-            {text.trim() && !check.success && <span className="x-field-hint x-text-danger">{check.error.issues[0]?.message}</span>}
-            <span className="x-field-hint muted">先找出这个账号，确认是你要找的再追踪。本地见过它就直接显示，没见过才用小号去 X 上查。</span>
+        <div className="x-form">
+          <form className="x-form" onSubmit={lookUp}>
+            <div className="x-field">
+              <label htmlFor="x-track-handle">按 handle 添加</label>
+              <input
+                id="x-track-handle"
+                className="x-input"
+                spellCheck={false}
+                autoComplete="off"
+                autoCapitalize="off"
+                placeholder="@handle 或 x.com 链接"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+              />
+              {text.trim() && !check.success && <span className="x-field-hint x-text-danger">{check.error.issues[0]?.message}</span>}
+              <span className="x-field-hint muted">
+                任何公开账号都行，第一次自动采集就是起点。先找出这个账号，确认是你要找的再追踪；本地见过它就直接显示，没见过才用小号去 X 上查。
+              </span>
+            </div>
+            {error && <p className="x-form-error">{error}</p>}
+            <div className="x-dialog-actions">
+              <button type="submit" className="x-solid-button" disabled={!check.success || busy}>
+                {busy ? "正在查找…" : "查找"}
+              </button>
+            </div>
+          </form>
+          <div className="x-track-or" role="separator">
+            或者
           </div>
-          {error && <p className="x-form-error">{error}</p>}
-          <div className="x-dialog-actions">
-            <button type="submit" className="x-solid-button" disabled={!check.success || busy}>
-              {busy ? "正在查找…" : "查找"}
+          <div className="x-track-archive">
+            <div className="x-field">
+              <strong>导入归档</strong>
+              <span className="x-field-hint muted">
+                自己的号：X 上“设置 → 你的账号 → 下载数据归档”拿到的 zip。已经在追踪的账号，新归档也从这里导入，和上一次快照比对。
+                只在浏览器里读出关注者和正在关注的 ID 列表上传，私信等内容不离开浏览器。
+              </span>
+            </div>
+            <button
+              type="button"
+              className="x-outline-button"
+              disabled={props.importing}
+              onClick={() => {
+                props.onOpenChange(false);
+                props.onImport();
+              }}
+            >
+              {props.importing ? "导入中…" : "选择 zip"}
             </button>
           </div>
-        </form>
+        </div>
       ) : (
         <div className="x-form">
           <PreviewCard preview={preview} />
@@ -88,14 +122,14 @@ export function AddAccountDialog(props: { open: boolean; onOpenChange: (open: bo
           )}
           {preview.tracked ? (
             <Notice tone="warn" title={`@${preview.profile.username} 已经在追踪了`}>
-              在“自动采集”里能找到它。
+              在设置的“自动采集”里能找到它。
             </Notice>
           ) : preview.profile.protected ? (
             <Notice tone="warn" title="这是锁推账号">
               小号看不到它的列表。追踪后要添加它自己的 cookie，并在“自动采集”里改成用它自己的号；也可以只导入它的归档。
             </Notice>
           ) : (
-            <p className="muted">追踪后在“自动采集”里打开，第一次采集就是追踪的起点；也可以导入它的归档作为起点。</p>
+            <p className="muted">追踪后在设置的“自动采集”里打开，第一次采集就是追踪的起点；也可以导入它的归档作为起点。</p>
           )}
           {error && <p className="x-form-error">{error}</p>}
           <div className="x-dialog-actions">
@@ -142,46 +176,5 @@ function PreviewCard({ preview }: { preview: AccountPreview }) {
         )}
       </div>
     </div>
-  );
-}
-
-/** 不再追踪一个还没有快照的账号（加错了 handle 时用）。有快照的账号后端会拒绝，免得误删数据。 */
-export function DeleteAccountDialog(props: { account: AccountSummary; open: boolean; onOpenChange: (open: boolean) => void; onDone: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    if (props.open) setError(null);
-  }, [props.open]);
-
-  const remove = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      await sendJson("DELETE", `/collector/accounts/${props.account.id}`);
-      props.onDone();
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <AlertDialog.Root open={props.open} onOpenChange={(o) => props.onOpenChange(o)}>
-      <AlertDialog.Portal>
-        <AlertDialog.Backdrop className="x-dialog-backdrop" />
-        <AlertDialog.Popup className="x-dialog x-dialog-small">
-          <AlertDialog.Title className="x-dialog-title">不再追踪 @{props.account.username}？</AlertDialog.Title>
-          <AlertDialog.Description className="muted">它还没有快照，删掉后自动采集设置和采集记录一起清掉。以后想追踪可以再添加。</AlertDialog.Description>
-          {error && <p className="x-form-error">{error}</p>}
-          <div className="x-dialog-actions">
-            <AlertDialog.Close className="x-outline-button">取消</AlertDialog.Close>
-            <button type="button" className="x-solid-button x-danger-button" disabled={busy} onClick={() => void remove()}>
-              不再追踪
-            </button>
-          </div>
-        </AlertDialog.Popup>
-      </AlertDialog.Portal>
-    </AlertDialog.Root>
   );
 }

@@ -78,7 +78,7 @@ function PendingAccount({ account }: { account: AccountSummary }) {
     <>
       <Header title={account.displayName || account.username} subtitle={`@${account.username}`} />
       <Empty>
-        还没有快照。在<Link href="/settings">设置</Link>里打开它的自动采集，第一次采集确认后就是追踪的起点；也可以导入它的归档。
+        还没有快照。在<Link href="/settings">设置</Link>里打开它的自动采集，第一次采集确认后就是追踪的起点；也可以用“追踪账号”导入它的归档。
       </Empty>
     </>
   );
