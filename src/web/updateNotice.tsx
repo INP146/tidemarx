@@ -122,7 +122,7 @@ function UpdateAnnouncement({ open, onOpenChange }: { open: boolean; onOpenChang
             <p>
               正在运行的是 {versionLabel(status.current)}
               {pending.publishedAt && `，新版本发布于 ${formatDate(pending.publishedAt)}`}
-              。在设置页的“版本”里更新，或者以后再说（右上角会一直提示）。
+              。
             </p>
           </AlertDialog.Description>
           {pending.notes && <ReleaseNotes markdown={pending.notes} />}
