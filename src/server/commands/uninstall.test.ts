@@ -37,6 +37,7 @@ function deps(extra: Partial<UninstallDeps> = {}): UninstallDeps {
     file: "/dev/null",
     installed: () => serviceState.installed,
     install: () => {},
+    stop: () => {},
     restart: () => {},
     uninstall: () => {
       serviceState.uninstalled++;

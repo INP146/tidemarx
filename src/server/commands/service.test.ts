@@ -70,7 +70,7 @@ describe("rendering", () => {
 });
 
 describe("launchd", () => {
-  it("writes the agent and bootstraps it; restart and uninstall boot it out first", () => {
+  it("writes the agent and bootstraps it; stop keeps the agent file, restart and uninstall boot it out first", () => {
     const paths = homePaths(path.join(dir, "home"));
     const { run, calls } = fakeRun();
     const m = serviceManager(paths, { platform: "darwin", userHome: dir, uid: 501, run, defaultHome: paths.home });
@@ -86,6 +86,15 @@ describe("launchd", () => {
     m.restart();
     expect(calls.filter((c) => !c.includes(" print "))).toEqual(["launchctl bootout gui/501/tidemarx", `launchctl bootstrap gui/501 ${m.file}`]);
     expect(fs.readFileSync(m.file, "utf8")).toContain("TIDEMARX_SERVICE");
+
+    calls.length = 0;
+    m.stop();
+    expect(calls.filter((c) => !c.includes(" print "))).toEqual(["launchctl bootout gui/501/tidemarx"]);
+    expect(m.installed()).toBe(true);
+    calls.length = 0;
+    m.stop();
+    expect(calls).toEqual(["launchctl print gui/501/tidemarx"]);
+    m.restart();
 
     calls.length = 0;
     m.uninstall();
@@ -124,6 +133,11 @@ describe("systemd", () => {
       "loginctl show-user alice --property=Linger --value",
       "loginctl enable-linger alice",
     ]);
+
+    calls.length = 0;
+    m.stop();
+    expect(calls).toEqual([`systemctl --user stop ${m.name}.service`]);
+    expect(m.installed()).toBe(true);
 
     calls.length = 0;
     m.uninstall();

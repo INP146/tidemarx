@@ -9,7 +9,7 @@ import type { ServiceAction } from "../cli";
 import { readReleaseInfo, refuseInDevelopment } from "./releaseInfo";
 import { cmd, color, fail, hint, ok, warn as uiWarn } from "./ui";
 
-// tidemarx service install|uninstall|restart：把服务装成当前用户的后台服务（设计见 docs/install.md“统一的命令”）。
+// tidemarx service install|uninstall|stop|restart：把服务装成当前用户的后台服务（设计见 docs/install.md“统一的命令”）。
 // 都以当前用户身份运行，不需要 root。
 // - macOS：~/Library/LaunchAgents 下的 LaunchAgent，launchctl bootstrap 到 gui/<uid>。只在该用户登录后运行。
 // - Linux：systemd 用户服务（~/.config/systemd/user），enable --now；开了 linger 才会不登录也开机运行。
@@ -112,6 +112,8 @@ export interface ServiceManager {
   installed(): boolean;
   install(): void;
   uninstall(): void;
+  /** 停止，但不卸掉：配置还在，下次登录（launchd）或开机（systemd）还会自动运行。 */
+  stop(): void;
   restart(): void;
 }
 
@@ -185,6 +187,8 @@ export function serviceManager(paths: Paths, o: ServiceOptions = {}): ServiceMan
         bootout();
         fs.rmSync(file, { force: true });
       },
+      // 只从 launchd 里卸掉，plist 留着：下次登录时照常加载（RunAtLoad）。
+      stop: bootout,
       // 重启时也按这个版本重新写配置：更新以后服务的配置跟着新版本（比如加了环境变量）。
       restart() {
         bootout();
@@ -223,6 +227,10 @@ export function serviceManager(paths: Paths, o: ServiceOptions = {}): ServiceMan
         fs.rmSync(file, { force: true });
         systemctl("daemon-reload");
       },
+      // 只 stop 不 disable：下次开机（或登录）照常启动。
+      stop() {
+        must(systemctl("stop", `${name}.service`), "停止服务（systemctl --user stop）");
+      },
       restart() {
         write(file, renderSystemdUnit({ name, launcher: paths.launcher, log: paths.serviceLog }));
         must(systemctl("daemon-reload"), "重新载入 systemd 用户服务（systemctl --user daemon-reload）");
@@ -244,6 +252,16 @@ async function waitUntilRunning(paths: Paths, timeoutMs = 20_000): Promise<Serve
     await new Promise((r) => setTimeout(r, 300));
   }
   return undefined;
+}
+
+/** 等服务停下（控制 socket 不再回答）；20 秒后还在运行就返回它的状态。 */
+async function waitUntilStopped(paths: Paths, timeoutMs = 20_000): Promise<ServerStatus | undefined> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const s = await queryStatus(paths.serverSocket).catch(() => undefined);
+    if (!s || Date.now() >= deadline) return s;
+    await new Promise((r) => setTimeout(r, 300));
+  }
 }
 
 /**
@@ -279,6 +297,26 @@ export async function service(paths: Paths, action: ServiceAction, options: { if
       }
       m.uninstall();
       ok(`已卸掉后台服务 ${m.name}（${m.kind}）。数据还在 ${paths.home}。`);
+      return 0;
+    }
+    if (action === "stop") {
+      if (!m.installed()) {
+        const running = await queryStatus(paths.serverSocket).catch(() => undefined);
+        if (running) {
+          fail(`没有装成后台服务；正在运行的（PID ${running.pid}）是前台运行的，在运行它的终端里按 Ctrl-C 停止。`);
+          return 1;
+        }
+        hint("没有装成后台服务。");
+        return 0;
+      }
+      m.stop();
+      const still = await waitUntilStopped(paths);
+      if (still) {
+        fail(`后台服务 ${m.name} 已停止，但这个家目录还有一个 tidemarx 在运行（PID ${still.pid}），可能是前台运行的，在运行它的终端里按 Ctrl-C 停止。`);
+        return 1;
+      }
+      ok(`已停止后台服务 ${m.name}（${m.kind}）。`);
+      hint(`服务还装着，下次登录或开机会自动运行。再启动用 ${cmd("tidemarx service restart")}，不想让它再运行用 ${cmd("tidemarx service uninstall")}。`);
       return 0;
     }
     if (action === "restart" && !m.installed()) {

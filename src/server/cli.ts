@@ -13,8 +13,9 @@ export const HELP = `用法：tidemarx <命令>
   start      在前台运行服务（网页和 API，带起采集服务），按 Ctrl-C 停止
   password   设置或重设网页的登录密码（已有的登录全部失效）
   status     服务是否在运行、版本、家目录、数据库大小（在运行时退出码 0，没运行时 3）
-  service install | uninstall | restart
-             装成当前用户的后台服务（开机或登录后自动运行，macOS 用 launchd，Linux 用 systemd 用户服务）、卸掉、重启
+  service install | uninstall | stop | restart
+             装成当前用户的后台服务（开机或登录后自动运行，macOS 用 launchd，Linux 用 systemd 用户服务）、卸掉、
+             停止（不卸掉，下次登录或开机还会自动运行）、重启
   uninstall [--purge] [--yes]
              卸掉后台服务和程序，数据、日志、配置留着（重新安装接着用）；--purge 连数据一起删掉，--yes 不再确认
   update [--version X.Y.Z]
@@ -26,7 +27,8 @@ export const HELP = `用法：tidemarx <命令>
 export const COMMANDS = ["setup", "start", "password", "status", "service", "update", "uninstall"] as const;
 export type Command = (typeof COMMANDS)[number];
 
-export type ServiceAction = "install" | "uninstall" | "restart";
+export const SERVICE_ACTIONS = ["install", "uninstall", "stop", "restart"] as const;
+export type ServiceAction = (typeof SERVICE_ACTIONS)[number];
 export type Parsed =
   | { command: Exclude<Command, "service" | "uninstall" | "setup">; version?: string }
   | { command: "setup"; browser: boolean }
@@ -46,11 +48,11 @@ export function parseCommand(argv: string[]): Parsed {
   }
   if (first === "service") {
     const [action, ...flags] = rest;
-    if (action !== "install" && action !== "uninstall" && action !== "restart") return { error: "service 后面要跟 install、uninstall 或 restart" };
+    if (!(SERVICE_ACTIONS as readonly (string | undefined)[]).includes(action)) return { error: `service 后面要跟 ${SERVICE_ACTIONS.join("、")}` };
     // --if-installed 给安装脚本用：更新完如果装成了后台服务就重启它，没装就什么也不做。
-    if (action === "restart" && flags.length === 1 && flags[0] === "--if-installed") return { command: "service", action, ifInstalled: true };
+    if (action === "restart" && flags.length === 1 && flags[0] === "--if-installed") return { command: "service", action: "restart", ifInstalled: true };
     if (flags.length > 0) return { error: `service ${action} 不接受参数：${flags.join(" ")}` };
-    return { command: "service", action, ifInstalled: false };
+    return { command: "service", action: action as ServiceAction, ifInstalled: false };
   }
   if (first === "setup") {
     const unknown = rest.filter((a) => a !== "--no-browser");
