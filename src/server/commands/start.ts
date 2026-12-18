@@ -82,8 +82,8 @@ export async function start(paths: Paths): Promise<number> {
   const ticker = setInterval(() => {
     if (supervised.ready) collector.tick();
   }, TICK_MS);
-  // 生产环境经 HTTPS 访问（Cloudflare Tunnel 或反向代理），登录 cookie 带 Secure；开发时是 http://localhost。
-  const auth = createAuth(db, { secureCookie: process.env.NODE_ENV === "production" });
+  // 生产环境经 HTTPS 访问（Cloudflare Tunnel 或反向代理）时登录 cookie 带 Secure，本机直接打开时不带；开发时都不带。
+  const auth = createAuth(db, { secureCookie: process.env.NODE_ENV === "production" ? "unless-loopback" : "never" });
   const app = new Hono();
   app.route("/api", createApi(db, collector, profiles, auth));
 

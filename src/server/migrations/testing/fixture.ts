@@ -61,7 +61,7 @@ export async function writeFixture(dataDir: string): Promise<void> {
     const worker = new FakeWorker();
     const collector = createCollector(db, worker, { now, random: () => 0.5 });
     const profiles = createProfiles(db, worker);
-    const auth = createAuth(db, { secureCookie: false, now });
+    const auth = createAuth(db, { secureCookie: "never", now });
 
     setTimeZone(db, "Asia/Tokyo");
     auth.setPasswordHash(await hashPassword(FIXTURE_PASSWORD, { N: 2 ** 10, r: 8, p: 1 }));
@@ -132,7 +132,7 @@ export async function writeFixture(dataDir: string): Promise<void> {
 export async function readFacts(db: DB) {
   const worker = new FakeWorker();
   const collector = createCollector(db, worker);
-  const auth = createAuth(db, { secureCookie: false });
+  const auth = createAuth(db, { secureCookie: "never" });
   const api = new Hono().route("/api", createApi(db, collector, createProfiles(db, worker), auth));
   const login = await api.request("/api/auth/login", {
     method: "POST",

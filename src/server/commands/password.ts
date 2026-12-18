@@ -58,7 +58,7 @@ export async function password(paths: Paths): Promise<number> {
   // 不升级数据：服务可能还是旧版本在跑，升级只由新版本的 start 做（数据旧了会报 UpgradeRequired）。
   const db = openDatabase(paths);
   try {
-    const auth = createAuth(db, { secureCookie: false });
+    const auth = createAuth(db, { secureCookie: "never" });
     const had = auth.passwordSet();
     auth.setPasswordHash(await hashPassword(pw));
     console.log(had ? `已重设密码（${paths.db}），已有的登录全部失效。` : `已设置密码（${paths.db}）。`);

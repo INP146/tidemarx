@@ -57,16 +57,39 @@ export async function verifyPassword(password: string, stored: string): Promise<
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
 export interface AuthOptions {
-  /** 生产环境（HTTPS，经 Cloudflare Tunnel 或反向代理）为 true：cookie 带 Secure，并用 __Host- 前缀。 */
-  secureCookie: boolean;
+  /**
+   * - "never"（开发、测试）：cookie 不带 Secure。
+   * - "unless-loopback"（生产）：带 Secure 并用 __Host- 前缀；只有在本机直接用 http 打开（地址是 localhost、127.x
+   *   或 [::1]，并且没有经过 HTTPS 代理）时不带。这样装完自动打开的本机页面在哪个浏览器里都能登录
+   *   （浏览器是否在 http://localhost 上接受 Secure cookie 各不相同），经 Tunnel、反向代理来的请求照旧带 Secure。
+   */
+  secureCookie: "never" | "unless-loopback";
   now?: () => Date;
+}
+
+const PLAIN_COOKIE = "xf_session";
+const SECURE_COOKIE = "__Host-xf_session";
+
+/**
+ * 请求是不是在本机直接用 http 打开的。Host 头由浏览器按地址栏填，Cloudflare Tunnel 和常见的反向代理会保留公网域名，
+ * 并带上 X-Forwarded-Proto: https；伪造 Host 只能影响伪造者自己拿到的 cookie。
+ */
+export function isLoopbackHttp(c: Context): boolean {
+  const url = new URL(c.req.url);
+  if (url.protocol !== "http:") return false;
+  const forwarded = c.req.header("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+  if (forwarded && forwarded !== "http") return false;
+  const host = url.hostname;
+  return host === "localhost" || host.endsWith(".localhost") || /^127\.\d+\.\d+\.\d+$/.test(host) || host === "[::1]";
 }
 
 export type Auth = ReturnType<typeof createAuth>;
 
 export function createAuth(db: DB, opts: AuthOptions) {
   const now = opts.now ?? (() => new Date());
-  const cookieName = opts.secureCookie ? "__Host-xf_session" : "xf_session";
+  /** 这个请求用哪种 cookie。两种名字不同：__Host- 前缀要求 Secure。 */
+  const secureFor = (c: Context) => opts.secureCookie === "unless-loopback" && !isLoopbackHttp(c);
+  const cookieNameFor = (c: Context) => (secureFor(c) ? SECURE_COOKIE : PLAIN_COOKIE);
 
   const storedHash = () => db.prepare("SELECT hash FROM auth_password WHERE id = 1").pluck().get() as string | undefined;
 
@@ -110,15 +133,15 @@ export function createAuth(db: DB, opts: AuthOptions) {
   }
 
   const writeCookie = (c: Context, token: string) =>
-    setCookie(c, cookieName, token, {
+    setCookie(c, cookieNameFor(c), token, {
       httpOnly: true,
-      secure: opts.secureCookie,
+      secure: secureFor(c),
       sameSite: "Lax",
       path: "/",
       maxAge: SESSION_DAYS * DAY_MS / 1000,
     });
 
-  const currentToken = (c: Context) => getCookie(c, cookieName);
+  const currentToken = (c: Context) => getCookie(c, cookieNameFor(c));
 
   const fail = (c: Context, status: 401 | 409 | 429, error: string, message: string) => c.json({ error, message } satisfies ApiError, status);
 
@@ -180,7 +203,7 @@ export function createAuth(db: DB, opts: AuthOptions) {
   routes.post("/logout", (c) => {
     const token = currentToken(c);
     if (token) db.prepare("DELETE FROM auth_sessions WHERE token_hash = ?").run(sha256(token));
-    deleteCookie(c, cookieName, { path: "/", secure: opts.secureCookie });
+    deleteCookie(c, cookieNameFor(c), { path: "/", secure: secureFor(c) });
     return c.json({ ok: true });
   });
 
@@ -190,6 +213,7 @@ export function createAuth(db: DB, opts: AuthOptions) {
     createSession,
     setPasswordHash,
     passwordSet: () => storedHash() !== undefined,
-    cookieName,
+    /** 不带 Secure 的 cookie 名（开发、测试，以及生产环境里本机直接用 http 打开时）。 */
+    cookieName: PLAIN_COOKIE,
   };
 }

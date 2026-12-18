@@ -18,7 +18,7 @@ beforeEach(() => {
   db = openDatabase(":memory:");
   clock = Date.parse("2026-01-01T00:00:00Z");
   const worker = new FakeWorker();
-  auth = createAuth(db, { secureCookie: false, now: () => new Date(clock) });
+  auth = createAuth(db, { secureCookie: "never", now: () => new Date(clock) });
   api = createApi(db, createCollector(db, worker), createProfiles(db, worker), auth);
 });
 afterEach(() => db.close());
@@ -164,16 +164,49 @@ describe("session lifetime", () => {
 });
 
 describe("cookie in production", () => {
-  it("is Secure and host-only", async () => {
-    const secure = createAuth(db, { secureCookie: true });
+  async function loginVia(url: string, headers: Record<string, string> = {}) {
+    const secure = createAuth(db, { secureCookie: "unless-loopback" });
     secure.setPasswordHash(await hashPassword("hunter2hunter2", FAST));
     const worker = new FakeWorker();
     const prodApi = createApi(db, createCollector(db, worker), createProfiles(db, worker), secure);
-    const res = await prodApi.request("/auth/login", { method: "POST", headers: sameOrigin, body: JSON.stringify({ password: "hunter2hunter2" }) });
+    const res = await prodApi.request(url, { method: "POST", headers: { ...sameOrigin, ...headers }, body: JSON.stringify({ password: "hunter2hunter2" }) });
+    expect(res.status).toBe(200);
     const setCookie = res.headers.get("set-cookie")!;
-    expect(setCookie).toMatch(/^__Host-xf_session=/);
-    expect(setCookie).toMatch(/Secure/);
-    expect(setCookie).toMatch(/Path=\//);
-    expect(setCookie).not.toMatch(/Domain=/);
+    const m = /^([^=]+)=([^;]*)/.exec(setCookie)!;
+    // 同一个地址带着这个 cookie 能用
+    expect((await prodApi.request(url.replace("/auth/login", "/accounts"), { headers: { ...headers, cookie: `${m[1]}=${m[2]}` } })).status).toBe(200);
+    return setCookie;
+  }
+
+  it("is Secure and host-only behind HTTPS", async () => {
+    for (const [url, headers] of [
+      ["https://tidemarx.example.com/auth/login", {}],
+      // Tunnel、反向代理从本机连进来，但带着公网域名和 X-Forwarded-Proto
+      ["http://tidemarx.example.com/auth/login", { "x-forwarded-proto": "https" }],
+      ["http://localhost/auth/login", { "x-forwarded-proto": "https" }],
+    ] as const) {
+      const setCookie = await loginVia(url, headers);
+      expect(setCookie).toMatch(/^__Host-xf_session=/);
+      expect(setCookie).toMatch(/Secure/);
+      expect(setCookie).toMatch(/Path=\//);
+      expect(setCookie).not.toMatch(/Domain=/);
+    }
+  });
+
+  it("is a plain cookie when opened directly on this machine over http", async () => {
+    for (const url of ["http://127.0.0.1:8787/auth/login", "http://localhost:8787/auth/login", "http://[::1]:8787/auth/login"]) {
+      const setCookie = await loginVia(url);
+      expect(setCookie).toMatch(/^xf_session=/);
+      expect(setCookie).not.toMatch(/Secure/);
+    }
+  });
+
+  it("stays Secure for other hosts over plain http", async () => {
+    const secure = createAuth(db, { secureCookie: "unless-loopback" });
+    secure.setPasswordHash(await hashPassword("hunter2hunter2", FAST));
+    const worker = new FakeWorker();
+    const prodApi = createApi(db, createCollector(db, worker), createProfiles(db, worker), secure);
+    const res = await prodApi.request("http://192.168.1.20:8787/auth/login", { method: "POST", headers: sameOrigin, body: JSON.stringify({ password: "hunter2hunter2" }) });
+    expect(res.headers.get("set-cookie")).toMatch(/^__Host-xf_session=.*Secure/);
   });
 });

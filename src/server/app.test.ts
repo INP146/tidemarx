@@ -14,7 +14,7 @@ let api: { request: (path: string, init?: RequestInit) => Promise<Response> };
 beforeEach(() => {
   db = openDatabase(":memory:");
   worker = new FakeWorker();
-  const auth = createAuth(db, { secureCookie: false });
+  const auth = createAuth(db, { secureCookie: "never" });
   const raw = createApi(db, createCollector(db, worker), createProfiles(db, worker), auth);
   const cookie = `${auth.cookieName}=${auth.createSession()}`;
   api = {

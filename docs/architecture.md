@@ -35,7 +35,8 @@
 - **密码只能在服务器上设**：`tidemarx password`（`src/server/commands/password.ts`；开发时 `npm run tidemarx -- password`）。终端里输入两次、不回显；不是终端时从标准输入读第一行，至少 8 个字符。网页上不能设密码，也不能改：部署到公网后，“第一个打开页面的人设密码”会被别人抢先。没设密码时谁也登录不了，后端启动时打一条警告，登录页提示去执行这条命令。服务运行着也可以执行。
 - **密码哈希**用 Node 自带的 scrypt，参数取 OWASP Password Storage Cheat Sheet 的下限（N=2^17、r=8、p=1，每次约 128MB 内存、几百毫秒）。哈希写成 `scrypt$N$r$p$salt$hash`，参数跟着哈希走，以后调高参数时旧哈希照样能验证。不引入 argon2：它是原生模块，部署时多一个要编译的东西，scrypt 在 OWASP 的推荐里排第二，对单用户足够。
 - **会话**照 OWASP Session Management 和 Lucia 的会话指南：登录成功后发一个 32 字节的随机令牌，放在 HttpOnly、SameSite=Lax 的 cookie 里；库里（`auth_sessions`）只存令牌的 SHA-256，库泄露了也拿不到能用的令牌。30 天不用就过期；剩余有效期不到一半时，用一次就延回 30 天（不必每个请求都写库）。改密码时删掉全部会话，所有设备都要重新登录。退出只删当前这个会话。
-  - 生产环境（`NODE_ENV=production`）cookie 带 Secure，名字用 `__Host-` 前缀（只能由本站以 HTTPS 设置，不能带 Domain）。所以生产模式必须经 HTTPS 访问（Tunnel 或反向代理）；开发时是 http://localhost，不带 Secure。
+  - 生产环境（`NODE_ENV=production`）cookie 带 Secure，名字用 `__Host-` 前缀（只能由本站以 HTTPS 设置，不能带 Domain）。所以远程访问必须经 HTTPS（Tunnel 或反向代理）。开发时不带 Secure。
+  - 例外：在服务所在的机器上直接用 http 打开（地址是 `localhost`、`127.x` 或 `[::1]`，并且没有 `X-Forwarded-Proto: https`）时，生产环境也发不带 Secure 的 `xf_session`。`tidemarx setup` 装完会自动打开 `http://127.0.0.1:<端口>`，而浏览器是否在 http 的本机地址上接受 Secure cookie 各不相同，不放开这里就可能登录不进去。Tunnel 和反向代理虽然也从本机连进来，但带着公网域名和 `X-Forwarded-Proto`，照旧带 Secure。伪造 Host 只影响伪造者自己拿到的 cookie。局域网 IP 等其他地址经 http 访问仍然登录不了。
   - 不用无状态的签名 cookie（JWT 之类）：没法单独作废一个会话，改密码时也要另外处理。
 - **登录失败要等**：连续错 5 次以后，每次再试前要等，等待时间从 1 秒起每错一次翻倍，最多 15 分钟，返回 429 和 `Retry-After`；登录成功清零。按全局计数，不按来源 IP：只有一个用户，而反向代理或 Tunnel 后面的来源 IP 要信任转发头才拿得到。代价是别人乱试可以让你也暂时登录不上，最多 15 分钟。计数只在内存里，重启清零。同一时间只验证一个密码（排队），免得并发请求绕过计数，也免得几个 scrypt 同时占内存。
 - **接口**：`GET /api/auth/session`（是否已登录、是否设过密码）、`POST /api/auth/login`、`POST /api/auth/logout` 不用登录；其余的 `/api` 都先过 `requireSession`，没有有效会话返回 401 和 `unauthorized`。登录也经过 CSRF 中间件（防止别的网站让浏览器以攻击者的身份登录）。
