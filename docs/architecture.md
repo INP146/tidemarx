@@ -210,7 +210,7 @@ webhook 事件怎么存（直接写进 `events`、`snapshot_id` 为空，还是�
 
 - 真实的归档和含他人 ID 的数据只放在 `.local/`，测试用合成数据。测试和文档里的 ID 一律现编，不从真实数据里复制（仓库是公开的，复制进来的 ID 会暴露关注关系，规则见 `AGENTS.md`）。
 
-## 以后的数据源：twscrape 采集器（Node 和 worker 都已做，还没用真实 cookie 跑过）
+## 以后的数据源：twscrape 采集器
 
 - **导入接口与数据源无关**：后端只接收“账号 + 快照时间 + 按顺序排好的 follower 和 following ID 列表”。比对和存储只有一份实现，加数据源不改后端。
 - **直接用 twscrape，不重写**。依据：twscrape 有长期高频使用（每 6 小时扫几百个账号，连续几个月）没出问题的实际经验；而自己拼 X 请求的程序用了一段时间后，账号发帖被 shadowban。不照着它用 TS 重写，原因有三：
@@ -273,14 +273,14 @@ Python worker（Node 的子进程，由 Node 启动和重启；只监听本用�
   - 为什么默认用小号拉：实测（2026-12）小号拉公开账号的列表没有网页端那种几十个的上限，顺序和网页一致（越靠前越晚关注，和归档相同）；拉到的人数比资料里少几个，多半是已被封、停用的号（计数里还算着，列表里不返回）。被追踪的账号自己就不用经过非官方接口。
 - **self 池**（每个被追踪的账号一个，`accounts-self-<id>.db`）：里面只有这个账号自己，只用来拉它自己的 follower 和 following。池里的账号 ID 就是要采集的账号 ID（cookie 是否真属于它无法核实，见下面“添加”）。
   - 锁推账号的列表只有本人或关注者能看到，所以锁推账号只能用 self 采集。代价是这个号要经过非官方接口，有被限制的风险，所以只在设置页把这个账号改成“用它自己的号”时才用；默认用小号，被追踪的账号不会通过 twscrape 发出任何请求。
-- **接口约定**在 `src/shared/collector.ts`（`GET /api/collector`，`/api/collector/logins…`，`/api/collector/accounts/:id/auto` 和 `…/trial`，任务中心的 `/api/collector/runs`）。前端设置页和 Node 的路由（`src/server/collector.ts`）已经做好；Python worker 也已做好，还没用真实 cookie 跑过。
+- **接口约定**在 `src/shared/collector.ts`（`GET /api/collector`，`/api/collector/logins…`，`/api/collector/accounts/:id/auto` 和 `…/trial`，任务中心的 `/api/collector/runs`）。前端设置页、Node 的路由（`src/server/collector.ts`）和 Python worker 都已做好，用真实 cookie 跑过（见下面几处“实测”）。
 - **全部在网页上管理**（“采集账号”设置页），不需要登录机器敲命令：
   - 添加：粘贴 `auth_token` 和 `ct0`，或者浏览器扩展导出的整段 cookie（Cookie 请求头、Cookie-Editor 的 JSON、cookies.txt 都认）。前端用 `parseXCookies` 解析，只上传这两项；后端用同一份 `xCookiesSchema` 校验。worker 存进对应的池。不做账号密码登录：X 的登录流程经常要额外验证，cookie 更稳。
   - 选用途：小号，或者采集某个被追踪账号自己的列表。
   - **cookie 属于谁由用户说明**：twscrape 没有“当前登录的是谁”的查询，我们又不自己拼请求（`viewer` 之类），也不额外上传 `twid` cookie。小号在页面上手填 handle，worker 用 `user_by_login` 查出 ID 和名字；self 采集不用填，worker 用 `user_by_id(被追踪账号 ID)` 查出现在的 handle（归档里的 handle 可能已经改过）。代价：填错了发现不了。self 采集填错的话，请求会由别的号发出，但拉的仍是目标账号的列表，数据本身没错。页面上提示用户确认。
   - 状态：可用、被限流（到几点）、cookie 失效、最近一次使用。失效了可以重新粘贴，也可以删除。
   - **cookie 只写不读**：只存在 worker 的账号库里，Node 不保存，任何接口都不把它返回给前端。worker 的错误信息不回显请求内容；twscrape 的日志只写账号的主键（用户 ID），不写 cookie。
-  - **代理（可选）**：每个采集账号可以填一个 http、https 或 socks5 代理（可带用户名密码，必须写端口；格式在 `src/shared/collector.ts` 的 `PROXY_PATTERN`，worker 里有同一个正则，契约样例保证一致）。添加时填，或者在菜单“设置代理”里换、清掉。这个号的所有请求都走它，包括添加、更新 cookie、换代理前试连的那一次查询；不填就从本机网络发出（走 WARP）。代理的密码和 cookie 一样只写不读，接口返回的代理把密码换成 `***`，错误信息里夹带的地址也遮住。
+  - **代理（可选）**：每个采集账号可以填一个 http、https 或 socks5 代理（可带用户名密码，必须写端口；格式在 `src/shared/collector.ts` 的 `PROXY_PATTERN`，worker 里有同一个正则，契约样例保证一致）。添加时填，或者在菜单“设置代理”里换、清掉。这个号的所有请求都走它，包括添加、更新 cookie、换代理前试连的那一次查询；不填就从本机网络发出。代理的密码和 cookie 一样只写不读，接口返回的代理把密码换成 `***`，错误信息里夹带的地址也遮住。
 
 ### worker 里的采集账号（`collector/src/tidemarx_worker/logins.py`）
 
