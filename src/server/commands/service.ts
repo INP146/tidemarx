@@ -29,6 +29,13 @@ export function serviceName(home: string, defaultHome = resolveHome({})): string
   return `tidemarx-${createHash("sha256").update(home).digest("hex").slice(0, 8)}`;
 }
 
+/**
+ * 后台服务启动 tidemarx 时设的环境变量。有它说明退出后会被 launchd / systemd 拉起来：网页上的更新装好以后，
+ * 服务以非零退出码退出，被拉起时就用上了新版本（src/server/updates.ts）。前台运行的没有它。
+ */
+export const SERVICE_ENV = "TIDEMARX_SERVICE";
+export const startedByService = (env: NodeJS.ProcessEnv = process.env) => env[SERVICE_ENV] === "1";
+
 const sleepSync = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -46,6 +53,11 @@ export function renderLaunchdPlist(o: { label: string; launcher: string; log: st
     <string>${xml(o.launcher)}</string>
     <string>start</string>
   </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>${SERVICE_ENV}</key>
+    <string>1</string>
+  </dict>
   <key>RunAtLoad</key>
   <true/>
   <!-- 非正常退出才重启；tidemarx 收到 SIGTERM 正常退出时是 0。 -->
@@ -79,6 +91,7 @@ After=network-online.target
 
 [Service]
 ExecStart=${systemdPath(o.launcher)} start
+Environment=${SERVICE_ENV}=1
 Restart=on-failure
 RestartSec=5
 # 停止时只给主进程（Node）发 SIGTERM，由它停掉 worker；超时后再结束剩下的进程。
@@ -172,8 +185,10 @@ export function serviceManager(paths: Paths, o: ServiceOptions = {}): ServiceMan
         bootout();
         fs.rmSync(file, { force: true });
       },
+      // 重启时也按这个版本重新写配置：更新以后服务的配置跟着新版本（比如加了环境变量）。
       restart() {
         bootout();
+        write(file, renderLaunchdPlist({ label: name, launcher: paths.launcher, log: paths.serviceLog }));
         bootstrap();
       },
     };
@@ -209,6 +224,8 @@ export function serviceManager(paths: Paths, o: ServiceOptions = {}): ServiceMan
         systemctl("daemon-reload");
       },
       restart() {
+        write(file, renderSystemdUnit({ name, launcher: paths.launcher, log: paths.serviceLog }));
+        must(systemctl("daemon-reload"), "重新载入 systemd 用户服务（systemctl --user daemon-reload）");
         must(systemctl("restart", `${name}.service`), "重启服务（systemctl --user restart）");
       },
     };

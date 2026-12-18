@@ -15,6 +15,7 @@
 - **systemd 用户服务还有两件事没测**：CI（Ubuntu 24.04）上真装过：`service install`、更新后自动重启、`service uninstall` 后没有残留都通过了。还没测的是 `kill -9` 后被 systemd 拉起，以及开 linger 后重启机器、不登录也在运行，这两件要一台真的 Linux。测过再删掉这一项。
 - **服务日志不轮转**：后台服务的输出一直追加到 `logs/server.log`。采集时 uvicorn 每次查进度都记一行，长期运行会慢慢变大。要么让 Node 自己写日志并按大小轮转，要么少记 worker 的访问日志；等日志真的变大前做。
 - **开发环境只在 macOS arm64 和 Linux x64 上跑过**：Linux x64 由 CI（Ubuntu 24.04）跑 `scripts/dev-setup.sh` 和 `npm run check`。Linux arm64、macOS x64 的 Node、uv 哈希照官方校验文件记了，但没实际下载、解压、跑过。有机器（或 CI 有对应 runner）时跑一遍，再删掉这一项。
+- **网页上的更新还没真的从 GitHub 走过一遍**：服务端和页面有测试（GitHub 和安装换成假的），安装测试（CI 上 `--service`）验证了 `install.sh --no-restart` 和“非正常退出后以新版本被拉起”这两半。完整的一遍（页面上看到新版本 → 下载安装 → 服务退出 → 被拉起 → 页面刷新）：在装着带这个功能的 rc 的机器上设 `UPDATE_CHANNEL=prerelease`，发下一个 rc，在 macOS（launchd）和 Linux（systemd）上各点一次。走通后删掉这一项。
 - **安装还没在干净的机器上从零走过**：安装方式（`docs/install.md`：`install.sh`、`update`、`service`、`uninstall`）都做完了，在 macOS 上实测过（launchd：安装、更新后自动重启、崩溃后拉起、卸掉）；安装测试（`scripts/test-install.sh`）和 CI（`.github/workflows/validate.yml`）在 Ubuntu 24.04 和 macOS 15 上带后台服务跑通了。`0.1.0-rc1` 在真机上从零走过一遍完整的安装、更新、卸载（`curl | sh`）。还没走过的是从已安装的预发布版 `tidemarx update` 到正式版（`0.1.0-rc2` 会这样升级），以及在另一种平台的干净机器上从零装一遍。都走通后删掉这一项。
 
 ## 暂缓的改进
@@ -46,21 +47,3 @@
 **为什么暂缓**：第一版还没做，列表能否拿全也要等第一次试跑才知道，先把主路径跑通。
 
 **什么时候做**：第一版采集器稳定运行后，按实际需要逐项做。
-
-### 在网页上更新
-
-**内容**：设置页显示有没有新版本（服务一天查一次 GitHub API 的 `releases/latest`，拿到版本号和发布说明），点“更新”就装好并换到最新的正式版，不用登录服务器执行 `tidemarx update`。
-
-**好处**：平时用的是网页，不在服务器的终端前面；更新不用再开一次 SSH。
-
-**为什么暂缓**：它是在命令行的 `update` 这条链路上加一层，而这条链路还没在真机上从一个已发布版本更新到另一个走通过（见上面“安装还没在干净的机器上从零走过”）。底层有问题时多一层更难查；也要有两个已发布版本才能真的测一次。
-
-**什么时候做**：第一个 rc 发出来、命令行的 `update` 在干净的 macOS 和 Linux 上走通以后。
-
-**做法提示**：
-- **服务不能用重启命令重启自己**：`install.sh` 最后的 `tidemarx service restart` 如果是服务的子进程执行的，macOS 上 `bootout`（`service.ts`）会连这个子进程一起结束，`bootstrap` 就执行不到，服务停掉；Linux 上 `systemctl restart` 由 systemd 执行，碰巧没事。改成：服务在后台运行这个版本的 `install.sh`（下载和核对照 `update.ts`），让它这次不重启服务；装好、切换 `current` 以后，服务以非零退出码退出，由 launchd / systemd 的失败重启拉起，启动器按 `current` 找到的就是新版本，再照常升级数据。安装期间旧版本照常提供网页。
-- 前台运行（终端里的 `tidemarx start`）没有人负责拉起：只装好，提示重启后生效，不退出。开发环境不显示（`releaseInfo.ts`）。
-- 只能更新到最新的正式版，不能在网页上选版本：降级在网页上没有意义（旧版本不读升级过的数据），还会让偷到会话的人能把服务弄挂。预发布和回退照旧用命令行。
-- 新版本升级数据失败时服务起不来，网页也打不开（数据由事务回滚，没有坏），只能在服务器上 `tidemarx update --version <旧版本>`。更新前在页面上说明这一点。
-- `install.sh` 的输出写进日志，网页上像采集任务一样显示进度；重新连上以后显示新的版本号。
-- 做完更新 `docs/install.md`“更新与回退”和 `docs/architecture.md`，安装测试加一段从网页触发的更新（CI 上带后台服务跑）。

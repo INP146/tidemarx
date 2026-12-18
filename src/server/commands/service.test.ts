@@ -57,11 +57,12 @@ describe("rendering", () => {
     const plist = renderLaunchdPlist({ label: "tidemarx", launcher: "/Users/a&b/.tidemarx/bin/tidemarx", log: "/l" });
     expect(plist).toContain("<string>/Users/a&amp;b/.tidemarx/bin/tidemarx</string>");
     expect(plist).toContain("<string>start</string>");
+    expect(plist).toMatch(/<key>TIDEMARX_SERVICE<\/key>\s*<string>1<\/string>/);
   });
 
   it("refuses paths systemd cannot express", () => {
     expect(renderSystemdUnit({ name: "tidemarx", launcher: "/home/a/.tidemarx/bin/tidemarx", log: "/home/a/.tidemarx/logs/server.log" })).toContain(
-      "ExecStart=/home/a/.tidemarx/bin/tidemarx start",
+      "ExecStart=/home/a/.tidemarx/bin/tidemarx start\nEnvironment=TIDEMARX_SERVICE=1\n",
     );
     expect(() => renderSystemdUnit({ name: "x", launcher: "/home/a b/bin/tidemarx", log: "/l" })).toThrow(/空白/);
     expect(() => renderSystemdUnit({ name: "x", launcher: "/home/100%/bin/tidemarx", log: "/l" })).toThrow(/%/);
@@ -81,8 +82,10 @@ describe("launchd", () => {
     expect(calls.filter((c) => !c.includes(" print "))).toEqual([`launchctl bootstrap gui/501 ${m.file}`]);
 
     calls.length = 0;
+    fs.writeFileSync(m.file, "older version of the agent");
     m.restart();
     expect(calls.filter((c) => !c.includes(" print "))).toEqual(["launchctl bootout gui/501/tidemarx", `launchctl bootstrap gui/501 ${m.file}`]);
+    expect(fs.readFileSync(m.file, "utf8")).toContain("TIDEMARX_SERVICE");
 
     calls.length = 0;
     m.uninstall();
@@ -126,6 +129,18 @@ describe("systemd", () => {
     m.uninstall();
     expect(calls).toEqual([`systemctl --user disable --now ${m.name}.service`, "systemctl --user daemon-reload"]);
     expect(m.installed()).toBe(false);
+  });
+
+  it("rewrites the unit for this version before restarting", () => {
+    const paths = homePaths(path.join(dir, "home"));
+    const { run, calls } = fakeRun({ linger: "yes" });
+    const m = serviceManager(paths, { platform: "linux", userHome: dir, user: "alice", env: {}, run });
+    m.install();
+    fs.writeFileSync(m.file, "older version of the unit");
+    calls.length = 0;
+    m.restart();
+    expect(calls).toEqual(["systemctl --user daemon-reload", `systemctl --user restart ${m.name}.service`]);
+    expect(fs.readFileSync(m.file, "utf8")).toContain("Environment=TIDEMARX_SERVICE=1");
   });
 
   it("does not touch linger when it is already on, and honours XDG_CONFIG_HOME", () => {

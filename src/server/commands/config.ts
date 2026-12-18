@@ -1,6 +1,7 @@
 import fs from "node:fs";
+import { UPDATE_CHANNELS, type UpdateChannel } from "../../shared/update";
 
-// 家目录里的 config.env：服务的端口和监听地址（设计见 docs/install.md“家目录”）。
+// 家目录里的 config.env：服务的端口和监听地址、更新到哪些版本（设计见 docs/install.md“家目录”）。
 // 格式和 runtime.env 一样，每行一个“键=值”，# 开头是注释。只认下面这些键，写错的键直接报错，免得改了没生效还以为生效了。
 // 同名的环境变量优先（临时换个端口试验时用）。改完要重启服务。
 // 键名是和用户的约定，第一版发布后改动要带迁移（AGENTS.md“不可逆的东西”）。
@@ -8,9 +9,13 @@ import fs from "node:fs";
 export interface Config {
   port: number;
   host: string;
+  /** 更新到哪些版本：stable 只要正式版；prerelease 也要预发布（rc），装着 rc 测试新版本时用。 */
+  updateChannel: UpdateChannel;
 }
 
-export const DEFAULT_CONFIG: Config = { port: 8787, host: "127.0.0.1" };
+const KEYS = ["PORT", "HOST", "UPDATE_CHANNEL"] as const;
+
+export const DEFAULT_CONFIG: Config = { port: 8787, host: "127.0.0.1", updateChannel: "stable" };
 
 /** 第一次 start 时家目录里还没有 config.env，就写进这个模板（只有注释，都是默认值）。 */
 export const CONFIG_TEMPLATE = `# tidemarx 的配置。改完重启服务生效（tidemarx service restart，或者重新 start）。
@@ -21,6 +26,9 @@ export const CONFIG_TEMPLATE = `# tidemarx 的配置。改完重启服务生效�
 
 # 监听的地址。默认只让本机访问，远程访问走 Cloudflare Tunnel 或反向代理（Caddy 等）。
 # HOST=127.0.0.1
+
+# 更新到哪些版本（网页上的更新和 tidemarx update）：stable 只要正式版；prerelease 也要预发布（rc）
+# UPDATE_CHANNEL=stable
 `;
 
 export class ConfigError extends Error {
@@ -38,10 +46,10 @@ export function parseConfig(text: string, env: NodeJS.ProcessEnv = {}, source = 
     const eq = line.indexOf("=");
     if (eq <= 0) throw new ConfigError(`${source} 第 ${i + 1} 行不是“键=值”：${line}`);
     const key = line.slice(0, eq).trim();
-    if (key !== "PORT" && key !== "HOST") throw new ConfigError(`${source} 第 ${i + 1} 行：不认识的键 ${key}（只有 PORT、HOST）`);
+    if (!(KEYS as readonly string[]).includes(key)) throw new ConfigError(`${source} 第 ${i + 1} 行：不认识的键 ${key}（只有 ${KEYS.join("、")}）`);
     values.set(key, line.slice(eq + 1).trim());
   });
-  for (const key of ["PORT", "HOST"]) if (env[key]) values.set(key, env[key]!);
+  for (const key of KEYS) if (env[key]) values.set(key, env[key]!);
 
   const config = { ...DEFAULT_CONFIG };
   const port = values.get("PORT");
@@ -53,6 +61,11 @@ export function parseConfig(text: string, env: NodeJS.ProcessEnv = {}, source = 
   if (host !== undefined) {
     if (host === "") throw new ConfigError("HOST 不能为空");
     config.host = host;
+  }
+  const channel = values.get("UPDATE_CHANNEL");
+  if (channel !== undefined) {
+    if (!(UPDATE_CHANNELS as readonly string[]).includes(channel)) throw new ConfigError(`UPDATE_CHANNEL 应为 ${UPDATE_CHANNELS.join(" 或 ")}：${channel}`);
+    config.updateChannel = channel as UpdateChannel;
   }
   return config;
 }

@@ -9,6 +9,7 @@ import { AutoCollectRow } from "./autoCollect";
 import { LoginRow } from "./logins";
 import { AddLoginDialog } from "./addLoginDialog";
 import { ChoiceSelect, Notice } from "./parts";
+import { UpdateSection } from "./update";
 
 const POLL_MS = 3000;
 
@@ -34,6 +35,7 @@ export function SettingsPage({ accounts }: { accounts: AccountSummary[] }) {
       {overview.status === "error" && <ErrorBox message={overview.message} />}
       {overview.status === "ok" && <SettingsBody accounts={accounts} overview={overview.data} reload={reload} />}
       <TimeZoneSection />
+      <UpdateSection />
       <LoginSection />
     </>
   );

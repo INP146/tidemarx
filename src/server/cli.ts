@@ -18,7 +18,7 @@ export const HELP = `用法：tidemarx <命令>
   uninstall [--purge] [--yes]
              卸掉后台服务和程序，数据、日志、配置留着（重新安装接着用）；--purge 连数据一起删掉，--yes 不再确认
   update [--version X.Y.Z]
-             更新到最新的正式版（或指定的版本，预发布版要这样指定，如 0.2.0-rc1）；装成后台服务的会自动重启，前台运行的要自己重启
+             更新到最新的正式版（config.env 设了 UPDATE_CHANNEL=prerelease 时也包括预发布），或者指定的版本；装成后台服务的会自动重启，前台运行的要自己重启
   help       显示这段说明
 
 家目录由环境变量 TIDEMARX_HOME 指定，没设时是 ~/.tidemarx。`;

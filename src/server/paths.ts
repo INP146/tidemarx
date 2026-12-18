@@ -22,6 +22,8 @@ export interface Paths {
   logs: string;
   /** 后台服务的输出（launchd、systemd 都写到这里）。 */
   serviceLog: string;
+  /** 最近一次网页上的更新时安装脚本的输出（src/server/updates.ts）。 */
+  updateLog: string;
   /** 配置：端口、监听地址（config.ts）。 */
   config: string;
   /** 安装脚本生成的命令（后台服务运行它的 start）；开发环境没有。 */
@@ -66,6 +68,7 @@ export function homePaths(home: string): Paths {
     serverSocket: path.join(home, "run", "server.sock"),
     logs: path.join(home, "logs"),
     serviceLog: path.join(home, "logs", "server.log"),
+    updateLog: path.join(home, "logs", "update.log"),
     config: path.join(home, "config.env"),
     launcher: path.join(home, "bin", "tidemarx"),
   };

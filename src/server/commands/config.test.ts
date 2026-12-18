@@ -11,8 +11,14 @@ describe("parseConfig", () => {
   });
 
   it("reads PORT and HOST, and lets the environment override them", () => {
-    expect(parseConfig("PORT=9000\nHOST = 0.0.0.0\n")).toEqual({ port: 9000, host: "0.0.0.0" });
-    expect(parseConfig("PORT=9000\n", { PORT: "9100" })).toEqual({ port: 9100, host: "127.0.0.1" });
+    expect(parseConfig("PORT=9000\nHOST = 0.0.0.0\n")).toEqual({ port: 9000, host: "0.0.0.0", updateChannel: "stable" });
+    expect(parseConfig("PORT=9000\n", { PORT: "9100" })).toEqual({ port: 9100, host: "127.0.0.1", updateChannel: "stable" });
+  });
+
+  it("reads which releases to update to", () => {
+    expect(parseConfig("UPDATE_CHANNEL=prerelease\n").updateChannel).toBe("prerelease");
+    expect(parseConfig("UPDATE_CHANNEL=stable\n", { UPDATE_CHANNEL: "prerelease" }).updateChannel).toBe("prerelease");
+    expect(() => parseConfig("UPDATE_CHANNEL=rc\n")).toThrow(/UPDATE_CHANNEL 应为 stable 或 prerelease/);
   });
 
   it("rejects unknown keys, malformed lines and bad values", () => {
@@ -32,7 +38,7 @@ it("writes the template on first read and keeps the user's edits afterwards", ()
     expect(fs.readFileSync(file, "utf8")).toBe(CONFIG_TEMPLATE);
     expect(fs.statSync(file).mode & 0o777).toBe(0o600);
     fs.writeFileSync(file, "PORT=9000\n");
-    expect(readConfig(file, {})).toEqual({ port: 9000, host: "127.0.0.1" });
+    expect(readConfig(file, {})).toEqual({ port: 9000, host: "127.0.0.1", updateChannel: "stable" });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -42,10 +48,10 @@ it("peeks without writing the template", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "xf-cfg-"));
   try {
     const file = path.join(dir, "config.env");
-    expect(peekConfig(file, { PORT: "8797" })).toEqual({ port: 8797, host: "127.0.0.1" });
+    expect(peekConfig(file, { PORT: "8797" })).toEqual({ port: 8797, host: "127.0.0.1", updateChannel: "stable" });
     expect(fs.existsSync(file)).toBe(false);
     fs.writeFileSync(file, "PORT=8788\n");
-    expect(peekConfig(file, {})).toEqual({ port: 8788, host: "127.0.0.1" });
+    expect(peekConfig(file, {})).toEqual({ port: 8788, host: "127.0.0.1", updateChannel: "stable" });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

@@ -2965,6 +2965,66 @@ p {
   color: var(--danger);
 }
 
+/* 设置页的“版本”：有新版本、安装进度和输出（src/web/pages/settings/update.tsx）。 */
+.x-update {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 640px;
+  margin: 0 var(--content-gutter) 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 14px;
+}
+
+.x-update-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.x-update-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.x-update-link:hover {
+  text-decoration: underline;
+}
+
+.x-update-notes {
+  max-height: 240px;
+  overflow: auto;
+  color: var(--muted);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.x-update-log {
+  max-height: 200px;
+  margin: 8px var(--content-gutter) 16px;
+  padding: 8px 12px;
+  overflow: auto;
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.x-update .x-update-log {
+  margin: 0;
+}
+
+.x-update-error {
+  padding: 0 var(--content-gutter) 12px;
+}
+
 /* 自动采集：一个被追踪账号一行，试跑结果展开在行下面。 */
 .x-auto {
   border-top: 1px solid var(--line);

@@ -8,7 +8,7 @@
 # /api/auth/session → 更新到 B（服务继续用 A；重启后用上 B，数据还在）→ 停止 → uninstall（数据留着）
 # → 重新安装（输出不是终端，不进入 setup，只提示；数据接着用）→ uninstall --purge --yes（家目录没了）。
 #
-# --service：用后台服务（launchd / systemd 用户服务）代替前台 start，并验证更新后自动重启。会真的注册服务，
+# --service：用后台服务（launchd / systemd 用户服务）代替前台 start，并验证更新后自动重启、网页上的更新怎么换到新版本。会真的注册服务，
 #   而且用真实的 HOME（systemd 用户服务只认用户自己的 ~/.config），只在 CI 的一次性机器上用。
 #   不加时输出里写明“跳过了后台服务”，不当成测过。
 # --seed-tools：把开发环境里已经核对过哈希的 Node、uv、Python 先放进去，省掉下载（本机网络慢时用）。
@@ -182,6 +182,39 @@ else
 fi
 grep -Eq "^版本 +${version_b}\$" "${WORK}/status.txt" || fail "版本不是 ${version_b}"
 check_web
+
+# ---- 网页上的更新怎么换到新版本（src/server/updates.ts）：装的时候不重启，服务以非零状态退出，由后台服务拉起 ----
+# 真的从网页触发要从 GitHub 下载，这里拆开验证两半：install.sh --no-restart 只切换 current、不碰正在运行的服务；
+# 服务非正常退出后，launchd / systemd 把它拉起来，启动器按 current 用上新切换的版本（这里换回 A）。
+if [ "${service}" = 1 ]; then
+    step "不重启地换到 ${version_a}，服务退出后被拉起"
+    u sh "${WORK}/a/install.sh" --from-file "${WORK}/a/tidemarx-${version_a}.tar.gz" --no-restart >"${WORK}/no-restart.txt" 2>&1 || {
+        cat "${WORK}/no-restart.txt" >&2
+        fail "--no-restart 安装 ${version_a} 失败"
+    }
+    [ "$(readlink "${XH}/current")" = "versions/${version_a}" ] || fail "--no-restart 没有切换 current"
+    xf status >"${WORK}/status.txt" || true
+    grep -q "正在运行的是 ${version_b}，重启后才用上 ${version_a}" "${WORK}/status.txt" || {
+        cat "${WORK}/status.txt" >&2
+        fail "--no-restart 不该重启后台服务"
+    }
+    pkill -9 -f "${XH}/current/dist/server/cli.js start" || fail "找不到后台服务的进程"
+    _i=0
+    while :; do
+        _rc=0
+        xf status >"${WORK}/status.txt" 2>&1 || _rc=$?
+        if [ "${_rc}" = 0 ] && grep -Eq "^版本 +${version_a}\$" "${WORK}/status.txt" && ! grep -q "正在运行的是" "${WORK}/status.txt" && grep -q "采集服务就绪" "${WORK}/status.txt"; then
+            break
+        fi
+        _i=$((_i + 1))
+        [ "${_i}" -lt 120 ] || {
+            cat "${WORK}/status.txt" >&2
+            fail "后台服务退出后 60 秒内没有以 ${version_a} 被拉起"
+        }
+        sleep 0.5
+    done
+    check_web
+fi
 
 # ---- 停止、卸载、重新安装、彻底删除 ----
 step "停止并卸载（数据留着）"

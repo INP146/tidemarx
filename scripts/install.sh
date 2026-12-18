@@ -2,7 +2,7 @@
 # tidemarx 的安装脚本，也用来更新（tidemarx update 下载最新版的这个脚本再运行）。设计见 docs/install.md。
 #
 #   curl -fsSL https://github.com/<仓库>/releases/latest/download/install.sh | sh
-#   sh install.sh [--version X.Y.Z] [--from-file <tidemarx-X.Y.Z.tar.gz>] [--no-link] [--no-setup]
+#   sh install.sh [--version X.Y.Z] [--from-file <tidemarx-X.Y.Z.tar.gz>] [--no-link] [--no-setup] [--no-restart]
 #
 # - 装到 TIDEMARX_HOME（没设时 ~/.tidemarx），不需要 root，不碰系统里已有的 Node、Python、uv。
 # - 下载发布物和 SHA256SUMS，核对后解开到 versions/<版本>/，再用发布物自带的 scripts/runtime.sh
@@ -10,6 +10,9 @@
 # - --from-file 装本地构建的发布物（同目录下要有 SHA256SUMS），安装测试用。
 # - 第一次安装完成、并且是在终端里装的，接着运行 tidemarx setup（设密码、装成后台服务、打开网页）。
 #   curl | sh 时标准输入是管道，setup 从 /dev/tty 读。--no-setup 不运行它；更新时也不运行。
+# - 更新时装成了后台服务的会重启它。--no-restart 不重启：网页上的更新是服务自己运行这个脚本的，
+#   重启命令会连脚本一起停掉（macOS 的 bootout），所以由服务装完后自己退出、被后台服务拉起（src/server/updates.ts）。
+#   这个参数是对外的约定：以后的版本都要认它（旧版本的服务会用新版本的这个脚本）。
 # - 输出：终端里分步显示、带等待动画和颜色；不是终端（CI、被 tidemarx update 以外的程序调用并重定向）或设了 NO_COLOR
 #   时是纯文字。每步的详细输出写进临时日志，失败时显示最后几十行。
 # - 只用 POSIX sh 和 curl、tar、uname、shasum 或 sha256sum：这时机器上可能还没有 Node。
@@ -94,6 +97,7 @@ version="$XF_VERSION"
 from_file=""
 link=1
 run_setup=1
+restart_service=1
 while [ $# -gt 0 ]; do
     case "$1" in
         --version)
@@ -112,6 +116,10 @@ while [ $# -gt 0 ]; do
             ;;
         --no-setup)
             run_setup=0
+            shift
+            ;;
+        --no-restart)
+            restart_service=0
             shift
             ;;
         *) die "不认识的参数：$1" ;;
@@ -322,7 +330,7 @@ fi
 
 # ---- 9. 装成了后台服务的，重启它用上新版本（没装就什么也不做）----
 service_restarted=0
-if [ -n "$running_root" ] && [ "$(basename "$running_root")" != "$version" ]; then
+if [ "$restart_service" = 1 ] && [ -n "$running_root" ] && [ "$(basename "$running_root")" != "$version" ]; then
     if "$home/bin/tidemarx" service restart --if-installed >"$tmp/service.log" 2>&1; then
         grep -q "后台服务" "$tmp/service.log" && service_restarted=1
     else

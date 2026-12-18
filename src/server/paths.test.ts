@@ -27,6 +27,7 @@ it("puts everything under the home directory", () => {
     serverSocket: "/srv/xf/run/server.sock",
     logs: "/srv/xf/logs",
     serviceLog: "/srv/xf/logs/server.log",
+    updateLog: "/srv/xf/logs/update.log",
     config: "/srv/xf/config.env",
     launcher: "/srv/xf/bin/tidemarx",
   });

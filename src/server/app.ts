@@ -3,12 +3,14 @@ import { csrf } from "hono/csrf";
 import { z } from "zod";
 import { type ApiError, importBodySchema, listSortSchema, profilesBodySchema, type RelationPage, relationListSchema, relationStateSchema, timeZoneBodySchema } from "../shared/api";
 import { addAccountBodySchema, addLoginBodySchema, previewAccountBodySchema, autoCollectBodySchema, replaceCookiesBodySchema, setProxyBodySchema } from "../shared/collector";
+import { installUpdateBodySchema } from "../shared/update";
 import { userIdSchema } from "../shared/userId";
 import { type Collector, CollectorError } from "./collector";
 import type { Auth } from "./auth";
 import type { DB } from "./db";
 import type { Profiles } from "./profiles";
 import { getSettings, setTimeZone } from "./settings";
+import { type Updater, UpdateError } from "./updates";
 import {
   accountExists,
   currentEntries,
@@ -45,8 +47,9 @@ async function parseBody<T>(c: Context, schema: z.ZodType<T>): Promise<{ ok: tru
 
 /**
  * 所有 API 路由。数据库和采集服务从外面传进来，测试时用内存数据库和假的 worker。
+ * updater 是网页上的更新（src/server/updates.ts）；不传时没有 /update（只测别的接口时）。
  */
-export function createApi(db: DB, collector: Collector, profiles: Profiles, auth: Auth) {
+export function createApi(db: DB, collector: Collector, profiles: Profiles, auth: Auth, updater?: Updater) {
   const api = new Hono();
   // 改数据的请求必须来自本站页面（浏览器会带 Sec-Fetch-Site: same-origin），挡住跨站提交表单（登录也算）。
   api.use(csrf());
@@ -131,7 +134,26 @@ export function createApi(db: DB, collector: Collector, profiles: Profiles, auth
 
   api.route("/accounts/:accountId", account);
   api.route("/collector", collectorRoutes(collector));
+  if (updater) api.route("/update", updateRoutes(updater));
   return api;
+}
+
+/** 网页上的更新：有没有新的正式版、装它（见 src/server/updates.ts）。 */
+function updateRoutes(updater: Updater) {
+  const r = new Hono();
+  r.get("/", (c) => c.json(updater.status()));
+  r.post("/check", async (c) => c.json(await updater.check()));
+  r.post("/install", async (c) => {
+    const body = await parseBody(c, installUpdateBodySchema);
+    if (!body.ok) return body.res;
+    try {
+      return c.json(updater.install(body.data.version));
+    } catch (e) {
+      if (e instanceof UpdateError) return fail(c, 409, e.code, e.message);
+      throw e;
+    }
+  });
+  return r;
 }
 
 /** 自动采集和采集账号（设计见 docs/architecture.md「以后的数据源」）。 */

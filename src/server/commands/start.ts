@@ -14,6 +14,8 @@ import { CODE_ROOT, type Paths, WEB_DIR, WORKER_PYTHON } from "../paths";
 import { readReleaseInfo } from "./releaseInfo";
 import { httpWorker } from "../worker/worker";
 import { superviseWorker } from "../worker/workerProcess";
+import { createUpdater, githubNewestRelease, RESTART_EXIT_CODE, runInstaller } from "../updates";
+import { startedByService } from "./service";
 
 // tidemarx start：在前台运行服务（网页和 API，带起采集服务）。设计见 docs/install.md“统一的命令”。
 
@@ -84,8 +86,21 @@ export async function start(paths: Paths): Promise<number> {
   }, TICK_MS);
   // 生产环境经 HTTPS 访问（Cloudflare Tunnel 或反向代理）时登录 cookie 带 Secure，本机直接打开时不带；开发时都不带。
   const auth = createAuth(db, { secureCookie: process.env.NODE_ENV === "production" ? "unless-loopback" : "never" });
+  // 网页上的更新：装好以后，装成后台服务的退出、被拉起时用上新版本；前台运行的只装好（src/server/updates.ts）。
+  const updater = createUpdater({
+    release,
+    supervised: startedByService(),
+    channel: config.updateChannel,
+    fetchLatest: (repository, channel) => githubNewestRelease(repository, channel),
+    install: (repository, version, onLine) => runInstaller(paths, repository, version, onLine),
+    restart: () => {
+      console.log("新版本装好了，退出，由后台服务以新版本重新启动。");
+      shutdown(RESTART_EXIT_CODE);
+    },
+  });
+  const stopChecking = updater.startChecking();
   const app = new Hono();
-  app.route("/api", createApi(db, collector, profiles, auth));
+  app.route("/api", createApi(db, collector, profiles, auth, updater));
 
   // 生产模式下由同一个进程提供前端；开发时前端由 Vite 提供。
   if (process.env.NODE_ENV === "production") {
@@ -106,6 +121,7 @@ export async function start(paths: Paths): Promise<number> {
     if (shuttingDown) return;
     shuttingDown = true;
     clearInterval(ticker);
+    stopChecking();
     // 进行中的采集不等：下次启动时会记为中断。
     server.close();
     void Promise.allSettled([supervised.stop(), control.close()]).finally(() => {

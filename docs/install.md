@@ -16,7 +16,7 @@
 - **唯一的正式渠道是 curl 安装脚本**：`curl -fsSL https://github.com/<仓库>/releases/latest/download/install.sh | sh`。更新用 `tidemarx update`，重跑安装脚本也一样（两者走同一段代码，照 Hermes）。
   - **安装脚本是每个 Release 的附件**（`scripts/install.sh` 由 `release build` 填上版本和仓库，和发布物一起记进 `SHA256SUMS`），不从仓库 main 上取：脚本和发布物版本一一对应，main 上改到一半、还没发布的脚本不会被用户拿到。`releases/latest/download/` 始终指向最新的正式版（预发布 `-rcN` 不算，见 `docs/release.md`“版本号”）。
   - 脚本只做薄薄一层：下载并核对发布物，解开到 `versions/<版本>/`，再载入发布物自带的 `scripts/runtime.sh`，按它的 `runtime.env` 准备运行时。下载、核对运行时的代码只有 `runtime.sh` 一份，开发环境也用它。
-  - 参数：`--version X.Y.Z` 装指定版本（预发布写成 `X.Y.Z-rcN`）；`--from-file <tarball>` 装本地构建的发布物（同目录要有 `SHA256SUMS`，安装测试用）；`--no-link` 不链接进 `~/.local/bin`；`--no-setup` 第一次安装后不进入 `tidemarx setup`。
+  - 参数：`--version X.Y.Z` 装指定版本（预发布写成 `X.Y.Z-rcN`）；`--from-file <tarball>` 装本地构建的发布物（同目录要有 `SHA256SUMS`，安装测试用）；`--no-link` 不链接进 `~/.local/bin`；`--no-setup` 第一次安装后不进入 `tidemarx setup`；`--no-restart` 更新时不重启后台服务（网页上的更新用，见“更新与回退”）。这些参数是对外的约定：旧版本的服务和 `tidemarx update` 会运行新版本的这个脚本，以后的版本都要认它们。
   - **输出**：在终端里先打出标志（ASCII 艺术字，不带颜色），再逐步显示：每步一行，进行中是等待动画，做完换成 ✓ 和用时（超过 2 秒的）；npm、uv 等的详细输出写进临时日志，失败时打出 ✗ 和日志的最后 30 行。输出不是终端时不打标志、没有动画；设了 `NO_COLOR` 或 `TERM=dumb` 时不带颜色。只用 POSIX sh 和 `printf` 的转义，不引入别的工具。
   - **第一次安装后接着设置**：第一次安装（`current` 原来不存在）完成、输出是终端、并且能打开 `/dev/tty` 时，接着运行 `tidemarx setup`（见“第一次设置”）。`curl | sh` 时脚本的标准输入是管道，所以 setup 的输入从 `/dev/tty` 读（rustup 等安装脚本同样如此）。不满足时（CI、重定向了输出）只提示下一步执行 `tidemarx setup`。更新、重装同一个版本时不进入 setup。
 - **不做 npm、brew**：`npm i -g` 的前提是用户已有 Node，装上的东西默认用用户的 Node 跑，和“运行时由我们固定”矛盾；brew 的规矩是用它自己的 Node 和 Python。要兼得只能让它们变成“下载并运行安装脚本”的薄入口，多维护一个渠道却没有额外收益。以后真有人要，再按这种薄入口做。
@@ -41,7 +41,7 @@
   run/server.sock              服务的控制 socket（单实例锁、status 用）
   run/worker.sock              worker 的 socket
   logs/                        服务日志
-  config.env                   端口等配置，权限 600
+  config.env                   端口、更新渠道等配置，权限 600
 ```
 
 - 数据只在 `data/`，代码只在 `versions/`：升级、回退只动 `current`，不碰数据。
@@ -100,7 +100,7 @@ tidemarx uninstall          # 卸掉服务和代码；数据默认保留，--pur
   - 安装脚本更新完，如果正在运行的服务是后台服务，执行新版本的 `service restart --if-installed` 重启它；前台运行的只提示要重启。
   - `status` 里有一行“后台服务”：装了没有、哪种、服务名。
 - **卸载**（`src/server/commands/uninstall.ts`）：`tidemarx uninstall` 卸掉后台服务，删掉 `current`、`versions/`、`bin/`、`tools/`、`cache/`、`run/` 和 `~/.local/bin` 里指向这里的链接（指向别处的不动）；`data/`、`logs/`、`config.env` 留着，重新安装接着用，所以不再确认。`--purge` 连家目录整个删掉（包括采集账号的 cookie），终端里要输入 `purge` 确认，不在终端里时必须加 `--yes`。删之前确认这是 tidemarx 的家目录（有 `versions/` 或 `bin/tidemarx`，并且不是用户主目录或根目录），这个家目录的服务正在前台运行时拒绝。开发环境里拒绝执行。
-- **配置 `config.env`**（`src/server/commands/config.ts`）：每行一个 `键=值`，只认 `PORT`（默认 8787）和 `HOST`（默认 127.0.0.1），写错的键直接报错，同名环境变量优先。第一次 `start` 时没有这个文件就写一份全是注释的模板。改完重启服务生效。
+- **配置 `config.env`**（`src/server/commands/config.ts`）：每行一个 `键=值`，只认 `PORT`（默认 8787）、`HOST`（默认 127.0.0.1）和 `UPDATE_CHANNEL`（更新到哪些版本：默认 `stable` 只要正式版，`prerelease` 也要预发布，见“更新与回退”），写错的键或值直接报错，同名环境变量优先。第一次 `start` 时没有这个文件就写一份全是注释的模板。改完重启服务生效。
 - **网页只监听 127.0.0.1**（`config.env` 里可改端口）。远程访问走 Cloudflare Tunnel，或公网服务器上前面放负责 HTTPS 的反向代理（Caddy 等）；生产模式的登录 cookie 带 Secure，远程只能经 HTTPS 用，在本机直接用 http 打开时例外（见 `docs/architecture.md`“登录”）。
 - **命令的输出**：颜色和符号（✓、✗、!）由 `src/server/commands/ui.ts` 统一（picocolors：输出不是终端、`NO_COLOR`、`TERM=dumb` 时自动不带颜色，被脚本 grep、写进日志时是纯文字）；`status` 是对齐的键值。交互（输密码、确认、等待动画）用 `@clack/prompts`（纯 JS，没有原生模块，Astro、Svelte 等的创建向导在用），`setup` 和 `password` 共用（`src/server/commands/prompts.ts`，问新密码的提示只有一份）；`password` 不在终端里时照旧从标准输入读第一行，脚本里能用。`uninstall --purge` 的确认仍用 readline（要输入 `purge`，不是是/否）。
 
@@ -166,8 +166,13 @@ source scripts/dev-env.sh   # 把 .dev/tools 里的 node、npm、uv 放到 PATH 
 
 ## 更新与回退
 
-- `tidemarx update [--version X.Y.Z]`：下载那个版本（默认最新的正式版；预发布 `X.Y.Z-rcN` 只能这样指定）的 `install.sh` 和 `SHA256SUMS`，核对后运行。新版本装进 `versions/<新版本>/`、依赖装好后才原子地切换 `current`（先建新链接再改名覆盖）。用 curl 下载，和安装时一样认 `https_proxy` 等代理设置。开发环境里拒绝执行（判断只在 `src/server/commands/releaseInfo.ts` 一处：没有 `release.json` 就是开发环境）。
-- 正在运行的服务继续用旧版本：Node 按真实路径找代码目录，`current` 换了也不影响已经启动的进程，重启后才用上新版本（装成后台服务的，`update` 以后会负责重启，见第 7 步的 service）。
+- `tidemarx update [--version X.Y.Z]`：下载那个版本（不指定时按 `config.env` 的 `UPDATE_CHANNEL`：`stable` 是最新的正式版，`prerelease` 是包括预发布在内最新的版本）的 `install.sh` 和 `SHA256SUMS`，核对后运行。新版本装进 `versions/<新版本>/`、依赖装好后才原子地切换 `current`（先建新链接再改名覆盖）。用 curl 下载，和安装时一样认 `https_proxy` 等代理设置。开发环境里拒绝执行（判断只在 `src/server/commands/releaseInfo.ts` 一处：没有 `release.json` 就是开发环境）。
+- 正在运行的服务继续用旧版本：Node 按真实路径找代码目录，`current` 换了也不影响已经启动的进程，重启后才用上新版本。装成后台服务的，`install.sh` 最后用 `tidemarx service restart` 重启它；`service restart` 也按新版本重新写一遍 launchd / systemd 的配置，服务的配置跟着版本走。
+- **网页上的更新**（设置页“版本”，`src/server/updates.ts`、`src/web/pages/settings/update.tsx`）：服务每天查一次 GitHub API 的 Release 列表（启动一分钟后第一次；页面上也可以手动查），按 `UPDATE_CHANNEL` 筛选（`stable` 去掉预发布）后取版本号最大的，比当前新就显示版本号和发布说明。只能装查到的那一个：回退和装指定的版本用命令行（降级在网页上没有意义，偷到会话的人也不能拿它把服务弄挂）。开发环境不查也不能装，测试这条路径就在装好的机器上设 `UPDATE_CHANNEL=prerelease`、发一个新的 rc。
+  - 装：服务下载那个版本的 `install.sh`（和 `tidemarx update` 同一段代码，核对哈希），带 `--no-restart` 运行，输出显示在页面上，也写进 `logs/update.log`。这期间旧版本照常提供网页。
+  - 换：不能让安装脚本用 `service restart` 重启：它是服务的子进程，macOS 上 `launchctl bootout` 会连它一起结束，`bootstrap` 就执行不到，服务停掉。所以装成后台服务的（launchd / systemd 的配置里设了 `TIDEMARX_SERVICE=1`），装好后服务以退出码 75 退出，由 launchd（`KeepAlive` 的 `SuccessfulExit = false`）/ systemd（`Restart=on-failure`）拉起，启动器按 `current` 找到新版本，再照常升级数据；页面等服务回来、版本变了就刷新。前台运行的没人拉起，只装好、提示重启。正在进行的采集会中断，下次照常采集。
+  - 新版本升级数据失败时服务起不来，网页也打不开（数据由事务回滚，没有坏）：在服务器上 `tidemarx update --version <原版本>`。确认对话框里写明这一点。
+  - 安装测试（`--service`）拆开验证了这两半：`--no-restart` 只切换 `current`，服务非正常退出后被拉起时用上新切换的版本。从网页触发、真的从 GitHub 下载的完整一遍，在装着 rc 的机器上设 `UPDATE_CHANNEL=prerelease`、发下一个 rc 时手动走（见 `docs/TODO.md`）。
 - 保留当前和上一个版本的目录（回退用）、正在运行的服务用的版本，以及它们用到的 Node、uv；其余的删掉。正在运行的版本经控制 socket 问（它报告自己的代码目录）：连续更新两次而不重启时，服务还在用更早的那个目录，删了它页面和 worker 就会坏掉（实测发生过）。服务回答了却说不出代码目录时这次不清理。`status` 在运行的版本和已安装的不同时会写出来。
 - 数据只升不降：`db.ts` 拒绝打开更新版本写过的库，所以数据升级后不能简单回退到旧版本。`update` 只换代码，不碰数据；新版本的 `tidemarx start` 在占住单实例锁、带起 worker 之前按迁移链升级，升级前用 `VACUUM INTO` 把 `data/` 里的每个库备份到 `data/backups/<原版本>-<时间>/`（保留到下一次升级成功为止），不由安装脚本复制文件：服务可能正开着库，直接复制 WAL 模式的库文件不安全。升级失败时数据原样、服务不启动，`tidemarx update --version <原版本>` 换回旧代码就能接着用。其他命令（如 `password`）遇到要升级的数据就拒绝，免得旧服务还在跑时被新版本抢先升级。详见 `docs/data-versioning.md`。
 
