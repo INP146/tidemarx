@@ -1,6 +1,6 @@
 # tidemarx
 
-追踪 X 账号的 follower / following 变化：自己的号导入 X 官方的账号数据归档（zip），也可以用小号定时采集（公开账号不用归档，按 handle 添加），按每次快照记录新增、取关和“取关后又关注”。自托管的 Web App：前端 React，后端 Node（Hono）+ SQLite，每个人装一份在自己的机器或服务器上（单用户，网页自己有密码登录），远程访问走 Cloudflare Tunnel 或带 HTTPS 的反向代理。仓库公开，MIT 许可。
+追踪 X 账号的 follower / following 变化：自己的号导入 X 官方的账号数据归档（zip），也可以用小号定时采集（公开账号不用归档，按 handle 添加），按每次快照记录新增、取关和“取关后又关注”。自托管的 Web App：前端 React，后端 Node（Hono）+ SQLite，每个人装一份在自己的机器或服务器上（单用户，网页自己有密码登录），远程访问走 Cloudflare Tunnel 或带 HTTPS 的反向代理。仓库公开，MIT 许可；面向使用者的说明在 `README.md`。
 
 功能边界与设计决定见 `docs/` 下的各份文档（安装与运行的设计见 `docs/install.md`），已知缺口和暂缓的改进见 `docs/TODO.md`。
 
@@ -14,7 +14,7 @@
   - `pages/`：`Login`（登录页，见 `docs/architecture.md`“登录”）、`Overview`（指标、趋势图；最近变化、快照历史在右栏，右栏收起时才放在这里）、`Changes`（全部变化，可筛选，可限定日期范围或两次快照之间）、`Relations`（列表：关注者、正在关注、互关三个 tab）、`User`（某个人的关注、取关记录）、`Welcome`（还没有数据时）、`settings/`（设置页：`Settings.tsx` 是页面本身（含时区），自动采集开关在 `autoCollect.tsx`，采集账号的列表在 `logins.tsx`、添加和修改的对话框在 `addLoginDialog.tsx`、`loginDialogs.tsx`，“不再追踪”的确认在 `deleteAccountDialog.tsx`，几处共用的输入框、下拉选择、对话框外壳和提示在 `parts.tsx`；见 `docs/architecture.md`“以后的数据源”；退出登录）、`Tasks`（任务中心：每次采集的进度和结果）。
   - `aside.tsx`：账号页的右栏（最近变化、快照历史两张卡片；快照历史的时间轴 `SnapshotTimeline` 概览页在右栏收起时也用），布局见 `docs/architecture.md`“前端”。
   - `profiles.tsx`：资料（名字、头像、简介、认证标记）的前端缓存和 `useProfile`、`UserAvatar`、`ProfileBio`，见 `docs/architecture.md`“名字、头像等资料”。
-  - `logo.tsx`：标志（左上角、登录页）；`logoShape.ts`：标志的形状，按文件开头的粗细常量算出，favicon 也由它生成（`vite.config.ts`），见 `docs/architecture.md`“前端”。
+  - `logo.tsx`：标志（左上角、登录页）；`logoShape.ts`：标志的形状，按文件开头的粗细常量算出，favicon（`vite.config.ts`）和 README 的横幅（`docs/images/banner-{light,dark}.svg`，`logoShape.test.ts` 核对，改了形状后按它的提示重写）也由它生成，见 `docs/architecture.md`“前端”。
   - `dateRangePicker.tsx`：日期范围选择器（概览、变化页；照 X 账号分析页的，月历用 react-day-picker，弹出层用 Base UI）；`overviewData.ts`：日期范围和快照范围对应哪些区间（`intervalsInRange`、`intervalsBetween`，概览和变化页共用），以及所选日子的时间段（`rangeBounds`）；纯函数，有测试，和 `segments.ts` 一样类型检查走 `tsconfig.node.json`。
   - `snapshotRangePicker.tsx`：变化页的“两次快照”选择器。
   - `charts.tsx`：图表（recharts）；`segments.ts`：图表按时间分段（快照区间合并成段、趋势取每段最后一点）和快照历史折叠没有变化的快照，纯函数，有测试（类型检查走 `tsconfig.node.json`），见 `docs/architecture.md`“多个数据源混用”；`changes.ts`：把每次快照的变化摊平成列表的行，以及“最近变化”取哪几条；`components.tsx`：共用组件（标题栏、指标格、区块、筛选按钮、X 风格的用户行 `UserCell` 和变化列表、分页等）。
@@ -64,6 +64,7 @@
 - `schema.sql`：网页的库当前的表结构，只有这一份。已经发布过（`0.1.0-rc1` 起），改它要同时写开发中的迁移步骤（`src/server/migrations/steps/`）。
 - 配置：`vite.config.ts` 管前端开发和构建（开发时把 `/api` 转发到开发家目录 `config.env` 里的端口，默认 8787；favicon 由标志的形状生成）；`vite.server.config.ts` 把后端打包成 `dist/server`（生产运行和发布物用）；`vitest.config.ts` 管测试。
 - `dist/`：构建输出（已被 git 忽略）：`web/` 前端、`server/` 后端、`release/` 发布物。
+- `README.md`：给使用者看的说明（功能、安装、远程访问、风险），截图单独放在 `docs/screenshots.md`（图片在 `docs/images/`），用 `.local/scripts/seed-readme.ts` 生成的合成数据拍（不在仓库里；任何真实账号都不能出现在截图里）。改了安装方式、命令或者自动采集的默认行为，同一个提交里改它。
 - `.local/` 只留在本机的文件（已被 git 忽略）：临时脚本、调试输出、截图、下载的数据等，不提交。
 
 ## 构建与测试

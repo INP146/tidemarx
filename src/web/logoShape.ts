@@ -7,7 +7,8 @@
  * 边的交点就是轮廓的顶点（拐角是尖的），带子的空心用 evenodd 挖掉。
  * 最后按轮廓的范围定 viewBox，所以改粗细不会让尖角被切掉。
  *
- * 不依赖 DOM 和 React：页面里的 `Logo`（logo.tsx）和 favicon（vite.config.ts 生成）都从这里取形状。
+ * 不依赖 DOM 和 React：页面里的 `Logo`（logo.tsx）、favicon（vite.config.ts 生成）和 README 的横幅
+ * （`docs/images/banner-{light,dark}.svg`，由 `logoShape.test.ts` 核对）都从这里取形状。
  */
 
 /** 线条粗细（平线、上升、回升，以及带子两侧的线，一样粗）。单位是下面中心线所在的约 24 宽的网格。 */
@@ -47,12 +48,13 @@ const meet = (a: Line, b: Line): Point => {
   return [a.p[0] + a.d[0] * s, a.p[1] + a.d[1] * s];
 };
 
-function shape(lineWidth: number, gap: number, stretch: number) {
+/** flatEnd：平线右端的 x（拉宽之前的网格坐标），横幅把它往右延长。 */
+function shape(lineWidth: number, gap: number, stretch: number, flatEnd = FLAT_END) {
   const sx = (x: number) => 12 + (x - 12) * stretch;
   const at = (q: readonly [number, number]): Point => [sx(q[0]), q[1]];
   const LEFT_TURN = at(LEFT), UP_TOWARD = at(PEAK_DIR), RIGHT_TURN = at(RIGHT), RISE_FROM = at(RISE);
   const BAND = { x: sx(BAND_AT.x), y: BAND_AT.y, slope: BAND_AT.slope * stretch };
-  const X_START = sx(FLAT_START), X_END = sx(FLAT_END);
+  const X_START = sx(FLAT_START), X_END = sx(flatEnd);
   const w = lineWidth / 2;
   const band = lineWidth + gap / 2; // 带子中心线到外侧边
   const up = unit(UP_TOWARD[0] - LEFT_TURN[0], UP_TOWARD[1] - LEFT_TURN[1]); // 往右上
@@ -77,13 +79,18 @@ function shape(lineWidth: number, gap: number, stretch: number) {
   ];
   const hole = [meet(gapLeft, upLo), meet(gapRight, upLo), meet(gapRight, riseHi), meet(gapLeft, riseHi)];
 
-  // viewBox 取轮廓的范围，补成正方形并居中，四周留 1/24 的边（同 react-icons 的 24 格里画在 1..23）。
   const xs = outline.map((q) => q[0]), ys = outline.map((q) => q[1]);
+  const path = (pts: Point[]) => `M${pts.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join("L")}Z`;
+  const d = path(outline) + path(hole);
+  // viewBox 取轮廓的范围，补成正方形并居中，四周留 1/24 的边（同 react-icons 的 24 格里画在 1..23）。
   const size = (Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * 24) / 22;
   const left = (Math.min(...xs) + Math.max(...xs) - size) / 2;
   const top = (Math.min(...ys) + Math.max(...ys) - size) / 2;
-  const path = (pts: Point[]) => `M${pts.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join("L")}Z`;
-  return { d: path(outline) + path(hole), viewBox: [left, top, size, size].map((n) => n.toFixed(2)).join(" ") };
+  return {
+    d,
+    viewBox: [left, top, size, size].map((n) => n.toFixed(2)).join(" "),
+    bounds: { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) },
+  };
 }
 
 /** 标志的形状：path 的 d 和 viewBox。 */
@@ -95,4 +102,23 @@ export const logoShape = shape(LINE, GAP, STRETCH);
  */
 export function faviconSvg(): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${logoShape.viewBox}"><style>path{fill:#0f1419}@media (prefers-color-scheme:dark){path{fill:#e7e9ea}}</style><path fill-rule="evenodd" d="${logoShape.d}"/></svg>\n`;
+}
+
+/** README 横幅：同一个标志，平线右端延伸到这里（拉宽之前的网格坐标；标志本身到 23）。 */
+const BANNER_FLAT_END = 255;
+
+/** README 横幅的两套颜色：styles.css 里 `--text` 的亮、暗两套值。 */
+export const BANNER_INK = { light: "#0f1419", dark: "#e7e9ea" } as const;
+
+/**
+ * README 顶部横幅的 SVG 原文。颜色写死：README 用 `<picture>` 按 GitHub 的主题选 `banner-light.svg`
+ * 或 `banner-dark.svg`（SVG 里的媒体查询跟的是系统的亮暗，和 GitHub 的主题可能不一致）。生成的文件在
+ * docs/images/，改了形状后由 `TIDEMARX_WRITE_BANNER=1 npx vitest run src/web/logoShape.test.ts` 重写。
+ */
+export function bannerSvg(theme: keyof typeof BANNER_INK): string {
+  const { d, bounds } = shape(LINE, GAP, STRETCH, BANNER_FLAT_END);
+  // viewBox 贴着轮廓，四周留一线粗细的边。
+  const x0 = bounds.left - LINE, y0 = bounds.top - LINE;
+  const viewBox = [x0, y0, bounds.right + LINE - x0, bounds.bottom + LINE - y0].map((n) => n.toFixed(2)).join(" ");
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}"><path fill="${BANNER_INK[theme]}" fill-rule="evenodd" d="${d}"/></svg>\n`;
 }

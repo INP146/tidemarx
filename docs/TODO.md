@@ -12,7 +12,6 @@
 - **“取关后又关注”的解释依赖列表严格按关注时间排序**：如果 X 的排序其实不严格，会被解释成大量“取关后又关注”，而且没有自动检测。数据本身不受影响（写完会核对）。可以考虑：某次比对出的“取关后又关注”占比异常高时，在导入结果里提示用户。
 - **多 part 归档的拼接顺序没验证过**：现在假设 part0 最新、按 manifest 顺序首尾相接。拿到一份 follower 多到被拆成多个 part 的真实归档后，确认 part0 末尾和 part1 开头的关注时间是连续的（可以用 Snowflake ID 里的注册时间粗略判断），再删掉这一项。
 - **部分归档（isPartialArchive）直接拒绝**：还不知道部分归档里会缺什么。遇到真实的部分归档时，看它的 manifest 里 follower、following 是否完整，再决定是否支持。
-- **还没有 `README.md`**：仓库已经公开（MIT，`LICENSE`），定位、文档和 git 历史都按公开项目整理过了，缺一份给使用者看的说明（只用中文）：功能、安装、截图，以及风险说明：自动采集走非官方接口（twscrape），可能让 X 账号受限；cookie 等于账号权限；默认只用官方归档。截图用合成数据，不能露出任何真实账号。
 - **systemd 用户服务还有两件事没测**：CI（Ubuntu 24.04）上真装过：`service install`、更新后自动重启、`service uninstall` 后没有残留都通过了。还没测的是 `kill -9` 后被 systemd 拉起，以及开 linger 后重启机器、不登录也在运行，这两件要一台真的 Linux。测过再删掉这一项。
 - **服务日志不轮转**：后台服务的输出一直追加到 `logs/server.log`。采集时 uvicorn 每次查进度都记一行，长期运行会慢慢变大。要么让 Node 自己写日志并按大小轮转，要么少记 worker 的访问日志；等日志真的变大前做。
 - **开发环境只在 macOS arm64 和 Linux x64 上跑过**：Linux x64 由 CI（Ubuntu 24.04）跑 `scripts/dev-setup.sh` 和 `npm run check`。Linux arm64、macOS x64 的 Node、uv 哈希照官方校验文件记了，但没实际下载、解压、跑过。有机器（或 CI 有对应 runner）时跑一遍，再删掉这一项。
