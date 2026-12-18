@@ -21,8 +21,8 @@ jobs:
   validated:
     name: Wait for the commit's validation on main
     runs-on: ubuntu-24.04
-    # validate.yml 带两个平台的安装测试，要等它跑完。
-    timeout-minutes: 90
+    # validate.yml 连同两个平台的安装测试平常两三分钟跑完；留出排队的余量，卡住时不白等。
+    timeout-minutes: 30
     permissions:
       actions: read
     steps:
