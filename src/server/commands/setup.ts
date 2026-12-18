@@ -2,10 +2,10 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import * as p from "@clack/prompts";
-import { MIN_PASSWORD_LENGTH } from "../auth";
 import type { Paths } from "../paths";
 import { queryStatus, type ServerStatus } from "./control";
 import { passwordIsSet, setPassword } from "./password";
+import { answered, askNewPassword, Cancelled, configurePrompts } from "./prompts";
 import { readReleaseInfo } from "./releaseInfo";
 import { installService, LAUNCHD_LOGIN_HINT, ServiceError, serviceManager } from "./service";
 import { color, displayWidth, fail, padEnd } from "./ui";
@@ -55,33 +55,6 @@ function openBrowser(command: string, url: string) {
   child.unref();
 }
 
-class Cancelled extends Error {}
-
-/** clack 的提示在按 Ctrl-C / Esc 时返回取消标记，统一变成异常。 */
-function answered<T>(value: T | symbol): Exclude<T, symbol> {
-  if (p.isCancel(value)) throw new Cancelled();
-  return value as Exclude<T, symbol>;
-}
-
-async function askPassword(had: boolean): Promise<string> {
-  const pw = answered(
-    await p.password({
-      message: had ? "新的登录密码" : "设置网页的登录密码",
-      mask: "•",
-      validate: (v) => ((v ?? "").length < MIN_PASSWORD_LENGTH ? `至少 ${MIN_PASSWORD_LENGTH} 个字符` : undefined),
-    }),
-  );
-  answered(
-    await p.password({
-      message: "再输一次",
-      mask: "•",
-      clearOnError: true,
-      validate: (v) => (v !== pw ? "两次输入的不一样" : undefined),
-    }),
-  );
-  return pw;
-}
-
 /** 第 1 步：密码。返回是否有可用的密码（没有时后面的总结里提醒）。 */
 async function passwordStep(paths: Paths): Promise<boolean> {
   let had: boolean;
@@ -96,7 +69,7 @@ async function passwordStep(paths: Paths): Promise<boolean> {
     p.log.info("沿用已有的密码。");
     return true;
   }
-  const pw = await askPassword(had);
+  const pw = await askNewPassword(had);
   await setPassword(paths, pw);
   p.log.success(had ? "已重设密码，已有的登录全部失效。" : "已设置密码。");
   return true;
@@ -155,7 +128,7 @@ export async function setup(paths: Paths, options: SetupOptions): Promise<number
     fail("setup 要在终端里运行。不在终端里时分别执行 tidemarx password 和 tidemarx service install。");
     return 1;
   }
-  p.updateSettings({ messages: { cancel: "已取消", error: "出错了" } });
+  configurePrompts();
   const version = readReleaseInfo()?.version;
   p.intro(color.inverse(` tidemarx ${version ?? "开发版"} `) + color.dim("  第一次设置"));
 

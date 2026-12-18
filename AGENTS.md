@@ -35,7 +35,7 @@
   - `unixHttp.ts`：经 Unix socket 发 HTTP 请求（worker 和控制 socket 共用）。
   - `commands/`：
     - `start.ts`：`tidemarx start`，读环境变量（`PORT`、`HOST`）、占住控制 socket、打开数据库、带起 worker、启动 HTTP 服务和每分钟一次的定时采集（worker 就绪时才采）；生产模式下同时提供 `dist/web` 的页面。
-    - `setup.ts`：`tidemarx setup`，第一次设置的引导（设密码、装成后台服务、打开浏览器；第一次安装后由安装脚本自动运行，交互用 `@clack/prompts`），见 `docs/install.md`“第一次设置”。`ui.ts`：命令输出的颜色、符号和键值对齐（picocolors，不是终端时自动去掉颜色）。
+    - `setup.ts`：`tidemarx setup`，第一次设置的引导（设密码、装成后台服务、打开浏览器；第一次安装后由安装脚本自动运行，交互用 `@clack/prompts`），见 `docs/install.md`“第一次设置”。`ui.ts`：命令输出的颜色、符号和键值对齐（picocolors，不是终端时自动去掉颜色）。`prompts.ts`：setup 和 password 共用的交互提示（问新密码、取消）。
     - `password.ts`：`tidemarx password`，在服务器上设置或重设密码。`status.ts`：`tidemarx status`。`update.ts`：`tidemarx update`（下载并运行那个版本的安装脚本）。`service.ts`：`tidemarx service install/uninstall/restart`（launchd、systemd 用户服务）。`uninstall.ts`：`tidemarx uninstall [--purge]`。
     - `control.ts`：服务的控制 socket（`run/server.sock`）：同一个家目录只能运行一个服务，`status` 和安装脚本经它问运行中的服务（版本、代码目录等）。`config.ts`：家目录的 `config.env`（`PORT`、`HOST`）。`releaseInfo.ts`：读发布物里的 `release.json`，也是“是不是开发环境”的唯一判断（开发环境拒绝 `update`、`service`、`uninstall`）。`version.ts`：版本号的格式（`X.Y.Z`、`X.Y.Z-rcN`）和比较，`update --version` 和发布脚本共用（类型检查也走 `tsconfig.node.json`）。
   - `worker/`：

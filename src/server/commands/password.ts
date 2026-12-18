@@ -1,34 +1,13 @@
 import fs from "node:fs";
 import readline from "node:readline";
-import { Writable } from "node:stream";
 import { createAuth, hashPassword, MIN_PASSWORD_LENGTH } from "../auth";
 import { openDatabase } from "../db";
 import type { Paths } from "../paths";
-import { fail, hint, ok } from "./ui";
+import { color, fail, ok } from "./ui";
 
 // tidemarx password：设置或重设网页的登录密码（设计见 docs/architecture.md「登录」）。
 // 只能在服务器上运行，网页上不能设密码。重设后已有的登录全部失效。服务运行着也可以执行。
-// 终端里输入时不回显；不是终端时（管道、脚本）从标准输入读第一行。
-
-/** 不回显的输入：readline 的输出接到一个只在需要时才写的流上。 */
-function askHidden(prompt: string): Promise<string> {
-  let muted = false;
-  const output = new Writable({
-    write(chunk, _enc, done) {
-      if (!muted) process.stdout.write(chunk);
-      done();
-    },
-  });
-  const rl = readline.createInterface({ input: process.stdin, output, terminal: true });
-  return new Promise((resolve) => {
-    rl.question(prompt, (answer) => {
-      rl.close();
-      process.stdout.write("\n");
-      resolve(answer);
-    });
-    muted = true;
-  });
-}
+// 终端里用和 setup 一样的提示（@clack/prompts，输两次、不显示）；不是终端时（管道、脚本）从标准输入读第一行。
 
 async function readFirstLine(): Promise<string> {
   const rl = readline.createInterface({ input: process.stdin });
@@ -65,18 +44,38 @@ export function passwordIsSet(paths: Paths): boolean {
   }
 }
 
-export async function password(paths: Paths): Promise<number> {
-  let pw: string;
-  if (process.stdin.isTTY) {
-    hint("输入的密码不会显示在屏幕上，输完按回车。");
-    pw = await askHidden("新密码：");
-    if (pw.length >= MIN_PASSWORD_LENGTH && (await askHidden("再输一次：")) !== pw) {
-      fail("两次输入的不一样，没有修改。");
-      return 1;
+/** 终端里：和 setup 一样的提示。 */
+async function interactive(paths: Paths): Promise<number> {
+  const p = await import("@clack/prompts");
+  const { answered, askNewPassword, Cancelled, configurePrompts } = await import("./prompts");
+  configurePrompts();
+  p.intro(color.inverse(" tidemarx ") + color.dim("  登录密码"));
+  try {
+    const had = passwordIsSet(paths);
+    if (had) {
+      p.log.warn("已经设过密码。重设后，所有设备上的登录都会失效，要用新密码重新登录。");
+      if (!answered(await p.confirm({ message: "要重设吗？", initialValue: true, active: "重设", inactive: "不改" }))) {
+        p.outro("没有修改。");
+        return 0;
+      }
     }
-  } else {
-    pw = await readFirstLine();
+    const pw = await askNewPassword(had);
+    const s = p.spinner();
+    s.start("保存");
+    await setPassword(paths, pw);
+    s.stop(had ? "已重设密码，已有的登录全部失效。" : "已设置密码。");
+    p.outro(had ? "用新密码重新登录网页。" : "现在可以登录网页了。");
+    return 0;
+  } catch (e) {
+    if (!(e instanceof Cancelled)) throw e;
+    p.cancel("已取消，没有修改。");
+    return 1;
   }
+}
+
+export async function password(paths: Paths): Promise<number> {
+  if (process.stdin.isTTY && process.stdout.isTTY) return interactive(paths);
+  const pw = await readFirstLine();
   if (pw.length < MIN_PASSWORD_LENGTH) {
     fail(`密码至少 ${MIN_PASSWORD_LENGTH} 个字符，没有修改。`);
     return 1;

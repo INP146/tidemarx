@@ -102,7 +102,7 @@ tidemarx uninstall          # 卸掉服务和代码；数据默认保留，--pur
 - **卸载**（`src/server/commands/uninstall.ts`）：`tidemarx uninstall` 卸掉后台服务，删掉 `current`、`versions/`、`bin/`、`tools/`、`cache/`、`run/` 和 `~/.local/bin` 里指向这里的链接（指向别处的不动）；`data/`、`logs/`、`config.env` 留着，重新安装接着用，所以不再确认。`--purge` 连家目录整个删掉（包括采集账号的 cookie），终端里要输入 `purge` 确认，不在终端里时必须加 `--yes`。删之前确认这是 tidemarx 的家目录（有 `versions/` 或 `bin/tidemarx`，并且不是用户主目录或根目录），这个家目录的服务正在前台运行时拒绝。开发环境里拒绝执行。
 - **配置 `config.env`**（`src/server/commands/config.ts`）：每行一个 `键=值`，只认 `PORT`（默认 8787）和 `HOST`（默认 127.0.0.1），写错的键直接报错，同名环境变量优先。第一次 `start` 时没有这个文件就写一份全是注释的模板。改完重启服务生效。
 - **网页只监听 127.0.0.1**（`config.env` 里可改端口）。远程访问走 Cloudflare Tunnel，或公网服务器上前面放负责 HTTPS 的反向代理（Caddy 等）；生产模式的登录 cookie 带 Secure，远程只能经 HTTPS 用，在本机直接用 http 打开时例外（见 `docs/architecture.md`“登录”）。
-- **命令的输出**：颜色和符号（✓、✗、!）由 `src/server/commands/ui.ts` 统一（picocolors：输出不是终端、`NO_COLOR`、`TERM=dumb` 时自动不带颜色，被脚本 grep、写进日志时是纯文字）；`status` 是对齐的键值。交互（输密码、确认、等待动画）用 `@clack/prompts`（纯 JS，没有原生模块，Astro、Svelte 等的创建向导在用），只在 `setup` 里用；`password`、`uninstall --purge` 的确认仍用 readline，它们也要在脚本里能用。
+- **命令的输出**：颜色和符号（✓、✗、!）由 `src/server/commands/ui.ts` 统一（picocolors：输出不是终端、`NO_COLOR`、`TERM=dumb` 时自动不带颜色，被脚本 grep、写进日志时是纯文字）；`status` 是对齐的键值。交互（输密码、确认、等待动画）用 `@clack/prompts`（纯 JS，没有原生模块，Astro、Svelte 等的创建向导在用），`setup` 和 `password` 共用（`src/server/commands/prompts.ts`，问新密码的提示只有一份）；`password` 不在终端里时照旧从标准输入读第一行，脚本里能用。`uninstall --purge` 的确认仍用 readline（要输入 `purge`，不是是/否）。
 
 ### 第一次设置 `tidemarx setup`
 
