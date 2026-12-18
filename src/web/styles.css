@@ -651,8 +651,8 @@ p {
   top: 0;
   border-bottom: 1px solid var(--line);
   background: var(--header-bg);
+  /* 不要手写 -webkit- 版：Lightning CSS（Vite 的 CSS 压缩）会把它当成覆盖、删掉标准属性，Chrome 就没有毛玻璃了；前缀由构建按目标浏览器补。 */
   backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
 }
 
 .x-header-bar {
@@ -2653,7 +2653,6 @@ p {
     background: var(--header-bg);
     transform: translateY(calc(-1 * var(--bar-collapse, 0px)));
     backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
   }
 
   .x-mobile-topbar > * {
