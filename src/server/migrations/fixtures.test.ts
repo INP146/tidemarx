@@ -4,7 +4,8 @@ import path from "node:path";
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { currentLayout, openDatabase } from "../db";
-import { CHAIN, currentLabel, NEXT } from "./chain";
+import { CHAIN, currentLabel } from "./chain";
+import { versionsWithFixtures } from "./fixtureVersions";
 import {
   dataFiles,
   describeSchema,
@@ -27,7 +28,8 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
-const released = CHAIN.versions.filter((v) => v !== NEXT);
+// 刚 prepare 完、还没 post-release 时，末尾的版本还没有夹具，它就是这份代码，由下面现写的一份核对。
+const settled = versionsWithFixtures(CHAIN.versions);
 
 /** 按当前的两份表结构新建的库，作为比较的基准。 */
 function freshSchemas() {
@@ -77,8 +79,8 @@ async function upgradeAndVerify(fixtureDir: string) {
   }
 }
 
-it("keeps a fixture for every released version", () => {
-  for (const version of released) {
+it("keeps a fixture for every settled released version", () => {
+  for (const version of settled) {
     const dir = path.join(FIXTURES_DIR, version);
     for (const file of [FIXTURE_DB, FACTS_FILE, WORKER_LOGINS_FILE, path.join(WORKER_DIR, "worker.db")]) {
       expect(fs.existsSync(path.join(dir, file)), `${version}/${file}`).toBe(true);
@@ -86,13 +88,13 @@ it("keeps a fixture for every released version", () => {
   }
 });
 
-for (const version of released) {
+for (const version of settled) {
   it(`upgrades the data of ${version} to this version`, async () => {
     await upgradeAndVerify(path.join(FIXTURES_DIR, version));
   });
 }
 
-// 还没有已发布的版本时上面一个也不跑；用这份代码现写一份，确认生成和核对本身是对的（升级是空的）。
+// 还没有收尾的已发布版本时上面一个也不跑；用这份代码现写一份，确认生成和核对本身是对的（升级是空的）。
 it("verifies a fixture written by this code", async () => {
   const dir = path.join(tmp, "fixture");
   await writeFixture(dir);

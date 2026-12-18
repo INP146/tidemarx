@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { compareVersions, isVersion } from "../src/server/commands/version";
+import { versionsWithFixtures } from "../src/server/migrations/fixtureVersions";
 import { tag } from "./releaseNotes";
 
 export const NEXT = "next";
@@ -218,8 +219,8 @@ export function dataErrors(root: string, { current, target }: DataCheck): string
       if (exists(f) && read(f) !== read(live)) errors.push(`${live} 和 ${last} 冻结的 ${f} 不一样：发布以后改表结构要先开启 ${NEXT}（post-release）`);
     }
   }
-  // 夹具：已发布、并且已经收尾（之后开启了 next 或者又发了一版）的版本都要有。
-  for (const v of developing ? released : released.slice(0, -1)) {
+  // 夹具：已发布、并且已经收尾的版本都要有。
+  for (const v of versionsWithFixtures(versions)) {
     if (!fixtureComplete(root, v)) errors.push(`缺少 ${v} 的数据夹具 ${fixtureDir(v)}（在 ${tag(v)} 上运行 post-release 生成）`);
   }
 
