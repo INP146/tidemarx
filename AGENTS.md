@@ -31,7 +31,7 @@
   - `collector.ts`：自动采集：开关、试跑、确认、定时采集，采集账号的增删（转给 worker）。
   - `diff.ts`：比对算法，纯函数（规则见 `docs/architecture.md`“比对算法”）。
   - `db.ts`：打开 SQLite。空库按 `schema.sql` 新建并记下数据版本和结构哈希；已有的库版本更旧时，只有 `start` 会按迁移链升级（其他命令拒绝），版本更新或结构对不上就拒绝打开（规则见 `docs/architecture.md`“数据库版本”）。
-  - `migrations/`：数据版本和迁移（`docs/data-versioning.md`）。`chain.ts`：迁移链（已发布的版本和开发中的 `next`）、每对相邻版本之间的步骤、版本标签（开发版 `<上一版>+next`）和排序；`migrate.ts`：升级前用 `VACUUM INTO` 备份 `data/` 里的每个库，在一个事务里跑完步骤并写入新版本；`steps/`：各个步骤（只写 SQL，不引用会继续变的代码）。
+  - `migrations/`：数据版本和迁移（`docs/data-versioning.md`）。`chain.ts`：迁移链（已发布的版本和开发中的 `next`）、每对相邻版本之间的步骤、版本标签（开发版 `<上一版>+next`）和排序；`migrate.ts`：升级前用 `VACUUM INTO` 备份 `data/` 里的每个库，在一个事务里跑完步骤并写入新版本；`steps/`：各个步骤（只写 SQL，不引用会继续变的代码）；`fixtures/<版本>/`：每个已发布版本的数据夹具（在 tag 上生成，冻结），`fixtures.test.ts` 把它们升级到当前版本并核对，生成和核对的代码在 `testing/fixture.ts`（worker 那半在 `collector/tests/test_fixture.py`）。
   - `unixHttp.ts`：经 Unix socket 发 HTTP 请求（worker 和控制 socket 共用）。
   - `commands/`：
     - `start.ts`：`tidemarx start`，读环境变量（`PORT`、`HOST`）、占住控制 socket、打开数据库、带起 worker、启动 HTTP 服务和每分钟一次的定时采集（worker 就绪时才采）；生产模式下同时提供 `dist/web` 的页面。

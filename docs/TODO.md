@@ -12,7 +12,7 @@
 - **“取关后又关注”的解释依赖列表严格按关注时间排序**：如果 X 的排序其实不严格，会被解释成大量“取关后又关注”，而且没有自动检测。数据本身不受影响（写完会核对）。可以考虑：某次比对出的“取关后又关注”占比异常高时，在导入结果里提示用户。
 - **多 part 归档的拼接顺序没验证过**：现在假设 part0 最新、按 manifest 顺序首尾相接。拿到一份 follower 多到被拆成多个 part 的真实归档后，确认 part0 末尾和 part1 开头的关注时间是连续的（可以用 Snowflake ID 里的注册时间粗略判断），再删掉这一项。
 - **部分归档（isPartialArchive）直接拒绝**：还不知道部分归档里会缺什么。遇到真实的部分归档时，看它的 manifest 里 follower、following 是否完整，再决定是否支持。
-- **第一版发布前要补完的版本机制**：迁移链和升级本身已经有了（`src/server/migrations/`），还缺真实数据夹具和兜底测试（见 `docs/data-versioning.md`“实现”），以及发布脚本里和数据库有关的部分：`post-release`（在 tag 上冻结 SQLite 夹具、开启 `next`），`prepare` 把 `next` 改成正式版本号，`check` 核对迁移链、冻结的结构、夹具和 tag（替换 `scripts/release.ts` 的 `dataVersioningErrors`，它现在拒绝发布任何版本）。发布流程的其余部分（`prepare`、`check`、`build`、AI 起草说明、`publish` 工作流）已经有了。做法见 `docs/data-versioning.md`“实现”和 `docs/release.md`。
+- **第一版发布前要补完的版本机制**：迁移链、升级本身、夹具的生成和兜底测试已经有了（`src/server/migrations/`，见 `docs/data-versioning.md`“实现”），还缺发布脚本里和数据库有关的部分：`post-release`（在 tag 上冻结 SQLite 夹具、开启 `next`），`prepare` 把 `next` 改成正式版本号，`check` 核对迁移链、冻结的结构、夹具和 tag（替换 `scripts/release.ts` 的 `dataVersioningErrors`，它现在拒绝发布任何版本）。发布流程的其余部分（`prepare`、`check`、`build`、AI 起草说明、`publish` 工作流）已经有了。做法见 `docs/data-versioning.md`“实现”和 `docs/release.md`。
 - **仓库要公开，第一版发布前按公开项目改写**：现在的 `AGENTS.md` 和 `docs/` 是按“只给作者自己用、跑在作者的一台常开机器上”写的，仓库会公开，给别人自托管。发布前要做：
   - 改写定位：去掉“只给自己用”“常开机器”“走作者的 WARP”这类前提，改成“每个人部署自己的一份”；个人经历（`AGENTS.md`“设计原则”里视频下载器被 shadowban 那条、`docs/architecture.md` 里作者的 twscrape 项目）只留结论；去掉本机路径（如 `~/Projects/ArchiveX`）。
   - 加 MIT 的 `LICENSE`；外壳样式搬自 ArchiveX（MIT），保留它的版权声明。
