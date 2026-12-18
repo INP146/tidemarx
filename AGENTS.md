@@ -31,7 +31,7 @@
   - `collector.ts`：自动采集：开关、试跑、确认、定时采集，采集账号的增删（转给 worker）。
   - `diff.ts`：比对算法，纯函数（规则见 `docs/architecture.md`“比对算法”）。
   - `db.ts`：打开 SQLite。空库按 `schema.sql` 新建并记下数据版本和结构哈希；已有的库版本更旧时，只有 `start` 会按迁移链升级（其他命令拒绝），版本更新或结构对不上就拒绝打开（规则见 `docs/architecture.md`“数据库版本”）。
-  - `migrations/`：数据版本和迁移（`docs/data-versioning.md`）。`chain.ts`：迁移链（已发布的版本和开发中的 `next`）、每对相邻版本之间的步骤、版本标签（开发版 `<上一版>+next`）和排序；`migrate.ts`：升级前用 `VACUUM INTO` 备份 `data/` 里的每个库，在一个事务里跑完步骤并写入新版本；`steps/`：各个步骤（只写 SQL，不引用会继续变的代码）；`fixtures/<版本>/`：每个已发布版本的数据夹具（在 tag 上生成，冻结），`fixtures.test.ts` 把它们升级到当前版本并核对，生成和核对的代码在 `testing/fixture.ts`（worker 那半在 `collector/tests/test_fixture.py`）。
+  - `migrations/`：数据版本和迁移（`docs/data-versioning.md`）。`chain.ts`：迁移链（已发布的版本和开发中的 `next`；文件末尾那一段由发布脚本生成，不要手改）、每对相邻版本之间的步骤、版本标签（开发版 `<上一版>+next`）和排序；`migrate.ts`：升级前用 `VACUUM INTO` 备份 `data/` 里的每个库，在一个事务里跑完步骤并写入新版本；`steps/`：各个步骤（只写 SQL，不引用会继续变的代码）；`schemas/<版本>/`：每个已发布版本冻结的两份表结构（`prepare` 时复制，之后不改）；`fixtures/<版本>/`：每个已发布版本的数据夹具（在 tag 上生成，冻结），`fixtures.test.ts` 把它们升级到当前版本并核对，生成和核对的代码在 `testing/fixture.ts`（worker 那半在 `collector/tests/test_fixture.py`）。
   - `unixHttp.ts`：经 Unix socket 发 HTTP 请求（worker 和控制 socket 共用）。
   - `commands/`：
     - `start.ts`：`tidemarx start`，读环境变量（`PORT`、`HOST`）、占住控制 socket、打开数据库、带起 worker、启动 HTTP 服务和每分钟一次的定时采集（worker 就绪时才采）；生产模式下同时提供 `dist/web` 的页面。
@@ -58,7 +58,7 @@
   - `tests/`：pytest。
 - 测试文件 `*.test.ts` 放在被测文件旁边。
 - `runtime.env`：固定的 Node、uv 版本和各平台安装包的哈希（Python 的版本在 `collector/.python-version`），见 `docs/install.md`“运行时”。
-- `scripts/`：`release.ts`（发布脚本：`prepare`、`check`、`build`，见 `docs/release.md`；和数据库有关的检查和 `post-release` 等迁移链做好再接上）、`releaseNotes.ts`（发布说明的模板和格式检查）、`releaseAi.ts`（用本机的 claude / codex CLI 起草发布说明，设置在 `.env`，模板见 `.env.example`）、`install.sh`（安装和更新脚本的原文件，发布时填上版本和仓库，见 `docs/install.md`“安装渠道”）、`runtime.sh`（下载、核对运行时，开发和以后的安装脚本共用）、`dev-setup.sh`（准备开发环境）、`dev-env.sh`（把开发环境的运行时放进 PATH，家目录设成 `.dev/home`）、`check-runtime.mjs`（npm 脚本开头核对版本）。`.envrc` 给 direnv 用。
+- `scripts/`：`release.ts`（发布脚本：`prepare`、`check`、`build`、`post-release`，见 `docs/release.md`）、`releaseData.ts`（发布脚本里和数据版本有关的部分：生成迁移链、给 `next` 定版本号、冻结表结构、生成夹具、核对它们和 tag）、`releaseNotes.ts`（发布说明的模板和格式检查）、`releaseAi.ts`（用本机的 claude / codex CLI 起草发布说明，设置在 `.env`，模板见 `.env.example`）、`install.sh`（安装和更新脚本的原文件，发布时填上版本和仓库，见 `docs/install.md`“安装渠道”）、`runtime.sh`（下载、核对运行时，开发和以后的安装脚本共用）、`dev-setup.sh`（准备开发环境）、`dev-env.sh`（把开发环境的运行时放进 PATH，家目录设成 `.dev/home`）、`check-runtime.mjs`（npm 脚本开头核对版本）。`.envrc` 给 direnv 用。
 - `.dev/`：开发环境的运行时（`tools/`）、uv 缓存和开发用的家目录（`home/`：数据库、worker 数据（含 cookie）、socket），已被 git 忽略。删掉 `tools/` 重跑 `scripts/dev-setup.sh` 就是全新的运行时；删掉 `home/` 就是空的数据。
 - `schema.sql`：网页的库当前的表结构，只有这一份。第一版发布前直接改，开发用的数据库（`.dev/home/data/tidemarx.sqlite`）删掉重建；发布后改它要同时写开发中的迁移步骤（`src/server/migrations/steps/`）。
 - 配置：`vite.config.ts` 管前端开发和构建（开发时把 `/api` 转发到 8787 端口；favicon 由标志的形状生成）；`vite.server.config.ts` 把后端打包成 `dist/server`（生产运行和发布物用）；`vitest.config.ts` 管测试。
@@ -180,7 +180,7 @@ npm run test:worker                       # 只跑 worker
   - 第一版发布后：按迁移链升级（`src/server/migrations/`，照 Readling：数据版本 = 应用版本，开发中的一步叫 `next`），已发布版本的结构和步骤冻结。`worker.db`（`collector/src/tidemarx_worker/schema.sql`）和网页的库算同一个数据版本，改它同样要写步骤。
   - 兜底：`db.ts` 拒绝打开版本更新、不在迁移链上或者结构哈希对不上的库；`src/server/db.test.ts`、`src/server/migrations/chain.test.ts` 覆盖这些情况和升级本身（备份、回滚、跨版本）。
 - **家目录的布局、`config.env` 的键、`tidemarx` 的命令**（见 `docs/install.md`）：第一版发布后，老用户的家目录要能被新版本的 `update` 接着用，改动时要带迁移，和数据库格式同样对待。
-- **还没发布过任何版本**：发布脚本和 CI 已经有了，但数据库的版本机制做好之前，发布脚本拒绝发布任何版本（见 `docs/release.md`、`docs/TODO.md`）。
+- **还没发布过任何版本**：发布脚本、CI 和数据版本的机制都有了，流程见 `docs/release.md`；第一次 `prepare` 会冻结第一版的表结构。
 
 ## 设计原则（教训）
 

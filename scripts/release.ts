@@ -3,9 +3,11 @@
 //   npm run release -- prepare <版本> [--dry-run] [--base-tag <tag>]
 //   npm run release -- check [tag] [--require-notes]
 //   npm run release -- build [--allow-dirty] [--allow-unreleased]
+//   npm run release -- post-release [tag]
 //
 // 版本号只记在 package.json（锁文件里的两处由 npm version 跟着改），格式和比较见 src/server/commands/version.ts。
-// post-release 和数据库的版本机制一起做（见 docs/TODO.md）；在那之前 check 拒绝任何要发布的版本（dataVersioningErrors）。
+// 和数据版本有关的部分（迁移链、步骤、冻结的表结构、夹具）在 releaseData.ts：prepare 给开发中的 next 定版本号，
+// check 核对它们和 tag 一致，post-release 在 tag 上生成夹具并开启下一版的 next（docs/data-versioning.md）。
 //
 // build：构建与平台无关的发布物 dist/release/tidemarx-<版本>.tar.gz、安装脚本 install.sh 和 SHA256SUMS
 // （内容见 docs/install.md“发布物”）。install.sh 由 scripts/install.sh 填上版本和仓库得到。
@@ -20,6 +22,7 @@ import path from "node:path";
 import { createSync, extractSync, WriteEntry } from "tar";
 import { compareVersions, isVersion, UNRELEASED_VERSION } from "../src/server/commands/version";
 import { type AIConfig, generate as generateWithAi, loadConfig, validateBaseTag } from "./releaseAi";
+import { applyChanges, dataErrors, fixtureComplete, fixtureDir, generateFixture, nameNext, openNext } from "./releaseData";
 import { draftNotes, notesErrors, notesFile, tag, TODO } from "./releaseNotes";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -112,34 +115,15 @@ export function normalizeVersion(text: string): string {
   return version;
 }
 
-/** 已经合进 HEAD 的发布 tag 的版本，从旧到新。 */
-function mergedReleaseVersions(root: string): string[] {
-  const r = spawnSync("git", ["tag", "--merged", "HEAD", "--list", "v*"], { cwd: root, encoding: "utf8" });
-  if (r.status !== 0) return [];
-  return r.stdout.split("\n").map((t) => t.trim().slice(1)).filter(isVersion).sort(compareVersions);
-}
-
-/**
- * 数据库的版本机制（docs/data-versioning.md）对得上没有。还没做：在那之前发布出去的库只记着 dev，
- * 以后的版本接不上迁移链，所以任何要发布的版本（target）都拒绝。做好后换成核对迁移链、冻结的结构、夹具和 tag。
- */
-export function dataVersioningErrors(_root: string, target: string | undefined): string[] {
-  if (target === undefined) return [];
-  return [`数据库还没有版本机制（src/server/db.ts 仍记 dev，见 docs/TODO.md），不能发布 ${tag(target)}`];
-}
-
 export interface CheckOptions {
   /** 要发布的版本（tag 或版本号）：要求和 package.json 一致。 */
   version?: string | undefined;
   /** 要求发布说明已经写完、审阅过。 */
   requireNotes?: boolean;
-  /** 测试时替换。 */
-  dataVersioning?: typeof dataVersioningErrors;
 }
 
-/** 核对版本号、tag、发布说明等是否一致，返回 package.json 的版本。有问题时把全部问题一起报出来。 */
-export function check(root: string, options: CheckOptions = {}): string {
-  const { requireNotes = false, dataVersioning = dataVersioningErrors } = options;
+/** 版本号所在的几个文件是否一致（build 只需要这些）。返回 package.json 的版本和发现的问题。 */
+export function versionFileErrors(root: string): { current: string; errors: string[] } {
   const errors: string[] = [];
   const pkg = readPackage(root);
   const current = pkg.version ?? "";
@@ -159,6 +143,13 @@ export function check(root: string, options: CheckOptions = {}): string {
   if (workerVersion !== UNRELEASED_VERSION) {
     errors.push(`collector/pyproject.toml 的 version 应固定为 ${UNRELEASED_VERSION}（tidemarx 的版本只记在 package.json），现在是 ${workerVersion ?? "空"}`);
   }
+  return { current, errors };
+}
+
+/** 核对版本号、迁移链、tag、发布说明等是否一致，返回 package.json 的版本。有问题时把全部问题一起报出来。 */
+export function check(root: string, options: CheckOptions = {}): string {
+  const { requireNotes = false } = options;
+  const { current, errors } = versionFileErrors(root);
 
   let target: string | undefined;
   if (options.version !== undefined) {
@@ -168,18 +159,14 @@ export function check(root: string, options: CheckOptions = {}): string {
       errors.push((e as Error).message);
     }
   }
-  if (isVersion(current)) {
-    if (target !== undefined && target !== current) {
-      errors.push(current === UNRELEASED_VERSION ? `版本号还是 ${UNRELEASED_VERSION}，先运行 prepare ${target}` : `tag ${tag(target)} 和 package.json 的版本 ${current} 不一致`);
-    }
-    // 开发期间版本号停在上一个已发布版本：合进来的 tag 不能比它新。
-    const newer = mergedReleaseVersions(root).filter((v) => compareVersions(v, current) > 0);
-    if (newer.length > 0) errors.push(`git tag ${newer.map(tag).join("、")} 已经合进 HEAD，但 package.json 的版本是 ${current}`);
+  if (isVersion(current) && target !== undefined && target !== current) {
+    errors.push(current === UNRELEASED_VERSION ? `版本号还是 ${UNRELEASED_VERSION}，先运行 prepare ${target}` : `tag ${tag(target)} 和 package.json 的版本 ${current} 不一致`);
   }
   if (target === undefined && requireNotes && isVersion(current) && current !== UNRELEASED_VERSION) target = current;
   if (target === undefined && requireNotes) errors.push(`版本号还是 ${UNRELEASED_VERSION}，还没有准备要发布的版本和发布说明`);
 
-  errors.push(...dataVersioning(root, target));
+  // 迁移链、步骤、冻结的表结构、夹具和 tag（开发期间版本号停在链上最后一个已发布版本，合进来的 tag 都在链上）。
+  errors.push(...dataErrors(root, { current, target }));
 
   if (requireNotes && target !== undefined) {
     const file = path.join(root, notesFile(target));
@@ -202,24 +189,23 @@ export interface PrepareOptions {
   /** 测试时替换。 */
   env?: NodeJS.ProcessEnv;
   generate?: typeof generateWithAi;
-  dataVersioning?: typeof dataVersioningErrors;
 }
 
 /**
- * 准备一个版本：先起草发布说明（AI 或模板），成功后才用 npm version 改 package.json 和锁文件，所以起草失败时什么都没变。
+ * 准备一个版本：先算好迁移链要改的文件（给 next 定版本号、冻结表结构），再起草发布说明（AI 或模板），
+ * 起草成功后才写迁移链、用 npm version 改 package.json 和锁文件，所以起草失败时只有发布说明草稿被删掉，其余都没变。
  * 返回要修改（dry-run）或已经修改的文件。
  */
 export function prepare(root: string, versionText: string, options: PrepareOptions = {}): string[] {
-  const { dryRun = false, env = process.env, generate = generateWithAi, dataVersioning = dataVersioningErrors } = options;
+  const { dryRun = false, env = process.env, generate = generateWithAi } = options;
   const version = normalizeVersion(versionText);
-  const current = check(root, { dataVersioning });
+  const current = check(root);
   if (compareVersions(version, current) <= 0) throw new Error(`新版本 ${version} 必须比现在的 ${current} 高`);
-  const blockers = dataVersioning(root, version);
-  if (blockers.length > 0) throw new Error(blockers.join("\n"));
   const target = notesFile(version);
   if (fs.existsSync(path.join(root, target))) throw new Error(`${target} 已经存在；为了保留它，没有修改任何文件`);
   const previous = current === UNRELEASED_VERSION ? undefined : current;
-  const files = ["package.json", "package-lock.json", target];
+  const dataChanges = nameNext(root, previous, version);
+  const files = ["package.json", "package-lock.json", ...dataChanges.map((c) => c.path), target];
 
   const config: AIConfig = loadConfig(root, env);
   if (config.provider === "none") console.log("RELEASE_AI_PROVIDER=none（没有 .env 或设成了 none）：只生成模板");
@@ -237,17 +223,63 @@ export function prepare(root: string, versionText: string, options: PrepareOptio
   } else {
     generate(root, version, previous, config, { template, target, baseTag: options.baseTag });
   }
+  applyChanges(root, dataChanges);
   // 最后才改版本号。npm version 同时改 package.json 和 package-lock.json；--no-git-tag-version 不提交、不打 tag。
   const r = spawnSync("npm", ["version", version, "--no-git-tag-version", "--ignore-scripts"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-  if (r.status !== 0) throw new Error(`npm version ${version} 失败：${r.stderr.trim()}（发布说明已经写好，版本号没改）`);
-  check(root, { version, dataVersioning });
+  if (r.status !== 0) throw new Error(`npm version ${version} 失败：${r.stderr.trim()}（发布说明和迁移链已经改好，版本号没改）`);
+  check(root, { version });
+  return files;
+}
+
+/** 夹具必须由 tag 上的代码生成：HEAD 就是这个 tag，跟踪的文件没有改动。 */
+function ensureHeadIsTag(root: string, version: string): void {
+  const rev = (ref: string) => {
+    const r = spawnSync("git", ["rev-parse", "--verify", "--quiet", ref], { cwd: root, encoding: "utf8" });
+    return r.status === 0 ? r.stdout.trim() : "";
+  };
+  const tagged = rev(`refs/tags/${tag(version)}^{commit}`);
+  if (!tagged) throw new Error(`找不到 git tag ${tag(version)}；先打 tag 再运行 post-release`);
+  if (tagged !== rev("HEAD")) throw new Error(`HEAD 不是 ${tag(version)}；在这个 tag 指向的提交上运行 post-release（git checkout ${tag(version)}）`);
+  if (spawnSync("git", ["diff", "--quiet", "HEAD"], { cwd: root }).status !== 0) throw new Error("工作区有没提交的改动；夹具必须由 tag 上的代码生成");
+}
+
+export interface PostReleaseOptions {
+  /** 测试时替换（真的生成要跑 vitest 和 pytest）。 */
+  makeFixture?: typeof generateFixture;
+}
+
+/**
+ * 打完 tag 以后，在这个 tag 上运行：用这一版的代码生成冻结的数据夹具（已经有了就沿用），再开启下一版的 next（空步骤）。
+ * 下一版的版本号这时不用定，留到下一次 prepare。返回生成或修改的文件。
+ */
+export function postRelease(root: string, versionText?: string, options: PostReleaseOptions = {}): string[] {
+  const { makeFixture = generateFixture } = options;
+  const current = check(root, versionText === undefined ? {} : { version: versionText });
+  const version = versionText === undefined ? current : normalizeVersion(versionText);
+  if (version === UNRELEASED_VERSION) throw new Error(`版本号还是 ${UNRELEASED_VERSION}，没有可以收尾的版本`);
+  ensureHeadIsTag(root, version);
+  const files: string[] = [];
+  if (fixtureComplete(root, version)) {
+    console.log(`数据夹具 ${fixtureDir(version)} 已经有了，沿用`);
+  } else if (fs.existsSync(path.join(root, fixtureDir(version)))) {
+    throw new Error(`${fixtureDir(version)} 不完整；确认没用以后删掉再运行`);
+  } else {
+    files.push(makeFixture(root, version));
+  }
+  const changes = openNext(root, version);
+  applyChanges(root, changes);
+  files.push(...changes.map((c) => c.path));
+  check(root);
   return files;
 }
 
 function build(allowDirty: boolean, allowUnreleased: boolean) {
   const dirty = run("git", ["status", "--porcelain"]).trim();
   if (dirty && !allowDirty) throw new Error(`工作区有没提交的改动，发布物要对应一个提交：\n${dirty}\n（只在本机试验时可以加 --allow-dirty）`);
-  const version = check(ROOT);
+  // 只核对版本号几处一致：迁移链、夹具和 tag 是发布前的关口（publish.yml 在构建之前跑 check <tag> --require-notes），
+  // 安装测试构建第二个版本时只改了版本号，没有走 prepare。
+  const { current: version, errors } = versionFileErrors(ROOT);
+  if (errors.length > 0) throw new Error(errors.join("\n"));
   if (version === UNRELEASED_VERSION && !allowUnreleased) {
     throw new Error(`版本号还是未发布的 ${UNRELEASED_VERSION}，先 prepare（CI 和安装测试验证构建时加 --allow-unreleased）`);
   }
@@ -304,12 +336,14 @@ function verify(archive: string, topDir: string, version: string) {
 const USAGE = `用法：
   npm run release -- prepare <版本> [--dry-run] [--base-tag <tag>]
   npm run release -- check [tag] [--require-notes]
-  npm run release -- build [--allow-dirty] [--allow-unreleased]`;
+  npm run release -- build [--allow-dirty] [--allow-unreleased]
+  npm run release -- post-release [tag]`;
 
 type Parsed =
   | { command: "prepare"; version: string; dryRun: boolean; baseTag: string | undefined }
   | { command: "check"; version: string | undefined; requireNotes: boolean }
-  | { command: "build"; allowDirty: boolean; allowUnreleased: boolean };
+  | { command: "build"; allowDirty: boolean; allowUnreleased: boolean }
+  | { command: "post-release"; version: string | undefined };
 
 export function parseArgs(argv: string[]): Parsed | undefined {
   const [command, ...rest] = argv;
@@ -327,6 +361,10 @@ export function parseArgs(argv: string[]): Parsed | undefined {
   if (command === "check") {
     if (positional.length > 1 || !only("--require-notes")) return undefined;
     return { command, version: positional[0], requireNotes: flags.includes("--require-notes") };
+  }
+  if (command === "post-release") {
+    if (positional.length > 1 || flags.length > 0) return undefined;
+    return { command, version: positional[0] };
   }
   if (command === "build") {
     if (positional.length > 0 || !only("--allow-dirty", "--allow-unreleased")) return undefined;
@@ -350,6 +388,9 @@ function main(argv: string[]): number {
     } else if (parsed.command === "check") {
       const version = check(ROOT, { version: parsed.version, requireNotes: parsed.requireNotes });
       console.log(`发布校验通过：${version === UNRELEASED_VERSION ? `${UNRELEASED_VERSION}（还没发布过）` : tag(version)}`);
+    } else if (parsed.command === "post-release") {
+      for (const file of postRelease(ROOT, parsed.version)) console.log(`已生成 ${file}`);
+      console.log("提交以上文件并推送 main；下一版的数据改动写进 *_to_next.ts 这一步（docs/data-versioning.md）");
     } else {
       build(parsed.allowDirty, parsed.allowUnreleased);
     }

@@ -43,5 +43,4 @@
   - 每个夹具升级到当前版本后核对：版本是当前的；现行代码读出来的几项读数（`readFacts`：各账号的当前列表、每次快照的增减、自动采集的状态、采集记录、资料、时区、密码能登录）和当时记下的 `facts.json` 一样；两个库的结构和按当前两份表结构新建的一致（`describeSchema` 比较 `pragma table_xinfo`、索引和外键，不比较建表语句的文本：`ALTER TABLE` 之后存下的语句和直接新建的写法不同；CHECK 约束 pragma 看不到，比较不到）；`worker.db` 里登记的采集账号还在。
   - 接口的返回形状变了，改 `readFacts` 里的映射，不改已经冻结的 `facts.json`。
   - 还没有已发布版本时，测试用这份代码现写一份夹具走一遍同样的核对，并确认丢了数据时核对会失败。
-- **还没做**（见 `docs/TODO.md`）：
-  - 发布脚本：`prepare` 给 `next` 定版本号并冻结结构，`check` 核对迁移链、冻结的结构、夹具和 tag，`post-release` 生成夹具并开启新的 `next`。
+- **发布脚本**（`scripts/releaseData.ts`，用法见 `docs/release.md`）：迁移链在 `chain.ts` 末尾，由脚本整段生成（各步骤的 import 和 `CHAIN`），比 Readling 用正则改任意写法的源码稳。`prepare` 把 `next` 改成版本号、步骤文件改名、把两份表结构冻结到 `schemas/<版本>/`；`check` 核对迁移链、步骤、冻结的结构、夹具、版本号和 tag，并且要求已发布版本冻结的表结构和步骤和它的 tag 上的一样；`post-release` 在 tag 上生成夹具、开启新的 `next`。步骤文件里写字面量 `to: "next"`，不 import `NEXT`：`chain.ts` import 步骤，步骤再从它取值就成了循环引用。

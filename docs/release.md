@@ -22,12 +22,12 @@
 
 | 命令 | 作用 |
 |---|---|
-| `prepare <版本> [--dry-run] [--base-tag <tag>]` | 核对当前状态（同 `check`），要求新版本比当前高，先起草 `docs/releases/v<版本>.md`（交给 AI 或只写模板），成功后才用 `npm version` 改 `package.json` 和锁文件，所以起草失败时版本号不变。比较基准默认是上一个版本的 tag，首次发布按整个仓库起草。`--dry-run` 只检查设置和比较基准、列出将修改的文件，不调用 AI 也不写文件。 |
-| `check [tag] [--require-notes]` | 核对 `package.json`、锁文件、`pyproject.toml` 的版本，仓库地址，已合进 HEAD 的 tag。传入 tag 时要求它和版本号一致、不是 `0.0.0`；`--require-notes` 要求发布说明的标题对、三个章节都写了、没有 `RELEASE_TODO`。 |
-| `build [--allow-dirty] [--allow-unreleased]` | 先 `check`，再构建发布物 `dist/release/tidemarx-<版本>.tar.gz`、`install.sh` 和 `SHA256SUMS`。同一份代码构建两次逐字节一致。工作区有没提交的改动时拒绝（`--allow-dirty` 只用于本机试验）；版本号还是 `0.0.0` 时拒绝（`--allow-unreleased` 给安装测试用）。 |
-| `post-release [tag]` | 还没有，和数据库的版本机制一起做：在 tag 上运行，冻结该版本的数据库夹具（SQLite），开启下一版的迁移步骤 `next`。 |
+| `prepare <版本> [--dry-run] [--base-tag <tag>]` | 核对当前状态（同 `check`），要求新版本比当前高；先算好迁移链要改的文件（开发中的 `next` 改成这个版本号、步骤文件 `<上一版>_to_next.ts` 改名，把两份表结构冻结到 `src/server/migrations/schemas/<版本>/`；上一版发布后没开启 `next` 时补一个空步骤），再起草 `docs/releases/v<版本>.md`（交给 AI 或只写模板），起草成功后才写迁移链、用 `npm version` 改 `package.json` 和锁文件，所以起草失败时这些都不变。比较基准默认是上一个版本的 tag，首次发布按整个仓库起草。`--dry-run` 只检查设置和比较基准、列出将修改的文件，不调用 AI 也不写文件。 |
+| `check [tag] [--require-notes]` | 核对 `package.json`、锁文件、`pyproject.toml` 的版本，仓库地址，以及数据版本（`scripts/releaseData.ts` 的 `dataErrors`）：迁移链的写法和顺序、每对相邻版本一个首尾对上的步骤、没有链外的步骤、每个已发布版本冻结的表结构和夹具、版本号等于链上最后一个已发布版本、合进 HEAD 的每个 tag 都在链上并且它冻结的表结构和步骤和 tag 上的一样。传入 tag 时要求它和版本号一致、是迁移链的末尾、不是 `0.0.0`；`--require-notes` 要求发布说明的标题对、三个章节都写了、没有 `RELEASE_TODO`。 |
+| `build [--allow-dirty] [--allow-unreleased]` | 先核对版本号几处一致（迁移链、夹具和 tag 由发布前的 `check <tag>` 把关，安装测试构建第二个版本时只改了版本号），再构建发布物 `dist/release/tidemarx-<版本>.tar.gz`、`install.sh` 和 `SHA256SUMS`。同一份代码构建两次逐字节一致。工作区有没提交的改动时拒绝（`--allow-dirty` 只用于本机试验）；版本号还是 `0.0.0` 时拒绝（`--allow-unreleased` 给安装测试用）。 |
+| `post-release [tag]` | 打完 tag 后在 tag 上运行（要求 HEAD 就是这个 tag、跟踪的文件没有改动）：用这一版的代码生成数据夹具 `src/server/migrations/fixtures/<版本>/`（vitest 写网页的库，pytest 写 worker 的库，已经有了就沿用），再开启下一版的 `next`（空步骤 `<版本>_to_next.ts`）。下一版的版本号这时不用定，留到下一次 `prepare`。 |
 
-**数据库的版本机制做好之前不能发布**：现在的库只记着 `dev`（见 `docs/data-versioning.md`），发布出去的库以后接不上迁移链。所以 `check <tag>`、`check --require-notes` 和 `prepare` 一律拒绝要发布的版本（`scripts/release.ts` 的 `dataVersioningErrors`）。迁移链做好后，这里换成核对迁移链、冻结的结构、夹具和 tag，`prepare` 再负责把 `next` 改成正式版本号。
+迁移链在 `src/server/migrations/chain.ts` 末尾，由发布脚本整段生成（各步骤的 import 和 `CHAIN`），`prepare`、`post-release` 改它，不要手改；`check` 会发现手改过的。数据版本的规则见 `docs/data-versioning.md`。
 
 ## 发布说明
 
@@ -72,8 +72,12 @@ git push origin main
 # 等 main 上的 validate 成功再打 tag（提前打也行，publish 会等它，但它失败时这个 tag 就作废了）
 git tag -a v0.1.0 -m "tidemarx v0.1.0"
 git push origin v0.1.0
-# 收尾（post-release，和数据库的版本机制一起做）：冻结该版本的夹具，开启下一版的 next
+# 收尾：趁 main 还停在发布提交上（HEAD 就是 tag 指向的提交）冻结该版本的夹具，开启下一版的 next
+npm run release -- post-release v0.1.0
+git add -A && git commit -m "Open development after v0.1.0" && git push origin main
 ```
+
+下一版改表结构时（`schema.sql` 或 `collector/src/tidemarx_worker/schema.sql`），在开发中的步骤 `src/server/migrations/steps/<上一版>_to_next.ts` 里写怎么把上一版的数据改过来，兜底测试（`src/server/migrations/fixtures.test.ts`）会用每个已发布版本的夹具检查。
 
 ## 失败与重跑
 

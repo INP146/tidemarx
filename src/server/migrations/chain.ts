@@ -36,12 +36,6 @@ export interface Chain {
   steps: readonly Step[];
 }
 
-/** 这份代码的迁移链。还没发布过时只有 NEXT。 */
-export const CHAIN: Chain = {
-  versions: [NEXT],
-  steps: [],
-};
-
 const DEV_SUFFIX = `+${NEXT}`;
 
 /** 链上第 index 项写进数据库的版本：开发中的版本写 `<上一版>+next`，还没发布过时是 `0.0.0+next`。 */
@@ -109,3 +103,12 @@ export function chainErrors(chain: Chain): string[] {
   });
   return errors;
 }
+
+// ---- 迁移链：由发布脚本生成（scripts/releaseData.ts），prepare 和 post-release 改它，不要手改 ----
+
+/** 这份代码的迁移链：已发布的版本依次排列，开发中时最后是 next；steps 是每对相邻版本之间的步骤。 */
+export const CHAIN: Chain = {
+  versions: ["next"],
+  steps: [],
+};
+// ---- 迁移链结束 ----
