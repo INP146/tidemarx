@@ -35,7 +35,7 @@
   - `commands/`：
     - `start.ts`：`tidemarx start`，读环境变量（`PORT`、`HOST`）、占住控制 socket、打开数据库、带起 worker、启动 HTTP 服务和每分钟一次的定时采集（worker 就绪时才采）；生产模式下同时提供 `dist/web` 的页面。
     - `password.ts`：`tidemarx password`，在服务器上设置或重设密码。`status.ts`：`tidemarx status`。`update.ts`：`tidemarx update`（下载并运行那个版本的安装脚本）。`service.ts`：`tidemarx service install/uninstall/restart`（launchd、systemd 用户服务）。`uninstall.ts`：`tidemarx uninstall [--purge]`。
-    - `control.ts`：服务的控制 socket（`run/server.sock`）：同一个家目录只能运行一个服务，`status` 和安装脚本经它问运行中的服务（版本、代码目录等）。`config.ts`：家目录的 `config.env`（`PORT`、`HOST`）。`releaseInfo.ts`：读发布物里的 `release.json`，也是“是不是开发环境”的唯一判断（开发环境拒绝 `update`、`service`、`uninstall`）。
+    - `control.ts`：服务的控制 socket（`run/server.sock`）：同一个家目录只能运行一个服务，`status` 和安装脚本经它问运行中的服务（版本、代码目录等）。`config.ts`：家目录的 `config.env`（`PORT`、`HOST`）。`releaseInfo.ts`：读发布物里的 `release.json`，也是“是不是开发环境”的唯一判断（开发环境拒绝 `update`、`service`、`uninstall`）。`version.ts`：版本号的格式（`X.Y.Z`、`X.Y.Z-rcN`）和比较，`update --version` 和发布脚本共用（类型检查也走 `tsconfig.node.json`）。
   - `worker/`：
     - `worker.ts`：访问 Python worker 的唯一入口和协议（zod 校验请求和响应，和 worker 的一致性见 `collector/contract/`，`workerContract.test.ts` 校验 Node 这边）；`testing/fakeWorker.ts` 是测试用的假 worker。
     - `workerProcess.ts`：启动和监视 worker 子进程：健康检查通过才算就绪、退出就按退避重启、停止时 SIGTERM 再 SIGKILL（见 `docs/install.md`“统一的命令”）。`testing/fakeWorkerProcess.mjs` 是测它用的假 worker 进程。
@@ -57,7 +57,7 @@
   - `tests/`：pytest。
 - 测试文件 `*.test.ts` 放在被测文件旁边。
 - `runtime.env`：固定的 Node、uv 版本和各平台安装包的哈希（Python 的版本在 `collector/.python-version`），见 `docs/install.md`“运行时”。
-- `scripts/`：`release.ts`（发布脚本，现在只有 `build`：构建可复现的发布物和填好版本的安装脚本，见 `docs/release.md`）、`install.sh`（安装和更新脚本的原文件，发布时填上版本和仓库，见 `docs/install.md`“安装渠道”）、`runtime.sh`（下载、核对运行时，开发和以后的安装脚本共用）、`dev-setup.sh`（准备开发环境）、`dev-env.sh`（把开发环境的运行时放进 PATH，家目录设成 `.dev/home`）、`check-runtime.mjs`（npm 脚本开头核对版本）。`.envrc` 给 direnv 用。
+- `scripts/`：`release.ts`（发布脚本：`prepare`、`check`、`build`，见 `docs/release.md`；和数据库有关的检查和 `post-release` 等迁移链做好再接上）、`releaseNotes.ts`（发布说明的模板和格式检查）、`releaseAi.ts`（用本机的 claude / codex CLI 起草发布说明，设置在 `.env`，模板见 `.env.example`）、`install.sh`（安装和更新脚本的原文件，发布时填上版本和仓库，见 `docs/install.md`“安装渠道”）、`runtime.sh`（下载、核对运行时，开发和以后的安装脚本共用）、`dev-setup.sh`（准备开发环境）、`dev-env.sh`（把开发环境的运行时放进 PATH，家目录设成 `.dev/home`）、`check-runtime.mjs`（npm 脚本开头核对版本）。`.envrc` 给 direnv 用。
 - `.dev/`：开发环境的运行时（`tools/`）、uv 缓存和开发用的家目录（`home/`：数据库、worker 数据（含 cookie）、socket），已被 git 忽略。删掉 `tools/` 重跑 `scripts/dev-setup.sh` 就是全新的运行时；删掉 `home/` 就是空的数据。
 - `schema.sql`：当前的表结构，只有这一份。第一版发布前直接改，开发用的数据库（`.dev/home/data/tidemarx.sqlite`）删掉重建。
 - 配置：`vite.config.ts` 管前端开发和构建（开发时把 `/api` 转发到 8787 端口；favicon 由标志的形状生成）；`vite.server.config.ts` 把后端打包成 `dist/server`（生产运行和发布物用）；`vitest.config.ts` 管测试。
@@ -97,7 +97,11 @@ npm run build
 # 先构建，再以生产模式运行构建好的 dist/server（和安装后一样；同一个进程提供页面和 API；登录 cookie 带 Secure，要经 HTTPS 访问）
 npm start
 
-# 构建发布物 dist/release/tidemarx-<版本>.tar.gz、install.sh 和 SHA256SUMS（工作区要干净；本机试验加 --allow-dirty）
+# 核对版本号、tag 和发布说明（发布流程见 docs/release.md；准备一个版本用 prepare，AI 不定版本号）
+npm run release -- check
+
+# 构建发布物 dist/release/tidemarx-<版本>.tar.gz、install.sh 和 SHA256SUMS
+# （工作区要干净；本机试验加 --allow-dirty，版本号还是 0.0.0 时加 --allow-unreleased）
 npm run release -- build
 
 # 安装测试：构建两个版本的发布物，在干净的临时 HOME 里装、启动、更新、卸载一遍（--seed-tools 省掉下载运行时）。
@@ -175,7 +179,7 @@ npm run test:worker                       # 只跑 worker
   - 第一版发布后：照 `.local/examples` 的 Readling 做迁移链（数据版本 = 应用版本，开发中的一步叫 `next`），已发布版本的结构和步骤冻结。
   - 兜底：`db.ts` 拒绝打开结构哈希对不上、或者版本不认识的库；`src/server/db.test.ts` 覆盖这些情况。
 - **家目录的布局、`config.env` 的键、`tidemarx` 的命令**（见 `docs/install.md`）：第一版发布后，老用户的家目录要能被新版本的 `update` 接着用，改动时要带迁移，和数据库格式同样对待。
-- **还没发布过任何版本**：没有版本号、发布脚本和 CI，第一次发布前按 `docs/release.md` 补齐（见 `docs/TODO.md`）。
+- **还没发布过任何版本**：发布脚本和 CI 已经有了，但数据库的版本机制做好之前，发布脚本拒绝发布任何版本（见 `docs/release.md`、`docs/TODO.md`）。
 
 ## 设计原则（教训）
 

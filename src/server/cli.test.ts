@@ -12,6 +12,7 @@ describe("parseCommand", () => {
     expect(parseCommand(["service", "install"])).toEqual({ command: "service", action: "install", ifInstalled: false });
     expect(parseCommand(["service", "restart", "--if-installed"])).toEqual({ command: "service", action: "restart", ifInstalled: true });
     expect(parseCommand(["update", "--version", "1.2.3"])).toEqual({ command: "update", version: "1.2.3" });
+    expect(parseCommand(["update", "--version", "1.2.3-rc1"])).toEqual({ command: "update", version: "1.2.3-rc1" });
   });
 
   it("shows help", () => {
@@ -25,7 +26,7 @@ describe("parseCommand", () => {
     expect(parseCommand(["uninstall", "--all"])).toEqual({ error: "uninstall 不接受参数：--all" });
     expect(parseCommand(["service"])).toEqual({ error: "service 后面要跟 install、uninstall 或 restart" });
     expect(parseCommand(["service", "install", "--if-installed"])).toEqual({ error: "service install 不接受参数：--if-installed" });
-    expect(parseCommand(["update", "--version"])).toEqual({ error: "--version 后面要跟一个版本号，如 1.2.3" });
-    expect(parseCommand(["update", "--version", "latest"])).toEqual({ error: "--version 后面要跟一个版本号，如 1.2.3" });
+    expect(parseCommand(["update", "--version"])).toEqual({ error: "--version 后面要跟一个版本号，如 1.2.3 或 1.2.3-rc1" });
+    expect(parseCommand(["update", "--version", "latest"])).toEqual({ error: "--version 后面要跟一个版本号，如 1.2.3 或 1.2.3-rc1" });
   });
 });

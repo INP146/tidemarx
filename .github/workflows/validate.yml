@@ -1,7 +1,7 @@
 name: Validate
 
 # 在 PR 和推送 main 时运行（发布流程见 docs/release.md）：
-# - check：准备开发环境（scripts/dev-setup.sh，和本机一样只用 runtime.env 固定的运行时），跑完整测试。
+# - check：准备开发环境（scripts/dev-setup.sh，和本机一样只用 runtime.env 固定的运行时），核对版本号等发布信息，跑完整测试。
 # - install：在 Ubuntu 和 macOS 上用本地构建的发布物跑安装测试（scripts/test-install.sh --service），
 #   真的注册后台服务（launchd / systemd 用户服务），所以只在 CI 的一次性机器上跑（见 docs/install.md“开发环境 → 测试”）。
 
@@ -21,9 +21,17 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # 带上全部 tag：release check 核对已经合进来的发布 tag。
+          fetch-depth: 0
 
       - name: Prepare the development environment
         run: scripts/dev-setup.sh
+
+      - name: Check release metadata
+        run: |
+          . scripts/dev-env.sh
+          npm run release -- check
 
       - name: Run all tests
         run: |

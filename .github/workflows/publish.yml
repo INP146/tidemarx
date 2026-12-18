@@ -1,0 +1,123 @@
+name: Publish
+
+# 推送 v* tag 时运行（流程见 docs/release.md）。不重跑测试：被打 tag 的提交推送到 main 时已经由 validate.yml 测过，
+# 这里只等它的结果。tag 打在没推到 main 的提交上，或者那次验证失败了，都不发布。
+# 正式版设为仓库的 Latest Release（安装脚本的 releases/latest/download/ 指向它）；-rcN 是预发布，不占 Latest。
+# 已经存在的 Release 不覆盖（重跑失败的 job 是安全的）。
+
+on:
+  push:
+    tags:
+      - "v[0-9]*.*.*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validated:
+    name: Wait for the commit's validation on main
+    runs-on: ubuntu-24.04
+    # validate.yml 带两个平台的安装测试，要等它跑完。
+    timeout-minutes: 90
+    permissions:
+      actions: read
+    steps:
+      - name: Find a successful Validate run for this commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          started=$(date +%s)
+          while true; do
+            runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow validate.yml --event push --branch main --commit "$SHA" \
+                   --json databaseId,status,conclusion,url)
+            echo "$runs"
+            if [ "$(jq '[.[] | select(.conclusion == "success")] | length' <<<"$runs")" -gt 0 ]; then
+              echo "Validated on main."
+              exit 0
+            fi
+            pending=$(jq '[.[] | select(.status != "completed")] | length' <<<"$runs")
+            total=$(jq 'length' <<<"$runs")
+            elapsed=$(( $(date +%s) - started ))
+            if [ "$total" -gt 0 ] && [ "$pending" -eq 0 ]; then
+              echo "::error::Validate failed for $SHA; fix it on main and release the next version."
+              exit 1
+            fi
+            if [ "$total" -eq 0 ] && [ "$elapsed" -gt 300 ]; then
+              echo "::error::No Validate run for $SHA on main: push the release commit to main before tagging it."
+              exit 1
+            fi
+            sleep 30
+          done
+
+  # 和等待并行，发布说明没写完、版本号对不上时不用等验证跑完就失败。
+  metadata:
+    name: Check tag, version and release notes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # 带上全部 tag：release check 核对已经合进来的发布 tag。
+          fetch-depth: 0
+
+      - name: Prepare the development environment
+        run: scripts/dev-setup.sh
+
+      - name: Check the tag against the version and release notes
+        run: |
+          . scripts/dev-env.sh
+          npm run release -- check "$GITHUB_REF_NAME" --require-notes
+
+  release:
+    name: Build and create the GitHub Release
+    needs: [validated, metadata]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # 带上全部 tag：release check 核对已经合进来的发布 tag。
+          fetch-depth: 0
+
+      # 构建用 runtime.env 固定的 Node（gzip 的字节取决于 zlib，见 scripts/release.ts）。
+      - name: Prepare the development environment
+        run: scripts/dev-setup.sh
+
+      - name: Check the tag and build the release
+        run: |
+          . scripts/dev-env.sh
+          npm run release -- check "$GITHUB_REF_NAME" --require-notes
+          npm run release -- build
+          (cd dist/release && sha256sum -c SHA256SUMS)
+
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          flags=(--latest)
+          if [[ "$version" == *-rc* ]]; then
+            flags=(--prerelease --latest=false)
+          fi
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; keeping its notes and assets."
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              --repo "$GITHUB_REPOSITORY" \
+              --verify-tag \
+              --title "tidemarx $GITHUB_REF_NAME" \
+              --notes-file "docs/releases/$GITHUB_REF_NAME.md" \
+              "${flags[@]}" \
+              "dist/release/tidemarx-${version}.tar.gz" dist/release/install.sh dist/release/SHA256SUMS
+          fi

@@ -65,7 +65,7 @@ server_pid=""
 pkg_backup=""
 cleanup() {
     [ -z "${server_pid}" ] || kill "${server_pid}" 2>/dev/null || true
-    [ -z "${pkg_backup}" ] || mv -f "${pkg_backup}" "${ROOT}/package.json"
+    [ -z "${pkg_backup}" ] || { mv -f "${pkg_backup}/package.json" "${pkg_backup}/package-lock.json" "${ROOT}/"; }
 }
 trap cleanup EXIT INT TERM
 
@@ -113,21 +113,23 @@ mkdir -p "${WORK}"
 
 # ---- 构建 A 和 B ----
 version_a="$(node -p 'require(process.argv[1]).version' "${ROOT}/package.json")"
-version_b="$(node -p 'const [a, b, c] = process.argv[1].split("."); `${a}.${b}.${Number(c) + 1}`' "${version_a}")"
+version_b="$(node -p 'const [a, b, c] = process.argv[1].split("-")[0].split("."); `${a}.${b}.${Number(c) + 1}`' "${version_a}")"
 step "构建发布物 ${version_a} 和 ${version_b}"
-(cd "${ROOT}" && npm run -s release -- build --allow-dirty) >"${WORK}/build-a.log" 2>&1 || {
+(cd "${ROOT}" && npm run -s release -- build --allow-dirty --allow-unreleased) >"${WORK}/build-a.log" 2>&1 || {
     cat "${WORK}/build-a.log" >&2
     fail "构建 ${version_a} 失败"
 }
 mkdir -p "${WORK}/a" && cp "${ROOT}"/dist/release/* "${WORK}/a/"
-pkg_backup="${WORK}/package.json.orig"
-cp "${ROOT}/package.json" "${pkg_backup}"
-node -e 'const fs = require("fs"); const [f, v] = process.argv.slice(1); const p = JSON.parse(fs.readFileSync(f, "utf8")); p.version = v; fs.writeFileSync(f, JSON.stringify(p, null, 2) + "\n")' "${ROOT}/package.json" "${version_b}"
+# B 的版本号和发布时一样由 npm version 改（package.json 和锁文件），构建完原样放回。
+pkg_backup="${WORK}/package.orig"
+mkdir -p "${pkg_backup}"
+cp "${ROOT}/package.json" "${ROOT}/package-lock.json" "${pkg_backup}/"
+(cd "${ROOT}" && npm version "${version_b}" --no-git-tag-version --ignore-scripts) >/dev/null || fail "改不了版本号"
 (cd "${ROOT}" && npm run -s release -- build --allow-dirty) >"${WORK}/build-b.log" 2>&1 || {
     cat "${WORK}/build-b.log" >&2
     fail "构建 ${version_b} 失败"
 }
-mv -f "${pkg_backup}" "${ROOT}/package.json"
+mv -f "${pkg_backup}/package.json" "${pkg_backup}/package-lock.json" "${ROOT}/"
 pkg_backup=""
 mkdir -p "${WORK}/b" && cp "${ROOT}"/dist/release/* "${WORK}/b/"
 

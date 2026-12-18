@@ -1,3 +1,4 @@
+import { isVersion } from "./commands/version";
 import { homePaths, resolveHome } from "./paths";
 
 // tidemarx 命令的入口（设计见 docs/install.md“统一的命令”）。安装后由家目录里的 bin/tidemarx 用固定的 Node 调用，
@@ -15,7 +16,7 @@ export const HELP = `用法：tidemarx <命令>
   uninstall [--purge] [--yes]
              卸掉后台服务和程序，数据、日志、配置留着（重新安装接着用）；--purge 连数据一起删掉，--yes 不再确认
   update [--version X.Y.Z]
-             更新到最新的正式版（或指定的版本）；装成后台服务的会自动重启，前台运行的要自己重启
+             更新到最新的正式版（或指定的版本，预发布版要这样指定，如 0.2.0-rc1）；装成后台服务的会自动重启，前台运行的要自己重启
   help       显示这段说明
 
 家目录由环境变量 TIDEMARX_HOME 指定，没设时是 ~/.tidemarx。`;
@@ -37,7 +38,7 @@ export function parseCommand(argv: string[]): Parsed {
   if (first === "help" || first === "-h" || first === "--help") return { help: true };
   if (!(COMMANDS as readonly string[]).includes(first)) return { error: `不认识的命令：${first}` };
   if (first === "update" && rest[0] === "--version") {
-    if (rest.length !== 2 || !/^\d+\.\d+\.\d+$/.test(rest[1]!)) return { error: "--version 后面要跟一个版本号，如 1.2.3" };
+    if (rest.length !== 2 || !isVersion(rest[1]!)) return { error: "--version 后面要跟一个版本号，如 1.2.3 或 1.2.3-rc1" };
     return { command: "update", version: rest[1] };
   }
   if (first === "service") {
