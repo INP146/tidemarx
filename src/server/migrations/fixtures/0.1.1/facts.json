@@ -1,0 +1,195 @@
+{
+  "timeZone": "Asia/Tokyo",
+  "passwordWorks": true,
+  "accounts": [
+    {
+      "id": "1800000000000000001",
+      "username": "fixture_me",
+      "followers": [
+        "1800000000000000103",
+        "1800000000000000105",
+        "1800000000000000104",
+        "1800000000000000101"
+      ],
+      "following": [
+        "1800000000000000203",
+        "1800000000000000201"
+      ],
+      "snapshots": [
+        {
+          "takenAt": "2026-02-15T00:00:00.000Z",
+          "source": "archive",
+          "follower": {
+            "total": 4,
+            "followed": [],
+            "unfollowed": [
+              "1800000000000000102"
+            ],
+            "refollowed": [
+              "1800000000000000103"
+            ]
+          },
+          "following": {
+            "total": 2,
+            "followed": [],
+            "unfollowed": [
+              "1800000000000000202"
+            ],
+            "refollowed": []
+          }
+        },
+        {
+          "takenAt": "2026-02-01T00:00:00.000Z",
+          "source": "archive",
+          "follower": {
+            "total": 4,
+            "followed": [
+              "1800000000000000105"
+            ],
+            "unfollowed": [
+              "1800000000000000103"
+            ],
+            "refollowed": []
+          },
+          "following": {
+            "total": 3,
+            "followed": [
+              "1800000000000000203"
+            ],
+            "unfollowed": [],
+            "refollowed": []
+          }
+        },
+        {
+          "takenAt": "2026-01-01T00:00:00.000Z",
+          "source": "archive",
+          "follower": {
+            "total": 4,
+            "followed": [],
+            "unfollowed": [],
+            "refollowed": []
+          },
+          "following": {
+            "total": 2,
+            "followed": [],
+            "unfollowed": [],
+            "refollowed": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "1800000000000000002",
+      "username": "fixture_public",
+      "followers": [
+        "1800000000000000303",
+        "1800000000000000301"
+      ],
+      "following": [
+        "1800000000000000401"
+      ],
+      "snapshots": [
+        {
+          "takenAt": "2026-03-01T15:00:00.000Z",
+          "source": "graphql",
+          "follower": {
+            "total": 2,
+            "followed": [
+              "1800000000000000303"
+            ],
+            "unfollowed": [
+              "1800000000000000302"
+            ],
+            "refollowed": []
+          },
+          "following": {
+            "total": 1,
+            "followed": [],
+            "unfollowed": [],
+            "refollowed": []
+          }
+        },
+        {
+          "takenAt": "2026-03-01T00:00:00.000Z",
+          "source": "graphql",
+          "follower": {
+            "total": 2,
+            "followed": [],
+            "unfollowed": [],
+            "refollowed": []
+          },
+          "following": {
+            "total": 1,
+            "followed": [],
+            "unfollowed": [],
+            "refollowed": []
+          }
+        }
+      ]
+    }
+  ],
+  "autoCollect": [
+    {
+      "accountId": "1800000000000000001",
+      "via": "alt",
+      "intervalHours": 6,
+      "alignToDay": false,
+      "phase": "off",
+      "lastRun": null
+    },
+    {
+      "accountId": "1800000000000000002",
+      "via": "alt",
+      "intervalHours": 6,
+      "alignToDay": true,
+      "phase": "on",
+      "lastRun": "failed"
+    }
+  ],
+  "runs": [
+    {
+      "accountId": "1800000000000000002",
+      "purpose": "scheduled",
+      "via": "alt",
+      "status": "failed"
+    },
+    {
+      "accountId": "1800000000000000002",
+      "purpose": "scheduled",
+      "via": "alt",
+      "status": "ok"
+    },
+    {
+      "accountId": "1800000000000000002",
+      "purpose": "trial",
+      "via": "alt",
+      "status": "ok"
+    }
+  ],
+  "profiles": [
+    {
+      "userId": "1800000000000000002",
+      "username": "fixture_public",
+      "protected": false,
+      "verified": null,
+      "links": 0,
+      "status": "ok"
+    },
+    {
+      "userId": "1800000000000000301",
+      "username": "fixture_follower",
+      "protected": true,
+      "verified": null,
+      "links": 0,
+      "status": "ok"
+    },
+    {
+      "userId": "1800000000000000101",
+      "username": "fixture_old_friend",
+      "protected": false,
+      "verified": null,
+      "links": 0,
+      "status": "ok"
+    }
+  ]
+}
