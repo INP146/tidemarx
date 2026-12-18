@@ -107,11 +107,11 @@ export function chainErrors(chain: Chain): string[] {
 // ---- 迁移链：由发布脚本生成（scripts/releaseData.ts），prepare 和 post-release 改它，不要手改 ----
 import { step as step_0_1_0_rc1_to_0_1_0_rc2 } from "./steps/0_1_0_rc1_to_0_1_0_rc2";
 import { step as step_0_1_0_rc2_to_0_1_0_rc3 } from "./steps/0_1_0_rc2_to_0_1_0_rc3";
-import { step as step_0_1_0_rc3_to_next } from "./steps/0_1_0_rc3_to_next";
+import { step as step_0_1_0_rc3_to_0_1_0 } from "./steps/0_1_0_rc3_to_0_1_0";
 
 /** 这份代码的迁移链：已发布的版本依次排列，开发中时最后是 next；steps 是每对相邻版本之间的步骤。 */
 export const CHAIN: Chain = {
-  versions: ["0.1.0-rc1", "0.1.0-rc2", "0.1.0-rc3", "next"],
-  steps: [step_0_1_0_rc1_to_0_1_0_rc2, step_0_1_0_rc2_to_0_1_0_rc3, step_0_1_0_rc3_to_next],
+  versions: ["0.1.0-rc1", "0.1.0-rc2", "0.1.0-rc3", "0.1.0"],
+  steps: [step_0_1_0_rc1_to_0_1_0_rc2, step_0_1_0_rc2_to_0_1_0_rc3, step_0_1_0_rc3_to_0_1_0],
 };
 // ---- 迁移链结束 ----
