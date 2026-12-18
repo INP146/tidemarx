@@ -9,7 +9,7 @@ import type { ServiceAction } from "../cli";
 import { readReleaseInfo, refuseInDevelopment } from "./releaseInfo";
 import { cmd, color, fail, hint, ok, warn as uiWarn } from "./ui";
 
-// tidemarx service install|uninstall|stop|restart：把服务装成当前用户的后台服务（设计见 docs/install.md“统一的命令”）。
+// tidemarx service install|uninstall|start|stop|restart：把服务装成当前用户的后台服务（设计见 docs/install.md“统一的命令”）。
 // 都以当前用户身份运行，不需要 root。
 // - macOS：~/Library/LaunchAgents 下的 LaunchAgent，launchctl bootstrap 到 gui/<uid>。只在该用户登录后运行。
 // - Linux：systemd 用户服务（~/.config/systemd/user），enable --now；开了 linger 才会不登录也开机运行。
@@ -316,15 +316,23 @@ export async function service(paths: Paths, action: ServiceAction, options: { if
         return 1;
       }
       ok(`已停止后台服务 ${m.name}（${m.kind}）。`);
-      hint(`服务还装着，下次登录或开机会自动运行。再启动用 ${cmd("tidemarx service restart")}，不想让它再运行用 ${cmd("tidemarx service uninstall")}。`);
+      hint(`服务还装着，下次登录或开机会自动运行。再启动用 ${cmd("tidemarx service start")}，不想让它再运行用 ${cmd("tidemarx service uninstall")}。`);
       return 0;
     }
-    if (action === "restart" && !m.installed()) {
+    if ((action === "restart" || action === "start") && !m.installed()) {
       if (options.ifInstalled) return 0;
       fail(`没有装成后台服务，先执行 ${cmd("tidemarx service install")}。`);
       return 1;
     }
-    const s = await installService(paths, m, action);
+    if (action === "start") {
+      const running = await queryStatus(paths.serverSocket).catch(() => undefined);
+      if (running) {
+        ok(`已经在运行（PID ${running.pid}）：${color.cyan(running.url || "还没开始监听")}`);
+        return 0;
+      }
+    }
+    // start 和 restart 走同一条路：按这个版本重新写配置再加载（launchd）/ restart（systemd），没在运行时就是启动。
+    const s = await installService(paths, m, action === "start" ? "restart" : action);
     ok(`后台服务 ${m.name}（${m.kind}）在运行：${color.cyan(s.url)}`);
     hint(`日志在 ${paths.serviceLog}`);
     if (m.kind === "launchd") hint(`提示：${LAUNCHD_LOGIN_HINT}`);

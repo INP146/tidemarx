@@ -13,9 +13,9 @@ export const HELP = `用法：tidemarx <命令>
   start      在前台运行服务（网页和 API，带起采集服务），按 Ctrl-C 停止
   password   设置或重设网页的登录密码（已有的登录全部失效）
   status     服务是否在运行、版本、家目录、数据库大小（在运行时退出码 0，没运行时 3）
-  service install | uninstall | stop | restart
+  service install | uninstall | start | stop | restart
              装成当前用户的后台服务（开机或登录后自动运行，macOS 用 launchd，Linux 用 systemd 用户服务）、卸掉、
-             停止（不卸掉，下次登录或开机还会自动运行）、重启
+             启动、停止（不卸掉，下次登录或开机还会自动运行）、重启
   uninstall [--purge] [--yes]
              卸掉后台服务和程序，数据、日志、配置留着（重新安装接着用）；--purge 连数据一起删掉，--yes 不再确认
   update [--version X.Y.Z]
@@ -27,7 +27,7 @@ export const HELP = `用法：tidemarx <命令>
 export const COMMANDS = ["setup", "start", "password", "status", "service", "update", "uninstall"] as const;
 export type Command = (typeof COMMANDS)[number];
 
-export const SERVICE_ACTIONS = ["install", "uninstall", "stop", "restart"] as const;
+export const SERVICE_ACTIONS = ["install", "uninstall", "start", "stop", "restart"] as const;
 export type ServiceAction = (typeof SERVICE_ACTIONS)[number];
 export type Parsed =
   | { command: Exclude<Command, "service" | "uninstall" | "setup">; version?: string }

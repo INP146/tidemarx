@@ -218,11 +218,11 @@ fi
 
 # ---- 停止、卸载、重新安装、彻底删除 ----
 if [ "${service}" = 1 ]; then
-    step "停止后台服务，再重启"
+    step "停止、再启动后台服务"
     xf service stop || fail "service stop 失败"
     wait_status 3
     xf status | grep -Eq "^后台服务 +已安装" || fail "service stop 不该卸掉后台服务"
-    xf service restart || fail "停止后 service restart 失败"
+    xf service start || fail "service start 失败"
     wait_status 0
     check_web
 fi

@@ -42,7 +42,7 @@ tidemarx status             # 是否在运行、网址、版本、家目录
 tidemarx password           # 重设登录密码（只能在服务器上设）
 tidemarx update             # 更新到最新版（默认只要正式版，见下面“更新”；数据保留，升级前自动备份）
 tidemarx service install    # 装成后台服务；uninstall 卸掉
-tidemarx service stop       # 停止后台服务（restart 再启动；不卸掉，下次登录或开机还会运行）
+tidemarx service stop       # 停止后台服务（start 启动，restart 重启；不卸掉，下次登录或开机还会运行）
 tidemarx uninstall          # 卸载程序，数据保留；加 --purge 连数据一起删
 ```
 

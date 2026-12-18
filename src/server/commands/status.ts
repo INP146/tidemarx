@@ -60,7 +60,7 @@ export function formatStatus(r: StatusReport): string {
         color.dim(`PID ${r.server.pid} · 采集服务${r.server.workerReady ? "就绪" : "没有就绪"} · 启动于 ${formatLocalTime(r.server.startedAt)}`),
         ...(r.server.version !== (r.version ?? null) ? [color.yellow(`正在运行的是 ${r.server.version ?? "开发版"}，重启后才用上 ${r.version ?? "开发版"}`)] : []),
       ]
-    : [`${color.dim("○")} 没有运行`, color.dim(r.version === undefined ? "开发时用 npm run dev 运行" : r.service ? "后台服务装了却没有在运行，看看 logs/server.log" : "tidemarx start 在前台运行，或者 tidemarx service install 装成后台服务")];
+    : [`${color.dim("○")} 没有运行`, color.dim(r.version === undefined ? "开发时用 npm run dev 运行" : r.service ? "后台服务装了却没有在运行：用 tidemarx service start 启动；不是自己停掉的就看看 logs/server.log" : "tidemarx start 在前台运行，或者 tidemarx service install 装成后台服务")];
   const db = r.db.bytes === undefined ? `${r.db.file}${color.dim("（还没有建）")}` : `${r.db.file}${color.dim(`（${formatBytes(r.db.bytes)}）`)}`;
   return table([
     ["服务", server.join("\n")],

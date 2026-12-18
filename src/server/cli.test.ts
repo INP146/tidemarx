@@ -14,6 +14,7 @@ describe("parseCommand", () => {
     expect(parseCommand(["uninstall", "--yes", "--purge"])).toEqual({ command: "uninstall", purge: true, yes: true });
     expect(parseCommand(["service", "install"])).toEqual({ command: "service", action: "install", ifInstalled: false });
     expect(parseCommand(["service", "stop"])).toEqual({ command: "service", action: "stop", ifInstalled: false });
+    expect(parseCommand(["service", "start"])).toEqual({ command: "service", action: "start", ifInstalled: false });
     expect(parseCommand(["service", "restart", "--if-installed"])).toEqual({ command: "service", action: "restart", ifInstalled: true });
     expect(parseCommand(["update", "--version", "1.2.3"])).toEqual({ command: "update", version: "1.2.3" });
     expect(parseCommand(["update", "--version", "1.2.3-rc1"])).toEqual({ command: "update", version: "1.2.3-rc1" });
@@ -28,7 +29,7 @@ describe("parseCommand", () => {
     expect(parseCommand(["stop"])).toEqual({ error: "不认识的命令：stop" });
     expect(parseCommand(["status", "--json"])).toEqual({ error: "status 不接受参数：--json" });
     expect(parseCommand(["uninstall", "--all"])).toEqual({ error: "uninstall 不接受参数：--all" });
-    expect(parseCommand(["service"])).toEqual({ error: "service 后面要跟 install、uninstall、stop、restart" });
+    expect(parseCommand(["service"])).toEqual({ error: "service 后面要跟 install、uninstall、start、stop、restart" });
     expect(parseCommand(["service", "install", "--if-installed"])).toEqual({ error: "service install 不接受参数：--if-installed" });
     expect(parseCommand(["service", "stop", "--if-installed"])).toEqual({ error: "service stop 不接受参数：--if-installed" });
     expect(parseCommand(["update", "--version"])).toEqual({ error: "--version 后面要跟一个版本号，如 1.2.3 或 1.2.3-rc1" });
