@@ -4,9 +4,9 @@
 #   npm run test:install [-- --service] [-- --seed-tools] [-- --keep]
 #
 # 构建两个版本的发布物（当前版本 A 和补丁号加一的 B），然后以 env -i 的干净环境（PATH 只有系统目录，
-# 没有开发环境的变量）依次：安装 A → status（没运行）→ password → 写 config.env → 启动 → 请求页面和
+# 没有开发环境的变量）依次：安装 A（--no-setup）→ status（没运行）→ password → 写 config.env → 启动 → 请求页面和
 # /api/auth/session → 更新到 B（服务继续用 A；重启后用上 B，数据还在）→ 停止 → uninstall（数据留着）
-# → 重新安装（数据接着用）→ uninstall --purge --yes（家目录没了）。
+# → 重新安装（输出不是终端，不进入 setup，只提示；数据接着用）→ uninstall --purge --yes（家目录没了）。
 #
 # --service：用后台服务（launchd / systemd 用户服务）代替前台 start，并验证更新后自动重启。会真的注册服务，
 #   而且用真实的 HOME（systemd 用户服务只认用户自己的 ~/.config），只在 CI 的一次性机器上用。
@@ -142,7 +142,8 @@ fi
 
 # ---- 安装 A ----
 step "安装 ${version_a}"
-u sh "${WORK}/a/install.sh" --from-file "${WORK}/a/tidemarx-${version_a}.tar.gz" || fail "安装 ${version_a} 失败"
+# --no-setup：在开发者的终端里跑时，第一次安装会接着进入交互的 tidemarx setup，这里不要。
+u sh "${WORK}/a/install.sh" --from-file "${WORK}/a/tidemarx-${version_a}.tar.gz" --no-setup || fail "安装 ${version_a} 失败"
 [ "$(readlink "${XH}/current")" = "versions/${version_a}" ] || fail "current 没有指向 versions/${version_a}"
 [ "$(readlink "${H}/.local/bin/tidemarx")" = "${XH}/bin/tidemarx" ] || fail "~/.local/bin/tidemarx 没有链接到家目录里的命令"
 rc=0
@@ -158,7 +159,7 @@ if [ "${service}" = 1 ]; then
 else
     start_foreground
 fi
-grep -q "^版本    ${version_a}" "${WORK}/status.txt" || fail "运行中的版本不是 ${version_a}"
+grep -Eq "^版本 +${version_a}\$" "${WORK}/status.txt" || fail "运行中的版本不是 ${version_a}"
 check_web
 
 # ---- 更新到 B ----
@@ -179,7 +180,7 @@ else
     stop_foreground
     start_foreground
 fi
-grep -q "^版本    ${version_b}" "${WORK}/status.txt" || fail "版本不是 ${version_b}"
+grep -Eq "^版本 +${version_b}\$" "${WORK}/status.txt" || fail "版本不是 ${version_b}"
 check_web
 
 # ---- 停止、卸载、重新安装、彻底删除 ----
@@ -187,7 +188,7 @@ step "停止并卸载（数据留着）"
 if [ "${service}" = 1 ]; then
     xf service uninstall || fail "service uninstall 失败"
     wait_status 3
-    xf status | grep -q "后台服务 没有安装" || fail "卸掉服务后 status 仍说已安装"
+    xf status | grep -Eq "^后台服务 +没有安装" || fail "卸掉服务后 status 仍说已安装"
 else
     stop_foreground
 fi
@@ -200,7 +201,12 @@ done
 [ ! -e "${H}/.local/bin/tidemarx" ] || fail "uninstall 后 ~/.local/bin/tidemarx 还在"
 
 step "重新安装 ${version_b}（接着用原来的数据）"
-u sh "${WORK}/b/install.sh" --from-file "${WORK}/b/tidemarx-${version_b}.tar.gz" || fail "重新安装失败"
+# 输出不是终端：第一次安装（卸载后 current 没了）也不进入 setup，只提示下一步。
+u sh "${WORK}/b/install.sh" --from-file "${WORK}/b/tidemarx-${version_b}.tar.gz" >"${WORK}/reinstall.txt" 2>&1 || {
+    cat "${WORK}/reinstall.txt" >&2
+    fail "重新安装失败"
+}
+grep -q "下一步：在终端里执行 tidemarx setup" "${WORK}/reinstall.txt" || fail "不在终端里安装时应该提示执行 tidemarx setup"
 start_foreground
 check_web
 stop_foreground

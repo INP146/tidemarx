@@ -8,6 +8,8 @@ import { homePaths, resolveHome } from "./paths";
 export const HELP = `用法：tidemarx <命令>
 
 命令：
+  setup [--no-browser]
+             第一次设置：设密码、装成后台服务、在浏览器里打开网页（第一次安装后会自动运行）
   start      在前台运行服务（网页和 API，带起采集服务），按 Ctrl-C 停止
   password   设置或重设网页的登录密码（已有的登录全部失效）
   status     服务是否在运行、版本、家目录、数据库大小（在运行时退出码 0，没运行时 3）
@@ -21,12 +23,13 @@ export const HELP = `用法：tidemarx <命令>
 
 家目录由环境变量 TIDEMARX_HOME 指定，没设时是 ~/.tidemarx。`;
 
-export const COMMANDS = ["start", "password", "status", "service", "update", "uninstall"] as const;
+export const COMMANDS = ["setup", "start", "password", "status", "service", "update", "uninstall"] as const;
 export type Command = (typeof COMMANDS)[number];
 
 export type ServiceAction = "install" | "uninstall" | "restart";
 export type Parsed =
-  | { command: Exclude<Command, "service" | "uninstall">; version?: string }
+  | { command: Exclude<Command, "service" | "uninstall" | "setup">; version?: string }
+  | { command: "setup"; browser: boolean }
   | { command: "uninstall"; purge: boolean; yes: boolean }
   | { command: "service"; action: ServiceAction; ifInstalled: boolean }
   | { help: true }
@@ -49,19 +52,26 @@ export function parseCommand(argv: string[]): Parsed {
     if (flags.length > 0) return { error: `service ${action} 不接受参数：${flags.join(" ")}` };
     return { command: "service", action, ifInstalled: false };
   }
+  if (first === "setup") {
+    const unknown = rest.filter((a) => a !== "--no-browser");
+    if (unknown.length > 0) return { error: `setup 不接受参数：${unknown.join(" ")}` };
+    return { command: "setup", browser: !rest.includes("--no-browser") };
+  }
   if (first === "uninstall") {
     const unknown = rest.filter((a) => a !== "--purge" && a !== "--yes");
     if (unknown.length > 0) return { error: `uninstall 不接受参数：${unknown.join(" ")}` };
     return { command: "uninstall", purge: rest.includes("--purge"), yes: rest.includes("--yes") };
   }
   if (rest.length > 0) return { error: `${first} 不接受参数：${rest.join(" ")}` };
-  return { command: first as Exclude<Command, "service" | "uninstall"> };
+  return { command: first as Exclude<Command, "service" | "uninstall" | "setup"> };
 }
 
 async function run(parsed: Exclude<Parsed, { help: true } | { error: string }>): Promise<number> {
   const paths = homePaths(resolveHome());
   // 各命令按需加载：status、password 不必加载服务端的全部代码。
   switch (parsed.command) {
+    case "setup":
+      return (await import("./commands/setup")).setup(paths, { browser: parsed.browser });
     case "start":
       return (await import("./commands/start")).start(paths);
     case "password":
@@ -83,14 +93,17 @@ async function main(): Promise<number> {
     console.log(HELP);
     return 0;
   }
+  // ui（picocolors）按需加载：cli.js 本身不依赖 npm 包，发布构建时在没装依赖的发布物里跑 help 自检。
+  const fail = async (message: string) => (await import("./commands/ui")).fail(message);
   if ("error" in parsed) {
-    console.error(`${parsed.error}\n\n${HELP}`);
+    await fail(parsed.error);
+    console.error(`\n${HELP}`);
     return 2;
   }
   try {
     return await run(parsed);
   } catch (e) {
-    console.error(e instanceof Error ? e.message : String(e));
+    await fail(e instanceof Error ? e.message : String(e));
     return 1;
   }
 }

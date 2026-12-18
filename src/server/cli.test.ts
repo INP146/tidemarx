@@ -4,6 +4,9 @@ import { parseCommand } from "./cli";
 describe("parseCommand", () => {
   it("accepts each command", () => {
     expect(parseCommand(["start"])).toEqual({ command: "start" });
+    expect(parseCommand(["setup"])).toEqual({ command: "setup", browser: true });
+    expect(parseCommand(["setup", "--no-browser"])).toEqual({ command: "setup", browser: false });
+    expect(parseCommand(["setup", "--yes"])).toEqual({ error: "setup 不接受参数：--yes" });
     expect(parseCommand(["password"])).toEqual({ command: "password" });
     expect(parseCommand(["status"])).toEqual({ command: "status" });
     expect(parseCommand(["update"])).toEqual({ command: "update" });

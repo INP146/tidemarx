@@ -3,6 +3,7 @@ import { queryStatus, type ServerStatus } from "./control";
 import { CODE_ROOT, type Paths } from "../paths";
 import { readReleaseInfo } from "./releaseInfo";
 import { serviceManager } from "./service";
+import { color, table } from "./ui";
 
 // tidemarx status：服务是否在运行、版本、家目录、数据库大小。不打开数据库（服务没运行时也不建库），
 // 运行中的服务经控制 socket 问（control.ts）。退出码照 LSB 的 status 约定：在运行 0，没运行 3。
@@ -54,18 +55,20 @@ export function formatLocalTime(iso: string): string {
 
 export function formatStatus(r: StatusReport): string {
   const server = r.server
-    ? `运行中（PID ${r.server.pid}${r.server.url ? `，${r.server.url}` : "，还没开始监听"}，采集服务${r.server.workerReady ? "就绪" : "没有就绪"}，启动于 ${formatLocalTime(r.server.startedAt)}）`
-    : "没有运行";
-  const running = r.server && r.server.version !== (r.version ?? null) ? [`        正在运行的是 ${r.server.version ?? "开发版"}，重启后才用上 ${r.version ?? "开发版"}`] : [];
-  const db = r.db.bytes === undefined ? `${r.db.file}（还没有建）` : `${r.db.file}（${formatBytes(r.db.bytes)}）`;
-  return [
-    `服务    ${server}`,
-    ...running,
-    `版本    ${r.version ?? `开发版（代码在 ${r.codeRoot}）`}`,
-    `后台服务 ${r.service ? `已安装（${r.service}）` : "没有安装"}`,
-    `家目录  ${r.home}`,
-    `数据库  ${db}`,
-  ].join("\n");
+    ? [
+        `${color.green("●")} 运行中  ${r.server.url ? color.cyan(r.server.url) : "还没开始监听"}`,
+        color.dim(`PID ${r.server.pid} · 采集服务${r.server.workerReady ? "就绪" : "没有就绪"} · 启动于 ${formatLocalTime(r.server.startedAt)}`),
+        ...(r.server.version !== (r.version ?? null) ? [color.yellow(`正在运行的是 ${r.server.version ?? "开发版"}，重启后才用上 ${r.version ?? "开发版"}`)] : []),
+      ]
+    : [`${color.dim("○")} 没有运行`, color.dim(r.version === undefined ? "开发时用 npm run dev 运行" : r.service ? "后台服务装了却没有在运行，看看 logs/server.log" : "tidemarx start 在前台运行，或者 tidemarx service install 装成后台服务")];
+  const db = r.db.bytes === undefined ? `${r.db.file}${color.dim("（还没有建）")}` : `${r.db.file}${color.dim(`（${formatBytes(r.db.bytes)}）`)}`;
+  return table([
+    ["服务", server.join("\n")],
+    ["版本", r.version ?? `开发版${color.dim(`（代码在 ${r.codeRoot}）`)}`],
+    ["后台服务", r.service ? `已安装${color.dim(`（${r.service}）`)}` : "没有安装"],
+    ["家目录", r.home],
+    ["数据库", db],
+  ]);
 }
 
 export async function status(paths: Paths): Promise<number> {

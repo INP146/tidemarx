@@ -16,7 +16,9 @@
 - **唯一的正式渠道是 curl 安装脚本**：`curl -fsSL https://github.com/<仓库>/releases/latest/download/install.sh | sh`。更新用 `tidemarx update`，重跑安装脚本也一样（两者走同一段代码，照 Hermes）。
   - **安装脚本是每个 Release 的附件**（`scripts/install.sh` 由 `release build` 填上版本和仓库，和发布物一起记进 `SHA256SUMS`），不从仓库 main 上取：脚本和发布物版本一一对应，main 上改到一半、还没发布的脚本不会被用户拿到。`releases/latest/download/` 始终指向最新的正式版（预发布 `-rcN` 不算，见 `docs/release.md`“版本号”）。
   - 脚本只做薄薄一层：下载并核对发布物，解开到 `versions/<版本>/`，再载入发布物自带的 `scripts/runtime.sh`，按它的 `runtime.env` 准备运行时。下载、核对运行时的代码只有 `runtime.sh` 一份，开发环境也用它。
-  - 参数：`--version X.Y.Z` 装指定版本（预发布写成 `X.Y.Z-rcN`）；`--from-file <tarball>` 装本地构建的发布物（同目录要有 `SHA256SUMS`，安装测试用）；`--no-link` 不链接进 `~/.local/bin`。
+  - 参数：`--version X.Y.Z` 装指定版本（预发布写成 `X.Y.Z-rcN`）；`--from-file <tarball>` 装本地构建的发布物（同目录要有 `SHA256SUMS`，安装测试用）；`--no-link` 不链接进 `~/.local/bin`；`--no-setup` 第一次安装后不进入 `tidemarx setup`。
+  - **输出**：在终端里先打出标志（ASCII 艺术字，不带颜色），再逐步显示：每步一行，进行中是等待动画，做完换成 ✓ 和用时（超过 2 秒的）；npm、uv 等的详细输出写进临时日志，失败时打出 ✗ 和日志的最后 30 行。输出不是终端时不打标志、没有动画；设了 `NO_COLOR` 或 `TERM=dumb` 时不带颜色。只用 POSIX sh 和 `printf` 的转义，不引入别的工具。
+  - **第一次安装后接着设置**：第一次安装（`current` 原来不存在）完成、输出是终端、并且能打开 `/dev/tty` 时，接着运行 `tidemarx setup`（见“第一次设置”）。`curl | sh` 时脚本的标准输入是管道，所以 setup 的输入从 `/dev/tty` 读（rustup 等安装脚本同样如此）。不满足时（CI、重定向了输出）只提示下一步执行 `tidemarx setup`。更新、重装同一个版本时不进入 setup。
 - **不做 npm、brew**：`npm i -g` 的前提是用户已有 Node，装上的东西默认用用户的 Node 跑，和“运行时由我们固定”矛盾；brew 的规矩是用它自己的 Node 和 Python。要兼得只能让它们变成“下载并运行安装脚本”的薄入口，多维护一个渠道却没有额外收益。以后真有人要，再按这种薄入口做。
 - **不做 Docker**（至少第一版）：作者自己不想用，宿主机安装已经覆盖了“装到服务器上”。以后有用户要再加，底层的家目录布局和命令可以照搬进镜像。
 - **桌面端（dmg 等）以后再说**：做法照 Hermes，Electron 窗口加载本地服务，第一次打开时调用同一个安装脚本，不另写后端。还要考虑 Apple 的签名和公证。
@@ -63,13 +65,14 @@
   - `release.json`：版本和提交，`tidemarx status` 读它；开发时没有这个文件，显示“开发版”。
   - 文件只取 git 跟踪的和构建输出，不会混进 `.venv`、`__pycache__`、`.DS_Store`；`build` 最后解开检查一遍，并运行一次里面的 `tidemarx help`。
 - **可复现**：同一个提交构建两次逐字节相同。条目从内存写入、按路径排序、权限统一、mtime 用提交时间、不写属主（node-tar 的 reproducible 做法）。gzip 的字节还取决于 zlib，构建用的是 `runtime.env` 固定的 Node，所以在哪台机器上构建都一样。工作区有没提交的改动时拒绝构建（本机试验可以 `--allow-dirty`，`release.json` 的提交带 `-dirty`）。
-- 放在 GitHub Releases。安装脚本取最新的正式版本（或 `--version` 指定），先核对 `SHA256SUMS` 再解压，然后用固定的 Node 执行 `npm ci --omit=dev`、用固定的 uv 在 `collector/` 里执行 `uv sync --frozen --no-dev` 装运行时依赖。运行时的 npm 依赖只有服务端用的几个（hono、@hono/node-server、better-sqlite3、zod），前端的库都在 devDependencies，构建时已经打进 `dist/web`。
+- 放在 GitHub Releases。安装脚本取最新的正式版本（或 `--version` 指定），先核对 `SHA256SUMS` 再解压，然后用固定的 Node 执行 `npm ci --omit=dev`、用固定的 uv 在 `collector/` 里执行 `uv sync --frozen --no-dev` 装运行时依赖。运行时的 npm 依赖只有服务端和命令行用的几个（hono、@hono/node-server、better-sqlite3、zod、@date-fns/tz，命令行的 @clack/prompts、picocolors）；`dist/server/cli.js` 本身不静态引用 npm 包（各命令按需加载），`build` 在没装依赖的发布物里跑 `tidemarx help` 自检，前端的库都在 devDependencies，构建时已经打进 `dist/web`。
 - **用户机器上不编译、不跑依赖的安装脚本**：npm 11 默认不运行没批准的安装脚本，`package.json` 的 `allowScripts` 把现有的几个明确设成不运行。better-sqlite3 13 的包里自带四个平台的预编译 N-API 二进制（`prebuilds/`），不跑安装脚本也能加载，跨 Node 主版本通用。加新依赖时如果它有安装脚本，`npm install-scripts ls` 会列出来，先想清楚再在 `allowScripts` 里决定。
 - 不像 Hermes 那样克隆 git 仓库再在用户机器上构建：那样要装全部开发依赖、在用户机器上跑构建，出错的地方更多。
 
 ## 统一的命令 `tidemarx`
 
 ```sh
+tidemarx setup              # 第一次设置：设密码、装成后台服务、打开网页（第一次安装后自动运行）
 tidemarx start              # 前台运行服务（网页 + API，带起 worker）
 tidemarx password           # 设置或重设登录密码
 tidemarx status             # 是否在运行、版本、家目录、数据库大小（在运行时退出码 0，没运行时 3）
@@ -98,7 +101,19 @@ tidemarx uninstall          # 卸掉服务和代码；数据默认保留，--pur
   - `status` 里有一行“后台服务”：装了没有、哪种、服务名。
 - **卸载**（`src/server/commands/uninstall.ts`）：`tidemarx uninstall` 卸掉后台服务，删掉 `current`、`versions/`、`bin/`、`tools/`、`cache/`、`run/` 和 `~/.local/bin` 里指向这里的链接（指向别处的不动）；`data/`、`logs/`、`config.env` 留着，重新安装接着用，所以不再确认。`--purge` 连家目录整个删掉（包括采集账号的 cookie），终端里要输入 `purge` 确认，不在终端里时必须加 `--yes`。删之前确认这是 tidemarx 的家目录（有 `versions/` 或 `bin/tidemarx`，并且不是用户主目录或根目录），这个家目录的服务正在前台运行时拒绝。开发环境里拒绝执行。
 - **配置 `config.env`**（`src/server/commands/config.ts`）：每行一个 `键=值`，只认 `PORT`（默认 8787）和 `HOST`（默认 127.0.0.1），写错的键直接报错，同名环境变量优先。第一次 `start` 时没有这个文件就写一份全是注释的模板。改完重启服务生效。
-- **网页只监听 127.0.0.1**（`config.env` 里可改端口）。远程访问走 Cloudflare Tunnel，或公网服务器上前面放负责 HTTPS 的反向代理（Caddy 等）；生产模式的登录 cookie 带 Secure，只能经 HTTPS 用（见 `docs/architecture.md`“登录”）。安装完成时提示先执行 `tidemarx password`。
+- **网页只监听 127.0.0.1**（`config.env` 里可改端口）。远程访问走 Cloudflare Tunnel，或公网服务器上前面放负责 HTTPS 的反向代理（Caddy 等）；生产模式的登录 cookie 带 Secure，远程只能经 HTTPS 用，在本机直接用 http 打开时例外（见 `docs/architecture.md`“登录”）。
+- **命令的输出**：颜色和符号（✓、✗、!）由 `src/server/commands/ui.ts` 统一（picocolors：输出不是终端、`NO_COLOR`、`TERM=dumb` 时自动不带颜色，被脚本 grep、写进日志时是纯文字）；`status` 是对齐的键值。交互（输密码、确认、等待动画）用 `@clack/prompts`（纯 JS，没有原生模块，Astro、Svelte 等的创建向导在用），只在 `setup` 里用；`password`、`uninstall --purge` 的确认仍用 readline，它们也要在脚本里能用。
+
+### 第一次设置 `tidemarx setup`
+
+`src/server/commands/setup.ts`。第一次安装后由安装脚本自动运行，之后也可以单独再跑（比如当时跳过了后台服务）。只在终端里运行；每一步都调用已有命令的同一段代码（`password.ts` 的 `setPassword`、`service.ts` 的 `installService`），只负责问和串起来：
+
+1. **登录密码**：没设过就输入两次（至少 8 个字符）；设过就问要不要重设，默认沿用。数据要由新版本的服务先升级、读不了时跳过，最后提醒执行 `tidemarx password`。密码仍然只能在服务器上设，不做“网页上第一次打开时设密码”（见 `docs/architecture.md`“登录”）。
+2. **后台服务**：已经在运行（后台或前台）就不动；装了但没在运行就启动；没装就问要不要装（默认装），装好后等控制 socket 回答，最多 20 秒，起不来就给出日志位置。开发环境里跳过（`npm run dev`）。
+3. **打开网页**：服务在运行时，在本机的浏览器里打开 `http://127.0.0.1:<端口>`（监听 `0.0.0.0` 时也换成 127.0.0.1）。经 SSH 登录的（看 `SSH_CONNECTION` 等）、没有图形界面的 Linux（没有 `DISPLAY`、`WAYLAND_DISPLAY` 或 `xdg-open`）只给出网址；`--no-browser` 也只给网址。
+4. **总结**：网址、家目录、日志、常用命令，以及远程访问要经 Cloudflare Tunnel 或 HTTPS 反向代理。
+
+按 Ctrl-C 或 Esc 随时退出，已经做完的步骤保留。
 
 ## 开发环境
 
@@ -136,7 +151,7 @@ source scripts/dev-env.sh   # 把 .dev/tools 里的 node、npm、uv 放到 PATH 
 ### 测试
 
 - `npm run check`：类型检查 + 全部测试（含 worker 的 pytest），现在的范围不变。
-- **安装测试**（`scripts/test-install.sh`，`npm run test:install`）：构建两个版本的发布物（当前版本和补丁号加一），在干净的环境里（`env -i`，只有 HOME、系统 PATH 和一个 UTF-8 的 locale）走一遍：安装 → `status` → `password` → 写 `config.env` → 启动，请求页面和 `/api/auth/session` → 更新（前台运行的继续用旧版本，`status` 说明；重启后用上新版本，数据还在）→ 停止 → `uninstall`（数据留着）→ 重新安装接着用 → `uninstall --purge`。确认家目录、`current`、PATH 里的命令都按预期出现和消失。
+- **安装测试**（`scripts/test-install.sh`，`npm run test:install`）：构建两个版本的发布物（当前版本和补丁号加一），在干净的环境里（`env -i`，只有 HOME、系统 PATH 和一个 UTF-8 的 locale）走一遍：安装（`--no-setup`）→ `status` → `password` → 写 `config.env` → 启动，请求页面和 `/api/auth/session` → 更新（前台运行的继续用旧版本，`status` 说明；重启后用上新版本，数据还在）→ 停止 → `uninstall`（数据留着）→ 重新安装接着用（输出重定向到文件，验证不在终端里时不进入 setup、只提示）→ `uninstall --purge`。`setup` 的交互部分没有自动测试，改了它要在终端里实际走一遍。确认家目录、`current`、PATH 里的命令都按预期出现和消失。
   - 本地在 `.local/try/test-install/` 下的临时 HOME 里跑，不注册后台服务。网络慢时加 `--seed-tools` 用开发环境里核对过的运行时，省掉下载（卸载后重新安装那一步仍会下载）。跳过的部分在输出里写明，不当成测过。
   - CI（`.github/workflows/validate.yml`）在 Ubuntu 和 macOS 上用 `--service` 跑：用真实的 HOME（systemd 用户服务只认用户自己的 `~/.config`），以后台服务代替前台运行，并验证更新后服务自动重启。Ubuntu 上先 `loginctl enable-linger` 让 systemd 用户实例起来。
   - 保留 locale 是有意的：`env -i` 清掉 locale 时，shell 脚本里 `$变量` 紧跟中文的问题看不出来，而真实用户的终端都是 UTF-8（安装脚本因此在最后一步失败过，见 `AGENTS.md`“已知坑”）。

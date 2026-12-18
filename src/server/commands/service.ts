@@ -3,10 +3,11 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { queryStatus } from "./control";
+import { queryStatus, type ServerStatus } from "./control";
 import { type Paths, resolveHome } from "../paths";
 import type { ServiceAction } from "../cli";
 import { readReleaseInfo, refuseInDevelopment } from "./releaseInfo";
+import { cmd, color, fail, hint, ok, warn as uiWarn } from "./ui";
 
 // tidemarx service install|uninstall|restart：把服务装成当前用户的后台服务（设计见 docs/install.md“统一的命令”）。
 // 都以当前用户身份运行，不需要 root。
@@ -120,6 +121,8 @@ export interface ServiceOptions {
   env?: NodeJS.ProcessEnv;
   run?: Run;
   defaultHome?: string;
+  /** 不影响结果的提醒（Linux 上没能打开 linger）。默认打到终端；setup 收集起来放在等待动画之后显示。 */
+  warn?: (message: string) => void;
 }
 
 export function serviceManager(paths: Paths, o: ServiceOptions = {}): ServiceManager {
@@ -196,7 +199,7 @@ export function serviceManager(paths: Paths, o: ServiceOptions = {}): ServiceMan
         if (run("loginctl", ["show-user", user, "--property=Linger", "--value"]).stdout.trim() !== "yes") {
           const r = run("loginctl", ["enable-linger", user]);
           if (r.status !== 0) {
-            console.warn(`没能打开 linger（${(r.stderr || r.stdout).trim()}）：现在只在 ${user} 登录时运行。要开机就运行，执行 sudo loginctl enable-linger ${user}。`);
+            (o.warn ?? uiWarn)(`没能打开 linger（${(r.stderr || r.stdout).trim()}）：现在只在 ${user} 登录时运行。要开机就运行，执行 sudo loginctl enable-linger ${user}。`);
           }
         }
       },
@@ -216,7 +219,7 @@ export function serviceManager(paths: Paths, o: ServiceOptions = {}): ServiceMan
 
 
 /** 等服务起来（控制 socket 能回答）。 */
-async function waitUntilRunning(paths: Paths, timeoutMs = 20_000) {
+async function waitUntilRunning(paths: Paths, timeoutMs = 20_000): Promise<ServerStatus | undefined> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const s = await queryStatus(paths.serverSocket).catch(() => undefined);
@@ -226,46 +229,54 @@ async function waitUntilRunning(paths: Paths, timeoutMs = 20_000) {
   return undefined;
 }
 
+/**
+ * 装上（或重启）后台服务，等它起来。service install/restart 和 setup 共用。
+ * 失败抛 ServiceError（消息可以直接给用户看）。
+ */
+export async function installService(paths: Paths, m: ServiceManager, action: "install" | "restart"): Promise<ServerStatus> {
+  if (action === "restart") {
+    m.restart();
+  } else {
+    if (!fs.existsSync(paths.launcher)) throw new ServiceError(`没有 ${paths.launcher}：后台服务要用安装脚本装好的命令。`);
+    // 前台已经有一个在跑（不是这个后台服务）时不装：同一个家目录只能运行一个，装上的服务会一直启动失败。
+    if (!m.installed() && (await queryStatus(paths.serverSocket).catch(() => undefined))) {
+      throw new ServiceError("这个家目录的服务正在前台运行。先停掉它（Ctrl-C），再装成后台服务。");
+    }
+    m.install();
+  }
+  const s = await waitUntilRunning(paths);
+  if (!s) throw new ServiceError(`后台服务 ${m.name} 没有在 20 秒内起来，看看日志：${paths.serviceLog}`);
+  return s;
+}
+
+export const LAUNCHD_LOGIN_HINT = "LaunchAgent 只在你登录后运行；常开的 Mac 要打开自动登录。";
+
 export async function service(paths: Paths, action: ServiceAction, options: { ifInstalled?: boolean } = {}, o: ServiceOptions = {}): Promise<number> {
   if (!readReleaseInfo()) return refuseInDevelopment(`service ${action}`);
   try {
     const m = serviceManager(paths, o);
     if (action === "uninstall") {
       if (!m.installed()) {
-        console.log("没有装成后台服务。");
+        hint("没有装成后台服务。");
         return 0;
       }
       m.uninstall();
-      console.log(`已卸掉后台服务 ${m.name}（${m.kind}）。数据还在 ${paths.home}。`);
+      ok(`已卸掉后台服务 ${m.name}（${m.kind}）。数据还在 ${paths.home}。`);
       return 0;
     }
-    if (action === "restart") {
-      if (!m.installed()) {
-        if (options.ifInstalled) return 0;
-        console.error("没有装成后台服务，先执行 tidemarx service install。");
-        return 1;
-      }
-      m.restart();
-    } else {
-      if (!fs.existsSync(paths.launcher)) throw new ServiceError(`没有 ${paths.launcher}：后台服务要用安装脚本装好的命令。`);
-      // 前台已经有一个在跑（不是这个后台服务）时不装：同一个家目录只能运行一个，装上的服务会一直启动失败。
-      if (!m.installed() && (await queryStatus(paths.serverSocket).catch(() => undefined))) {
-        console.error("这个家目录的服务正在前台运行。先停掉它（Ctrl-C），再装成后台服务。");
-        return 1;
-      }
-      m.install();
-    }
-    const s = await waitUntilRunning(paths);
-    if (!s) {
-      console.error(`后台服务 ${m.name} 没有在 20 秒内起来，看看日志：${paths.serviceLog}`);
+    if (action === "restart" && !m.installed()) {
+      if (options.ifInstalled) return 0;
+      fail(`没有装成后台服务，先执行 ${cmd("tidemarx service install")}。`);
       return 1;
     }
-    console.log(`后台服务 ${m.name}（${m.kind}）在运行：${s.url}。日志在 ${paths.serviceLog}。`);
-    if (m.kind === "launchd") console.log("提示：LaunchAgent 只在你登录后运行；常开的 Mac 要打开自动登录。");
+    const s = await installService(paths, m, action);
+    ok(`后台服务 ${m.name}（${m.kind}）在运行：${color.cyan(s.url)}`);
+    hint(`日志在 ${paths.serviceLog}`);
+    if (m.kind === "launchd") hint(`提示：${LAUNCHD_LOGIN_HINT}`);
     return 0;
   } catch (e) {
     if (!(e instanceof ServiceError)) throw e;
-    console.error(e.message);
+    fail(e.message);
     return 1;
   }
 }
