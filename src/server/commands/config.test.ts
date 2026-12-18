@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { CONFIG_TEMPLATE, DEFAULT_CONFIG, parseConfig, readConfig } from "./config";
+import { CONFIG_TEMPLATE, DEFAULT_CONFIG, parseConfig, peekConfig, readConfig } from "./config";
 
 describe("parseConfig", () => {
   it("uses the defaults for the template and for an empty file", () => {
@@ -33,6 +33,19 @@ it("writes the template on first read and keeps the user's edits afterwards", ()
     expect(fs.statSync(file).mode & 0o777).toBe(0o600);
     fs.writeFileSync(file, "PORT=9000\n");
     expect(readConfig(file, {})).toEqual({ port: 9000, host: "127.0.0.1" });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("peeks without writing the template", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "xf-cfg-"));
+  try {
+    const file = path.join(dir, "config.env");
+    expect(peekConfig(file, { PORT: "8797" })).toEqual({ port: 8797, host: "127.0.0.1" });
+    expect(fs.existsSync(file)).toBe(false);
+    fs.writeFileSync(file, "PORT=8788\n");
+    expect(peekConfig(file, {})).toEqual({ port: 8788, host: "127.0.0.1" });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

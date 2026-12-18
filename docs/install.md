@@ -141,7 +141,7 @@ source scripts/dev-env.sh   # 把 .dev/tools 里的 node、npm、uv 放到 PATH 
 
 ### 跑起来
 
-- `npm run dev` = Vite（前端，5173）+ 后端（`tsx watch`，监听 8787）。worker 由 Node 带起、走 `.dev/home/run/worker.sock`，和安装后一样，没有另起的 worker 进程。`tsx watch --include 'collector/src/**/*.py'` 让改了 worker 的 Python 代码时也重启 Node，worker 跟着换成新代码；Node 里没有开发模式的分支。
+- `npm run dev` = Vite（前端，5173）+ 后端（`tsx watch`，按开发家目录的 `config.env` 监听，默认 8787）。Vite 的 `/api` 转发地址用同一个函数（`peekConfig`）从 `config.env` 和同名环境变量算出，不写死；和装好的 tidemarx 同时运行时，在 `.dev/home/config.env` 里给开发环境换一个 `PORT`。端口被占时 `start` 报错退出，说明去哪里换端口。worker 由 Node 带起、走 `.dev/home/run/worker.sock`，和安装后一样，没有另起的 worker 进程。`tsx watch --include 'collector/src/**/*.py'` 让改了 worker 的 Python 代码时也重启 Node，worker 跟着换成新代码；Node 里没有开发模式的分支。
 - worker 用 `collector/.venv` 的 Python 直接启动，不经过 `uv run`（和安装后一样）；`npm run dev`、`server`、`start` 开头先 `uv sync --frozen`，`uv.lock` 变了也不会带着旧依赖跑。
 - 在终端按 Ctrl-C 时，`concurrently` 会再给后端补一个 SIGTERM，`tsx watch` 收到第二个信号就直接 SIGKILL 掉 Node（日志里有 “Force killing”）。这时 worker 靠标准输入的管道断开自己退出，不会留下。
 - 命令也和安装后一样，通过 `npm run tidemarx -- <子命令>` 调用：`start`、`password`、`status`（`npm run dev` 里的后端就是 `start`）。以后加的 `service`、`update`、`uninstall` 在开发环境里拒绝执行（开发环境不装成后台服务、不自更新）。

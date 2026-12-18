@@ -6,5 +6,5 @@
     "lib": ["ES2023"],
     "types": ["node"]
   },
-  "include": ["vite.config.ts", "vite.server.config.ts", "vitest.config.ts", "scripts/**/*.ts", "src/web/logoShape.ts", "src/web/segments.ts", "src/web/segments.test.ts", "src/web/overviewData.ts", "src/web/overviewData.test.ts", "src/web/timeZone.ts", "src/shared", "src/server/commands/version.ts", "src/server/migrations/fixtureVersions.ts"]
+  "include": ["vite.config.ts", "vite.server.config.ts", "vitest.config.ts", "scripts/**/*.ts", "src/web/logoShape.ts", "src/web/segments.ts", "src/web/segments.test.ts", "src/web/overviewData.ts", "src/web/overviewData.test.ts", "src/web/timeZone.ts", "src/shared", "src/server/commands/version.ts", "src/server/commands/config.ts", "src/server/paths.ts", "src/server/migrations/fixtureVersions.ts"]
 }

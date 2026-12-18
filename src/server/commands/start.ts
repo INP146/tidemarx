@@ -102,7 +102,7 @@ export async function start(paths: Paths): Promise<number> {
   });
 
   let shuttingDown = false;
-  const shutdown = () => {
+  const shutdown = (code = 0) => {
     if (shuttingDown) return;
     shuttingDown = true;
     clearInterval(ticker);
@@ -110,11 +110,20 @@ export async function start(paths: Paths): Promise<number> {
     server.close();
     void Promise.allSettled([supervised.stop(), control.close()]).finally(() => {
       db.close();
-      process.exit(0);
+      process.exit(code);
     });
   };
-  process.on("SIGINT", shutdown);
-  process.on("SIGTERM", shutdown);
+  // 端口被占（常见的是同一台机器上另一个家目录的 tidemarx，比如开发环境和装好的那份）：说明怎么换端口，不崩出堆栈。
+  server.on("error", (e: NodeJS.ErrnoException) => {
+    console.error(
+      e.code === "EADDRINUSE"
+        ? `没有启动：${config.host}:${config.port} 已经被别的程序占用（可能是另一个家目录的 tidemarx）。在 ${paths.config} 里改 PORT，或者临时用环境变量 PORT=… 换一个端口。`
+        : `没有启动：监听 ${config.host}:${config.port} 失败：${e.message}`,
+    );
+    shutdown(1);
+  });
+  process.on("SIGINT", () => shutdown());
+  process.on("SIGTERM", () => shutdown());
   // 一直运行到收到信号；shutdown 自己退出进程。
   return new Promise<never>(() => {});
 }

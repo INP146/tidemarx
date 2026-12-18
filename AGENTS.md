@@ -62,7 +62,7 @@
 - `scripts/`：`release.ts`（发布脚本：`prepare`、`check`、`build`、`post-release`，见 `docs/release.md`）、`releaseData.ts`（发布脚本里和数据版本有关的部分：生成迁移链、给 `next` 定版本号、冻结表结构、生成夹具、核对它们和 tag）、`releaseNotes.ts`（发布说明的模板和格式检查）、`releaseAi.ts`（用本机的 claude / codex CLI 起草发布说明，设置在 `.env`，模板见 `.env.example`）、`install.sh`（安装和更新脚本的原文件，发布时填上版本和仓库，见 `docs/install.md`“安装渠道”）、`runtime.sh`（下载、核对运行时，开发和以后的安装脚本共用）、`dev-setup.sh`（准备开发环境）、`dev-env.sh`（把开发环境的运行时放进 PATH，家目录设成 `.dev/home`）、`check-runtime.mjs`（npm 脚本开头核对版本）。`.envrc` 给 direnv 用。
 - `.dev/`：开发环境的运行时（`tools/`）、uv 缓存和开发用的家目录（`home/`：数据库、worker 数据（含 cookie）、socket），已被 git 忽略。删掉 `tools/` 重跑 `scripts/dev-setup.sh` 就是全新的运行时；删掉 `home/` 就是空的数据。
 - `schema.sql`：网页的库当前的表结构，只有这一份。第一版发布前直接改，开发用的数据库（`.dev/home/data/tidemarx.sqlite`）删掉重建；发布后改它要同时写开发中的迁移步骤（`src/server/migrations/steps/`）。
-- 配置：`vite.config.ts` 管前端开发和构建（开发时把 `/api` 转发到 8787 端口；favicon 由标志的形状生成）；`vite.server.config.ts` 把后端打包成 `dist/server`（生产运行和发布物用）；`vitest.config.ts` 管测试。
+- 配置：`vite.config.ts` 管前端开发和构建（开发时把 `/api` 转发到开发家目录 `config.env` 里的端口，默认 8787；favicon 由标志的形状生成）；`vite.server.config.ts` 把后端打包成 `dist/server`（生产运行和发布物用）；`vitest.config.ts` 管测试。
 - `dist/`：构建输出（已被 git 忽略）：`web/` 前端、`server/` 后端、`release/` 发布物。
 - `.local/` 只留在本机的文件（已被 git 忽略）：临时脚本、调试输出、截图、下载的数据等，不提交。
 
@@ -79,7 +79,7 @@ scripts/dev-setup.sh
 # 没执行时 npm 脚本会报错退出，不会用错版本，也不会碰到 ~/.tidemarx
 source scripts/dev-env.sh
 
-# 本地开发：前端（Vite，5173）+ 后端（tsx watch，8787），后端带起 worker（Unix socket .dev/home/run/worker.sock）。
+# 本地开发：前端（Vite，5173）+ 后端（tsx watch，config.env 的 PORT，默认 8787；和装好的 tidemarx 同时跑时在 .dev/home/config.env 换端口），后端带起 worker（Unix socket .dev/home/run/worker.sock）。
 # 改了 src/server 或 collector/src 的代码，后端连同 worker 一起重启。数据库（.dev/home/data/tidemarx.sqlite）不存在时按 `schema.sql` 新建
 npm run dev
 

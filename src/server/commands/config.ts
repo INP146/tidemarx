@@ -57,6 +57,11 @@ export function parseConfig(text: string, env: NodeJS.ProcessEnv = {}, source = 
   return config;
 }
 
+/** 只读不写：没有 config.env 时按默认值（加上环境变量）。开发时 Vite 用它找后端的端口（vite.config.ts）。 */
+export function peekConfig(file: string, env: NodeJS.ProcessEnv = process.env): Config {
+  return parseConfig(fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "", env, file);
+}
+
 /** 读家目录里的 config.env；还没有这个文件时先写一份模板（用户知道去哪里改），再按默认值（加上环境变量）。 */
 export function readConfig(file: string, env: NodeJS.ProcessEnv = process.env): Config {
   if (!fs.existsSync(file)) fs.writeFileSync(file, CONFIG_TEMPLATE, { mode: 0o600, flag: "wx" });
