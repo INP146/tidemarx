@@ -40,12 +40,24 @@ curl -fsSL https://github.com/INP146/tidemarx/releases/latest/download/install.s
 ```sh
 tidemarx status             # 是否在运行、网址、版本、家目录
 tidemarx password           # 重设登录密码（只能在服务器上设）
-tidemarx update             # 更新到最新的正式版（数据保留，升级前自动备份）
+tidemarx update             # 更新到最新版（默认只要正式版，见下面“更新”；数据保留，升级前自动备份）
 tidemarx service install    # 装成后台服务；uninstall 卸掉
 tidemarx uninstall          # 卸载程序，数据保留；加 --purge 连数据一起删
 ```
 
 所有东西都在 `~/.tidemarx` 里（可以用环境变量 `TIDEMARX_HOME` 改到别处），数据在其中的 `data/`，后台服务的日志在 `logs/server.log`，端口等设置写在 `config.env`。
+
+### 更新
+
+服务每天查一次有没有新版本，有的话打开网页时会提示，在“设置 → 版本”里看发布说明、一键安装；也可以在服务器上运行 `tidemarx update`。
+
+默认只更新到正式版。想提前试预发布版（`-rcN`），在 `~/.tidemarx/config.env` 里加一行，然后重启服务（`tidemarx service restart`）：
+
+```sh
+UPDATE_CHANNEL=prerelease   # 默认 stable：只要正式版
+```
+
+之后网页上的更新和不带 `--version` 的 `tidemarx update` 都会包括预发布版。改回 `stable` 后不会自动降级，只是之后只提示正式版。也可以直接装指定的版本：`tidemarx update --version 0.1.0-rc3`。
 
 ### 远程访问
 
