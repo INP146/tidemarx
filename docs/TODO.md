@@ -6,10 +6,9 @@
 
 <!-- - **一句话标题**：缺什么、影响到哪里、怎么验证或从哪里入手。 -->
 - **还没接 X Activity API（XAA，follow 事件的 webhook）**：现在只有快照（归档、twscrape 采集）。和快照怎么混用的设计见 `docs/architecture.md`“多个数据源混用”（其中过期归档只核对、图表按时间分段已经做了，和 webhook 无关）。接的时候要做：
-  - 比对基准：现在 `importSnapshot` 拿当前列表比对（`src/server/store.ts`），有了不属于快照的事件（webhook）就会凭空多出“取关后又关注”。要改成和上次快照时的列表比，再用区间里的 webhook 事件细化时间。
+  - 比对基准：现在 `importSnapshot` 拿当前列表比对（`src/server/store.ts`）。只看在不在，混进 webhook 事件也不会多出变化，但对不上的地方分不出来；打算改成和上次快照时的列表比，再用区间里的 webhook 事件细化时间。
   - 人数：快照之后的人数按快照累加事件（`snapshotRows`），不属于快照的事件算不进去，要改成按事件的时间算。
   - 动手之前先核实：inbound 的 `follow.unfollow` 是否真的推送、重放能补多久、`event_uuid` 重放时变不变、follow 事件的价格。
-- **“取关后又关注”的解释依赖列表严格按关注时间排序**：如果 X 的排序其实不严格，会被解释成大量“取关后又关注”，而且没有自动检测。数据本身不受影响（写完会核对）。可以考虑：某次比对出的“取关后又关注”占比异常高时，在导入结果里提示用户。
 - **多 part 归档的拼接顺序没验证过**：现在假设 part0 最新、按 manifest 顺序首尾相接。拿到一份 follower 多到被拆成多个 part 的真实归档后，确认 part0 末尾和 part1 开头的关注时间是连续的（可以用 Snowflake ID 里的注册时间粗略判断），再删掉这一项。
 - **部分归档（isPartialArchive）直接拒绝**：还不知道部分归档里会缺什么。遇到真实的部分归档时，看它的 manifest 里 follower、following 是否完整，再决定是否支持。
 - **systemd 用户服务还有两件事没测**：CI（Ubuntu 24.04）上真装过：`service install`、更新后自动重启、`service uninstall` 后没有残留都通过了。还没测的是 `kill -9` 后被 systemd 拉起，以及开 linger 后重启机器、不登录也在运行，这两件要一台真的 Linux。测过再删掉这一项。

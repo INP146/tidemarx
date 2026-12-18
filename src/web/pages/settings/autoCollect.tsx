@@ -285,8 +285,8 @@ function TrialKindCard({ label, kind, baseline }: { label: string; kind: TrialKi
           <>
             <dt>变化</dt>
             <dd>
-              <Deltas up={kind.followed} down={kind.unfollowed} />
-              {kind.refollowed > 0 && <span className="muted"> · 取关后又关注 {formatCount(kind.refollowed)}</span>}
+              <Deltas up={kind.followed + kind.refollowed} down={kind.unfollowed} />
+              {kind.refollowed > 0 && <span className="muted"> · 其中取关后又关注 {formatCount(kind.refollowed)}</span>}
             </dd>
           </>
         )}

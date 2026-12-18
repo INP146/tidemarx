@@ -136,8 +136,9 @@ const iso = (t: string) => new Date(t).toISOString();
 const listOf = (s: Snapshot, kind: RelationKind) => (kind === "follower" ? s.followers : s.following);
 
 /**
- * 导入一次完整快照：和当前列表比对，把变化写成事件。整个过程在一个事务里。
- * 写完后用事件重新算出当前列表，必须和快照逐个、按顺序一致，否则回滚。
+ * 导入一次完整快照：和当前列表比对（只看谁在谁不在，见 diff.ts），把变化写成事件。整个过程在一个事务里。
+ * 写完后用事件重新算出当前列表，必须和快照的人一致，否则回滚。顺序不核对：没变过的人留在原来的位置，
+ * 新关注的按快照里的先后排在最上面，和 X 的顺序大体一致，但不保证逐个相同。
  */
 export function importSnapshot(db: DB, snapshot: Snapshot, source: SnapshotSource): SnapshotChanges {
   const accountId = snapshot.account.id;
@@ -175,17 +176,17 @@ export function importSnapshot(db: DB, snapshot: Snapshot, source: SnapshotSourc
     );
     for (const kind of KINDS) {
       const diff = diffs[kind];
-      // 先写取关（含“取关后又关注”的那一半），再按从早到晚写关注，seq 随之增大。
-      for (const id of [...diff.unfollowed, ...diff.refollowed]) {
+      // 先写取关，再按从早到晚写关注，seq 随之增大。
+      for (const id of diff.unfollowed) {
         insertEvent.run(accountId, kind, id, "unfollow", previousTakenAt, takenAt, snapshotId);
       }
       for (const id of diff.followed) {
         insertEvent.run(accountId, kind, id, "follow", previousTakenAt, takenAt, snapshotId);
       }
 
-      const expected = listOf(snapshot, kind);
+      const expected = new Set(listOf(snapshot, kind));
       const actual = currentList(db, accountId, kind);
-      if (actual.length !== expected.length || actual.some((id, i) => id !== expected[i])) {
+      if (actual.length !== expected.size || actual.some((id) => !expected.has(id))) {
         throw new Error(`内部错误：写入 ${kind} 事件后算出的列表和快照不一致，已回滚`);
       }
     }
@@ -208,7 +209,7 @@ export function importOrCheck(db: DB, snapshot: Snapshot, source: SnapshotSource
 
 /**
  * 核对一份比最新快照更早的快照，不写任何东西。取它前后两次快照时的列表（重放事件得出）：
- * 两次之间关系没变过的人，这份快照必须和它们一致（在不在、相对顺序）；变过的人（后一次快照写下了事件的）
+ * 两次之间关系没变过的人，这份快照里必须都有；变过的人（后一次快照写下了事件的）
  * 在不在都说得通，只要求他出现在前后至少一份列表里。
  */
 export function checkSnapshot(db: DB, snapshot: Snapshot): SnapshotCheck {
@@ -239,24 +240,19 @@ export function checkSnapshot(db: DB, snapshot: Snapshot): SnapshotCheck {
     const afterSet = new Set(after);
     const got = listOf(snapshot, kind);
     const gotSet = new Set(got);
-    // 没变过的人在前后两份列表里一样，按后一份的顺序。
+    // 没变过的人在前后两份列表里一样。
     const steady = after.filter((id) => !changed.has(id));
-    const steadySet = new Set(steady);
-    // 顺序只比两边都有的人，缺的人由 missing 报。
-    const steadyInGot = got.filter((id) => steadySet.has(id));
-    const steadyKept = steady.filter((id) => gotSet.has(id));
     return {
       total: got.length,
       compared: steady.length,
       changed: changed.size,
       missing: steady.filter((id) => !gotSet.has(id)),
       extra: got.filter((id) => !before.has(id) && !afterSet.has(id)),
-      orderMatches: steadyInGot.every((id, i) => id === steadyKept[i]),
     };
   };
   const follower = check("follower");
   const following = check("following");
-  const ok = (c: KindCheck) => c.missing.length === 0 && c.extra.length === 0 && c.orderMatches;
+  const ok = (c: KindCheck) => c.missing.length === 0 && c.extra.length === 0;
   return {
     takenAt,
     previousTakenAt: previous.takenAt,
@@ -341,33 +337,31 @@ function withChanges(db: DB, accountId: string, rows: SnapshotRow[]): SnapshotCh
   const byId = new Map(result.filter((s) => !s.baseline).map((s) => [s.snapshotId, s]));
   if (byId.size === 0) return result;
 
+  // 一条 follow 之前这种关系里已经有过这个人的事件（关注只在他不在列表里时写，所以之前一定取关过），
+  // 就是“取关后又关注”；否则是新关注。
   const events = db
     .prepare(
-      `SELECT snapshot_id, kind, user_id, type FROM events
-       WHERE account_id = ? AND snapshot_id IN (SELECT value FROM json_each(?))
-       ORDER BY seq`,
+      `SELECT e.snapshot_id, e.kind, e.user_id, e.type,
+              EXISTS (SELECT 1 FROM events p
+                      WHERE p.account_id = e.account_id AND p.kind = e.kind AND p.user_id = e.user_id AND p.seq < e.seq) AS seen
+       FROM events e
+       WHERE e.account_id = ? AND e.snapshot_id IN (SELECT value FROM json_each(?))
+       ORDER BY e.seq`,
     )
     .all(accountId, JSON.stringify([...byId.keys()])) as {
     snapshot_id: number;
     kind: RelationKind;
     user_id: string;
     type: "follow" | "unfollow";
+    seen: 0 | 1;
   }[];
 
-  // 同一次快照里，同一个人先 unfollow 再 follow 就是“取关后又关注”（写入顺序见 importSnapshot）。
-  const unfollowedIn = new Set<string>();
-  const key = (e: (typeof events)[number]) => `${e.snapshot_id}/${e.kind}/${e.user_id}`;
-  for (const e of events) if (e.type === "unfollow") unfollowedIn.add(key(e));
-  const followedIn = new Set(events.filter((e) => e.type === "follow").map(key));
   for (const e of events) {
     const c = byId.get(e.snapshot_id)![e.kind];
-    if (e.type === "unfollow") {
-      if (!followedIn.has(key(e))) c.unfollowed.push(e.user_id);
-    } else if (unfollowedIn.has(key(e))) {
-      c.refollowed.unshift(e.user_id);
-    } else {
-      c.followed.unshift(e.user_id); // 按 seq 从小到大遍历，unshift 后越靠前越晚关注
-    }
+    // 按 seq 从小到大遍历，unshift 后越靠前越晚关注。
+    if (e.type === "unfollow") c.unfollowed.push(e.user_id);
+    else if (e.seen) c.refollowed.unshift(e.user_id);
+    else c.followed.unshift(e.user_id);
   }
   markMutual(db, accountId, byId);
   return result;

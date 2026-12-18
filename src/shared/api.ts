@@ -32,10 +32,10 @@ export type ListSort = z.infer<typeof listSortSchema>;
 export interface KindChanges {
   /** 这次快照之后的人数。 */
   total: number;
-  /** 新关注（不含取关后又关注），越靠前越晚关注。基线时为空。 */
+  /** 新关注：这种关系里第一次出现的人，越靠前越晚关注。基线时为空。 */
   followed: string[];
   unfollowed: string[];
-  /** 两次快照之间取关后又关注。 */
+  /** 取关后又关注：之前某次快照记为取关、这次又出现的人，越靠前越晚关注。 */
   refollowed: string[];
   /**
    * 上面三组里，这次变化让双方成为互关或不再互关的人：新关注、取关又关注看变化之后另一种关系在不在，
@@ -75,8 +75,6 @@ export interface KindCheck {
   missing: string[];
   /** 这份快照里有，前后两份列表里都没有的人。 */
   extra: string[];
-  /** 没变过的人在这份快照里的相对顺序和记录一致。 */
-  orderMatches: boolean;
 }
 
 /** 核对的结果：快照的时间落在 previousTakenAt 和 nextTakenAt 这两次快照之间。什么都不写入。 */

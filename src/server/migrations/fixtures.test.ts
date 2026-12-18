@@ -7,6 +7,7 @@ import { currentLayout, openDatabase } from "../db";
 import { CHAIN, currentLabel } from "./chain";
 import { versionsWithFixtures } from "./fixtureVersions";
 import {
+  comparableFacts,
   dataFiles,
   describeSchema,
   type Facts,
@@ -52,7 +53,7 @@ function schemaOf(file: string) {
 }
 
 /** 把一份夹具复制到临时的 data/ 里，用现行代码升级并核对。 */
-async function upgradeAndVerify(fixtureDir: string) {
+async function upgradeAndVerify(fixtureDir: string, version: string) {
   const dataDir = path.join(tmp, "data");
   fs.cpSync(fixtureDir, dataDir, { recursive: true });
   const files = dataFiles(dataDir);
@@ -60,7 +61,8 @@ async function upgradeAndVerify(fixtureDir: string) {
   try {
     expect(db.prepare("SELECT version FROM data_version").pluck().get()).toBe(currentLabel());
     const facts = JSON.parse(fs.readFileSync(path.join(fixtureDir, FACTS_FILE), "utf8")) as Facts;
-    expect(await readFacts(db)).toEqual(facts);
+    const [expected, actual] = comparableFacts(version, facts, await readFacts(db));
+    expect(actual).toEqual(expected);
   } finally {
     db.close();
   }
@@ -90,7 +92,7 @@ it("keeps a fixture for every settled released version", () => {
 
 for (const version of settled) {
   it(`upgrades the data of ${version} to this version`, async () => {
-    await upgradeAndVerify(path.join(FIXTURES_DIR, version));
+    await upgradeAndVerify(path.join(FIXTURES_DIR, version), version);
   });
 }
 
@@ -124,7 +126,7 @@ it("verifies a fixture written by this code", async () => {
   for (const table of tables) expect(db.prepare(`SELECT COUNT(*) FROM "${table}"`).pluck().get(), table).toBeGreaterThan(0);
   db.close();
 
-  await upgradeAndVerify(dir);
+  await upgradeAndVerify(dir, currentLabel());
 });
 
 it("notices data that an upgrade lost", async () => {
@@ -133,7 +135,7 @@ it("notices data that an upgrade lost", async () => {
   const db = new Database(path.join(dir, FIXTURE_DB));
   db.exec("DELETE FROM profiles WHERE username = 'fixture_follower'");
   db.close();
-  await expect(upgradeAndVerify(dir)).rejects.toThrow();
+  await expect(upgradeAndVerify(dir, currentLabel())).rejects.toThrow();
 });
 
 it("notices a structure that differs from a fresh database", () => {

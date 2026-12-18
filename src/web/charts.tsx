@@ -102,7 +102,7 @@ export function TrendChart({ unit, snapshots, kind, secondary, style }: {
 /**
  * 每段的新关注（向上）和取关（向下），段见 segments.ts。横轴是真实时间，柱子从段的开始画到结束，
  * 宽度和时长成正比：只有归档时 7 天一根宽柱，频繁采集时一天一根窄柱，一眼看得出每根覆盖多久，
- * 不折算成“每天平均”。取关后又关注净变化为 0，不画，只在提示里给出。
+ * 不折算成“每天平均”。向上的柱子含取关后又关注的人（他们也是这段里多出来的），提示里单独给出其中几个。
  */
 export function ChangeBars({ unit, segments, kind, range }: {
   unit: SegmentUnit; segments: readonly Segment[]; kind: RelationKind; range: Range;
@@ -115,7 +115,7 @@ export function ChangeBars({ unit, segments, kind, range }: {
       from,
       to,
       intervals: s.intervals,
-      followed: s[kind].followed,
+      followed: s[kind].followed + s[kind].refollowed,
       unfollowed: -s[kind].unfollowed,
       refollowed: s[kind].refollowed,
     };
@@ -153,9 +153,9 @@ export function ChangeBars({ unit, segments, kind, range }: {
               <ChartTooltip active={p.active && !!d} title={d ? `${formatTime(d.from)} – ${formatTime(d.to)}` : ""}>
                 {d && (
                   <>
-                    <TooltipRow color={BLUE} value={`+${formatCount(d.followed)}`} name="新关注" />
+                    <TooltipRow color={BLUE} value={`+${formatCount(d.followed)}`} name="关注" />
+                    {d.refollowed > 0 && <TooltipRow color={MUTED} value={formatCount(d.refollowed)} name="其中取关又关注" />}
                     <TooltipRow color={RED} value={`−${formatCount(-d.unfollowed)}`} name="取关" />
-                    {d.refollowed > 0 && <TooltipRow color={MUTED} value={formatCount(d.refollowed)} name="取关又关注" />}
                     {d.intervals > 1 && <div className="tooltip-note">合并了 {formatCount(d.intervals)} 次快照之间的变化</div>}
                     {range && (d.from < range.from || d.to > range.to) && (
                       <div className="tooltip-note">这段有一部分在所选日子之外，变化发生在哪一刻不知道，整段算进来</div>

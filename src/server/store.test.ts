@@ -54,14 +54,22 @@ describe("importSnapshot", () => {
     expect(db.prepare("SELECT COUNT(*) FROM snapshots").pluck().get()).toBe(2);
   });
 
-  it("writes unfollow + follow for a refollow, and keeps the order right afterwards", () => {
+  it("treats someone who only moved as no change, and keeps them where they were", () => {
     importSnapshot(db, snap("2026-01-01T00:00:00Z", ["3", "2", "1"]), "archive");
+    const n = events().length;
     const r = importSnapshot(db, snap("2026-02-01T00:00:00Z", ["1", "3", "2"]), "archive");
-    expect(r.follower).toEqual({ total: 3, followed: [], unfollowed: [], refollowed: ["1"], mutual: [] });
-    expect(currentList(db, "100", "follower")).toEqual(["1", "3", "2"]);
-    // 下一次快照不变时，不应再误判。
-    const r3 = importSnapshot(db, snap("2026-03-01T00:00:00Z", ["1", "3", "2"]), "archive");
-    expect(r3.follower).toEqual({ total: 3, followed: [], unfollowed: [], refollowed: [], mutual: [] });
+    expect(r.follower).toEqual({ total: 3, followed: [], unfollowed: [], refollowed: [], mutual: [] });
+    expect(events()).toHaveLength(n);
+    expect(currentList(db, "100", "follower")).toEqual(["3", "2", "1"]);
+  });
+
+  it("reports a refollow when someone unfollowed in one snapshot comes back in a later one", () => {
+    importSnapshot(db, snap("2026-01-01T00:00:00Z", ["3", "2", "1"]), "archive");
+    importSnapshot(db, snap("2026-02-01T00:00:00Z", ["3", "2"]), "archive");
+    importSnapshot(db, snap("2026-03-01T00:00:00Z", ["3", "2"]), "archive");
+    const r = importSnapshot(db, snap("2026-04-01T00:00:00Z", ["4", "1", "3", "2"]), "archive");
+    expect(r.follower).toEqual({ total: 4, followed: ["4"], unfollowed: [], refollowed: ["1"], mutual: [] });
+    expect(currentList(db, "100", "follower")).toEqual(["4", "1", "3", "2"]);
   });
 
   it("rejects duplicate and older snapshots without writing anything", () => {
@@ -73,11 +81,11 @@ describe("importSnapshot", () => {
     expect(events()).toHaveLength(n);
   });
 
-  it("interprets a new follow below a moved person as follow-then-refollow", () => {
+  it("puts a new follow found in the middle of the list on top", () => {
     importSnapshot(db, snap("2026-01-01T00:00:00Z", ["3", "2", "1"]), "archive");
     const r = importSnapshot(db, snap("2026-02-01T00:00:00Z", ["3", "x", "2", "1"]), "archive");
-    expect(r.follower).toEqual({ total: 4, followed: ["x"], unfollowed: [], refollowed: ["3"], mutual: [] });
-    expect(currentList(db, "100", "follower")).toEqual(["3", "x", "2", "1"]);
+    expect(r.follower).toEqual({ total: 4, followed: ["x"], unfollowed: [], refollowed: [], mutual: [] });
+    expect(currentList(db, "100", "follower")).toEqual(["x", "3", "2", "1"]);
   });
 
   it("rolls back everything when the write cannot reproduce the snapshot", () => {
@@ -103,7 +111,7 @@ describe("importSnapshot", () => {
 describe("importOrCheck", () => {
   const history = () => {
     importSnapshot(db, snap("2026-01-01T00:00:00Z", ["3", "2", "1"], ["8"]), "archive");
-    // 1 月到 3 月：4 新关注，2 取关，1 取关又关注；正在关注没变。
+    // 1 月到 3 月：4 新关注，2 取关，1 挪了位置（不算变化）；正在关注没变。
     importSnapshot(db, snap("2026-03-01T00:00:00Z", ["1", "4", "3"], ["8"]), "archive");
   };
 
@@ -116,8 +124,8 @@ describe("importOrCheck", () => {
   it("checks an older snapshot against the lists around it and writes nothing", () => {
     history();
     const n = events().length;
-    // 2 月时 4 已经关注、2 还没取关、1 还没取关又关注：变过的人在不在都说得通。
-    const r = importOrCheck(db, snap("2026-02-01T00:00:00Z", ["4", "3", "2", "1"], ["8"]), "archive");
+    // 2 月时 4 已经关注、2 还没取关：变过的人在不在都说得通；1 和 3 没变过，必须在。顺序不核对。
+    const r = importOrCheck(db, snap("2026-02-01T00:00:00Z", ["4", "1", "2", "3"], ["8"]), "archive");
     expect(r).toEqual({
       outcome: "checked",
       check: {
@@ -125,24 +133,22 @@ describe("importOrCheck", () => {
         previousTakenAt: "2026-01-01T00:00:00.000Z",
         nextTakenAt: "2026-03-01T00:00:00.000Z",
         consistent: true,
-        follower: { total: 4, compared: 1, changed: 3, missing: [], extra: [], orderMatches: true },
-        following: { total: 1, compared: 1, changed: 0, missing: [], extra: [], orderMatches: true },
+        follower: { total: 4, compared: 2, changed: 2, missing: [], extra: [] },
+        following: { total: 1, compared: 1, changed: 0, missing: [], extra: [] },
       },
     });
     expect(events()).toHaveLength(n);
     expect(db.prepare("SELECT COUNT(*) FROM snapshots").pluck().get()).toBe(2);
   });
 
-  it("reports people who never changed but are missing, people nobody recorded, and a different order", () => {
+  it("reports people who never changed but are missing, and people nobody recorded", () => {
     importSnapshot(db, snap("2026-01-01T00:00:00Z", ["3", "2", "1"]), "archive");
     importSnapshot(db, snap("2026-03-01T00:00:00Z", ["4", "3", "2", "1"]), "archive");
     const missing = checkSnapshot(db, snap("2026-02-01T00:00:00Z", ["3", "1"]));
     expect(missing.consistent).toBe(false);
-    expect(missing.follower).toMatchObject({ missing: ["2"], extra: [], orderMatches: true });
+    expect(missing.follower).toMatchObject({ missing: ["2"], extra: [] });
     const extra = checkSnapshot(db, snap("2026-02-01T00:00:00Z", ["9", "3", "2", "1"]));
-    expect(extra.follower).toMatchObject({ missing: [], extra: ["9"], orderMatches: true });
-    const order = checkSnapshot(db, snap("2026-02-01T00:00:00Z", ["2", "3", "1"]));
-    expect(order.follower).toMatchObject({ missing: [], extra: [], orderMatches: false });
+    expect(extra.follower).toMatchObject({ missing: [], extra: ["9"] });
   });
 
   it("uses the lists right before and after, not the first and latest", () => {
@@ -170,13 +176,13 @@ describe("read queries", () => {
       importSnapshot(db, snap("2026-01-01T00:00:00Z", ["3", "2", "1"], ["9"]), "archive"),
       importSnapshot(db, snap("2026-02-01T00:00:00Z", ["1", "3"], ["9"]), "archive"),
       importSnapshot(db, snap("2026-03-01T00:00:00Z", ["1", "3"], []), "archive"),
-      importSnapshot(db, snap("2026-04-01T00:00:00Z", ["5", "4", "1", "3"], []), "archive"),
+      importSnapshot(db, snap("2026-04-01T00:00:00Z", ["5", "4", "2", "1", "3"], []), "archive"),
     ];
     // 时间线和导入时的返回值出自同一个函数，应该完全一样。
     expect(listSnapshots(db, "100")).toEqual(results.reverse());
-    expect(results.map((r) => [r.follower.total, r.following.total])).toEqual([[4, 0], [2, 0], [2, 1], [3, 1]]);
-    expect(results[2]!.follower).toEqual({ total: 2, followed: [], unfollowed: ["2"], refollowed: ["1"], mutual: [] });
-    expect(results[0]!.follower.followed).toEqual(["5", "4"]);
+    expect(results.map((r) => [r.follower.total, r.following.total])).toEqual([[5, 0], [2, 0], [2, 1], [3, 1]]);
+    expect(results[2]!.follower).toEqual({ total: 2, followed: [], unfollowed: ["2"], refollowed: [], mutual: [] });
+    expect(results[0]!.follower).toEqual({ total: 5, followed: ["5", "4"], unfollowed: [], refollowed: ["2"], mutual: [] });
   });
 
   it("summarizes each account from its latest snapshot", () => {
@@ -190,13 +196,14 @@ describe("read queries", () => {
     expect(listSnapshots(db, "200")).toHaveLength(1);
   });
 
-  it("returns a refollow as unfollow then follow in the same window", () => {
+  it("returns someone's follows and unfollows across snapshots", () => {
     importSnapshot(db, snap("2026-01-01T00:00:00Z", ["2", "1"]), "archive");
-    importSnapshot(db, snap("2026-02-01T00:00:00Z", ["1", "2"]), "archive");
+    importSnapshot(db, snap("2026-02-01T00:00:00Z", ["2"]), "archive");
+    importSnapshot(db, snap("2026-03-01T00:00:00Z", ["1", "2"]), "archive");
     expect(userHistory(db, "100", "1").follower.map((e) => [e.type, e.notBefore])).toEqual([
       ["follow", null],
       ["unfollow", "2026-01-01T00:00:00.000Z"],
-      ["follow", "2026-01-01T00:00:00.000Z"],
+      ["follow", "2026-02-01T00:00:00.000Z"],
     ]);
     expect(userHistory(db, "100", "42")).toEqual({ userId: "42", follower: [], following: [] });
   });
@@ -263,13 +270,16 @@ describe("mutual changes", () => {
     // 3 取关了我（之前我关注 3，不再互关）；我取关了 5（5 没关注我，不算）；我关注了 2（2 早就关注我，成为互关）。
     // 6 和我同一次互相关注（两边都算）。
     importSnapshot(db, snap("2026-02-01T00:00:00Z", ["6", "4", "2", "1"], ["6", "2", "4", "3"]), "archive");
-    // 3 月：2 取关了我，同一次我也取关了 2（变化前是互关，两边都算）；4 取关后又关注（变化后仍互关）。
-    importSnapshot(db, snap("2026-03-01T00:00:00Z", ["4", "6", "1"], ["6", "4", "3"]), "archive");
-    const [mar, feb] = listSnapshots(db, "100");
+    // 3 月：2 取关了我，同一次我也取关了 2（变化前是互关，两边都算）；4 也取关了我（变化前是互关）。
+    importSnapshot(db, snap("2026-03-01T00:00:00Z", ["6", "1"], ["6", "4", "3"]), "archive");
+    // 4 月：4 又关注了我（取关后又关注，变化后又是互关）。
+    importSnapshot(db, snap("2026-04-01T00:00:00Z", ["4", "6", "1"], ["6", "4", "3"]), "archive");
+    const [apr, mar, feb] = listSnapshots(db, "100");
     expect(feb!.follower.mutual.sort()).toEqual(["4", "6", "3"].sort());
     expect(feb!.following.mutual.sort()).toEqual(["2", "6"]);
     expect(mar!.follower.mutual.sort()).toEqual(["2", "4"]);
     expect(mar!.following.mutual).toEqual(["2"]);
+    expect(apr!.follower).toMatchObject({ refollowed: ["4"], mutual: ["4"] });
   });
 });
 
@@ -279,42 +289,41 @@ describe("randomized history", () => {
     return () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
   }
 
-  it.each([1, 42, 2026, 31337, 99991])("reproduces every snapshot and never misses a follow or unfollow (seed %i)", (seed) => {
+  it.each([1, 42, 2026, 31337, 99991])("reproduces every snapshot and classifies every change (seed %i)", (seed) => {
     const rand = rng(seed);
     let list: string[] = []; // 越靠前越晚关注
+    const gone: string[] = []; // 取关过、现在不在的人
+    const seen = new Set<string>(); // 在之前某次快照里出现过的人
     let nextId = 1;
     for (let round = 0; round < 60; round++) {
-      const truth = { followed: new Set<string>(), unfollowed: new Set<string>(), refollowed: new Set<string>() };
+      const before = currentList(db, "100", "follower");
       const ops = round === 0 ? 200 : 1 + Math.floor(rand() * 15);
       for (let k = 0; k < ops; k++) {
         const r = rand();
-        if (r < 0.45 || list.length === 0) {
-          const id = String(nextId++);
-          list.unshift(id);
-          truth.followed.add(id);
+        if (r < 0.35 || list.length === 0) {
+          list.unshift(String(nextId++));
+        } else if (r < 0.65) {
+          gone.push(...list.splice(Math.floor(rand() * list.length), 1));
         } else if (r < 0.8) {
-          const [id] = list.splice(Math.floor(rand() * list.length), 1);
-          if (truth.followed.has(id!)) truth.followed.delete(id!);
-          else truth.unfollowed.add(id!);
-        } else {
-          const [id] = list.splice(Math.floor(rand() * list.length), 1);
-          list.unshift(id!);
-          if (!truth.followed.has(id!)) {
-            truth.unfollowed.delete(id!);
-            truth.refollowed.add(id!);
-          }
+          // 区间里取关又关注：只是挪到最上面，比对看不出来。
+          list.unshift(...list.splice(Math.floor(rand() * list.length), 1));
+        } else if (gone.length > 0) {
+          list.unshift(...gone.splice(Math.floor(rand() * gone.length), 1));
         }
       }
       const takenAt = new Date(Date.UTC(2026, 0, 1 + round)).toISOString();
       const r = importSnapshot(db, snap(takenAt, [...list]), "archive");
-      expect(currentList(db, "100", "follower")).toEqual(list);
+      const now = new Set(list);
+      const added = list.filter((id) => !before.includes(id));
+      // 新来的按快照里的先后排在最上面，没变的人留在原来的位置。
+      expect(currentList(db, "100", "follower")).toEqual([...added, ...before.filter((id) => now.has(id))]);
       expect(r.follower.total).toBe(list.length);
       if (round > 0) {
-        // 新关注和取关能精确算出；“取关后又关注”只能识别出位置变了的那些。
-        expect(new Set(r.follower.followed)).toEqual(truth.followed);
-        expect(new Set(r.follower.unfollowed)).toEqual(truth.unfollowed);
-        expect(r.follower.refollowed.every((id) => truth.refollowed.has(id))).toBe(true);
+        expect(r.follower.followed).toEqual(added.filter((id) => !seen.has(id)));
+        expect(r.follower.refollowed).toEqual(added.filter((id) => seen.has(id)));
+        expect(new Set(r.follower.unfollowed)).toEqual(new Set(before.filter((id) => !now.has(id))));
       }
+      for (const id of list) seen.add(id);
     }
   });
 });

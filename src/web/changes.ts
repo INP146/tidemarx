@@ -1,4 +1,4 @@
-import type { SnapshotChanges } from "../shared/api";
+import type { KindChanges, SnapshotChanges } from "../shared/api";
 import type { RelationKind } from "../shared/snapshot";
 
 // 把接口给的“每次快照的变化”摊平成表格的行。只是换个排列方式，不另算任何东西。
@@ -41,6 +41,9 @@ export function changeRows(snapshots: readonly SnapshotChanges[]): ChangeRow[] {
   }
   return rows;
 }
+
+/** 一次快照里多出来的人：新关注加上取关后又关注（增减的“+”）。 */
+export const gained = (c: KindChanges) => c.followed.length + c.refollowed.length;
 
 /** “最近变化”（右栏卡片和窄屏时概览里的同一份）：最新的这么多条。 */
 export const RECENT_CHANGES = 5;

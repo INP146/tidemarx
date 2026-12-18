@@ -3,7 +3,7 @@ import { FiX } from "react-icons/fi";
 import type { AccountSummary, SnapshotChanges } from "../../shared/api";
 import type { RelationKind } from "../../shared/snapshot";
 import { useApi } from "../api";
-import { type ChangeType, changeRows } from "../changes";
+import { type ChangeType, changeRows, gained } from "../changes";
 import {
   ChangeList,
   Deltas,
@@ -226,7 +226,7 @@ function RangeSummary(props: { snapshots: readonly SnapshotChanges[]; intervals:
               <span key={kind} className="x-range-summary-kind">
                 {KIND_LABEL[kind]}{" "}
                 <Deltas
-                  up={intervals.reduce((n, s) => n + s[kind].followed.length, 0)}
+                  up={intervals.reduce((n, s) => n + gained(s[kind]), 0)}
                   down={intervals.reduce((n, s) => n + s[kind].unfollowed.length, 0)}
                 />
               </span>

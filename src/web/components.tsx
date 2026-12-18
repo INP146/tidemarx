@@ -225,7 +225,7 @@ function Checkbox(o: FilterOption) {
   );
 }
 
-/** 本期的增减：+新关注 −取关，为 0 时变灰。 */
+/** 本期的增减：+关注（含取关后又关注） −取关，为 0 时变灰。 */
 export function Deltas({ up, down }: { up: number; down: number }) {
   return (
     <span className="deltas">

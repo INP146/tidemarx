@@ -223,8 +223,8 @@ function KindResult({ label, kind, baseline }: { label: string; kind: TrialKind;
     <div>
       <dt>{label}</dt>
       <dd>
-        {baseline ? <span className="muted">起点</span> : <Deltas up={kind.followed} down={kind.unfollowed} />}
-        {kind.refollowed > 0 && <span className="muted"> · 取关后又关注 {formatCount(kind.refollowed)}</span>}
+        {baseline ? <span className="muted">起点</span> : <Deltas up={kind.followed + kind.refollowed} down={kind.unfollowed} />}
+        {kind.refollowed > 0 && <span className="muted"> · 其中取关后又关注 {formatCount(kind.refollowed)}</span>}
         <span className={kind.complete ? "muted" : "x-text-danger"}>
           {" "}
           · 拉到 {formatCount(kind.fetched)} / 资料 {formatCount(kind.reported)}

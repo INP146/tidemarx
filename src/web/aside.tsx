@@ -3,7 +3,7 @@ import { Link } from "wouter";
 import type { AccountSummary, SnapshotChanges } from "../shared/api";
 import type { RelationKind } from "../shared/snapshot";
 import { type Loaded, useApi } from "./api";
-import { recentChanges } from "./changes";
+import { gained, recentChanges } from "./changes";
 import { ChangeList, Deltas, ErrorBox, KIND_LABEL } from "./components";
 import { formatCount, formatTime } from "./format";
 import { foldQuiet } from "./segments";
@@ -104,7 +104,7 @@ export function SnapshotTimeline({ snapshots }: { snapshots: readonly SnapshotCh
                   {(["follower", "following"] as RelationKind[]).map((kind) => (
                     <span key={kind}>
                       <span className="muted">{KIND_LABEL[kind]}</span> <span className="num">{formatCount(s[kind].total)}</span>{" "}
-                      {s.baseline ? <span className="muted">基线</span> : <Deltas up={s[kind].followed.length} down={s[kind].unfollowed.length} />}
+                      {s.baseline ? <span className="muted">基线</span> : <Deltas up={gained(s[kind])} down={s[kind].unfollowed.length} />}
                     </span>
                   ))}
                 </div>

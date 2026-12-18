@@ -80,7 +80,6 @@ function describe(label: string, c: KindCheck): string[] {
   const parts = [
     c.missing.length > 0 && `少了 ${formatCount(c.missing.length)} 个一直在的人`,
     c.extra.length > 0 && `多了 ${formatCount(c.extra.length)} 个记录里没有的人`,
-    !c.orderMatches && "顺序和记录不同",
   ].filter((p): p is string => typeof p === "string");
   return parts.length > 0 ? [`${label}${parts.join("、")}`] : [];
 }

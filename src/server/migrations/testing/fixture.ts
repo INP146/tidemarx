@@ -14,6 +14,7 @@ import { Hono } from "hono";
 import { createApi } from "../../app";
 import { createAuth, hashPassword } from "../../auth";
 import { createCollector } from "../../collector";
+import { compareDataVersions } from "../chain";
 import { type DB, openDatabase } from "../../db";
 import { createProfiles, getProfile, saveProfiles } from "../../profiles";
 import { getSettings, setTimeZone } from "../../settings";
@@ -77,7 +78,7 @@ export async function writeFixture(dataDir: string): Promise<void> {
     const me = { id: ME, username: "fixture_me", displayName: "Fixture Me" };
     importSnapshot(db, { account: me, takenAt: "2026-01-01T00:00:00.000Z", followers: [u(104), u(103), u(102), u(101)], following: [u(202), u(201)] }, "archive");
     importSnapshot(db, { account: me, takenAt: "2026-02-01T00:00:00.000Z", followers: [u(105), u(104), u(102), u(101)], following: [u(203), u(202), u(201)] }, "archive");
-    // 101 挪到了最前面：两次快照之间取关后又关注；103 取关以后又出现，算新关注；102 取关。
+    // 103 上一次取关、这次又出现：取关后又关注；102 取关；101 挪到了最前面，只是位置变了，不算变化。
     importSnapshot(db, { account: me, takenAt: "2026-02-15T00:00:00.000Z", followers: [u(101), u(103), u(105), u(104)], following: [u(203), u(201)] }, "archive");
 
     // 按 handle 添加、用小号池定时采集的公开账号：试跑、确认、一次成功和一次失败的定时采集。
@@ -172,6 +173,45 @@ export async function readFacts(db: DB) {
   };
 }
 export type Facts = Awaited<ReturnType<typeof readFacts>>;
+
+/** 最后一个按旧的比对规则（按列表顺序推断“取关后又关注”）写下 facts.json 的版本。 */
+const LAST_ORDER_BASED = "0.1.0";
+
+/**
+ * 某个版本的夹具升级后，现行代码读出的读数应该和什么比。冻结的 facts.json 不改，按记下它的规则换算：
+ * 0.1.0 及以前的 refollowed 是同一次快照里成对的取关、关注，迁移（steps/0_1_0_to_next.ts）删掉了它们，
+ * 不再算变化；followed 里之前某次快照取关过的人，现在算取关后又关注。那些人在列表里回到原来的位置，
+ * 名单的顺序这时只比人，不比先后。返回的两份读数直接比较。
+ */
+export function comparableFacts(version: string, frozen: Facts, actual: Facts): [expected: Facts, actual: Facts] {
+  if (compareDataVersions(version, LAST_ORDER_BASED) > 0) return [frozen, actual];
+  const unordered = (f: Facts): Facts => ({
+    ...f,
+    accounts: f.accounts.map((a) => ({ ...a, followers: a.followers.toSorted(), following: a.following.toSorted() })),
+  });
+  const expected: Facts = {
+    ...frozen,
+    accounts: frozen.accounts.map((a) => {
+      const unfollowedBefore = { follower: new Set<string>(), following: new Set<string>() };
+      const snapshots = a.snapshots.toReversed().map((s) => {
+        const convert = (kind: "follower" | "following") => {
+          const c = s[kind];
+          const result = {
+            total: c.total,
+            followed: c.followed.filter((id) => !unfollowedBefore[kind].has(id)),
+            unfollowed: c.unfollowed,
+            refollowed: c.followed.filter((id) => unfollowedBefore[kind].has(id)),
+          };
+          for (const id of c.unfollowed) unfollowedBefore[kind].add(id);
+          return result;
+        };
+        return { ...s, follower: convert("follower"), following: convert("following") };
+      });
+      return { ...a, snapshots: snapshots.toReversed() };
+    }),
+  };
+  return [unordered(expected), unordered(actual)];
+}
 
 /**
  * 一个库的结构，用来比较“迁移出来的”和“按当前表结构新建的”是否一致。

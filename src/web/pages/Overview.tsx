@@ -7,7 +7,7 @@ import type { AccountSummary, SnapshotChanges } from "../../shared/api";
 import type { RelationKind } from "../../shared/snapshot";
 import { useApi } from "../api";
 import { SnapshotTimeline } from "../aside";
-import { recentChanges } from "../changes";
+import { gained, recentChanges } from "../changes";
 import { ChangeBars, ChangeLegend, TrendChart, type TrendStyle } from "../charts";
 import { ChangeList, Deltas, Empty, ErrorBox, FilterPills, Header, KIND_LABEL, Loading, Section } from "../components";
 import { formatCount, formatDate, formatSigned, formatTime, formatWindow } from "../format";
@@ -157,12 +157,12 @@ function Overview({ account, snapshots }: { account: AccountSummary; snapshots: 
         <dl className="x-overview-metrics" aria-label="账号指标">
           {KINDS.map((relation) => {
             const value = latest ? formatCount(latest[relation].total) : "—";
-            const up = intervals.reduce((sum, snapshot) => sum + snapshot[relation].followed.length, 0);
+            const up = intervals.reduce((sum, snapshot) => sum + gained(snapshot[relation]), 0);
             const down = intervals.reduce((sum, snapshot) => sum + snapshot[relation].unfollowed.length, 0);
             return <OverviewMetric key={relation} label={KIND_LABEL[relation]} value={value}
               change={period && <Deltas up={up} down={down} />}
               note={period ?? (latest && formatDate(latest.takenAt))}
-              description={latest && `${formatTime(latest.takenAt)} 观测到的人数。${period ? ` 区间内观测到 ${formatCount(up)} 次新关注、${formatCount(down)} 次取关。` : ""}`}
+              description={latest && `${formatTime(latest.takenAt)} 观测到的人数。${period ? ` 区间内观测到 ${formatCount(up)} 次关注（含取关后又关注）、${formatCount(down)} 次取关。` : ""}`}
             />;
           })}
           <OverviewMetric
