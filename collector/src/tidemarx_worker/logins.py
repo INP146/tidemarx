@@ -13,6 +13,7 @@
 
 import asyncio
 import sqlite3
+from importlib import resources
 from collections import Counter
 from collections.abc import Iterable
 from datetime import UTC, datetime
@@ -25,15 +26,8 @@ from .protocol import AddLoginRequest, AddAltLogin, Cookies, Login
 from .redact import redact_proxy
 from .users import UserLookup, XUser, set_account_proxy, twscrape_cookies
 
-_SCHEMA = """
-CREATE TABLE IF NOT EXISTS logins (
-  user_id      TEXT PRIMARY KEY,
-  pool         TEXT NOT NULL CHECK (pool IN ('alt', 'self')),
-  username     TEXT NOT NULL,
-  display_name TEXT NOT NULL,
-  added_at     TEXT NOT NULL
-)
-"""
+# 表结构只在 schema.sql 一处（Node 的迁移和测试也读它）。
+_SCHEMA = (resources.files(__package__) / "schema.sql").read_text(encoding="utf-8")
 
 POOL_LABEL = {"alt": "小号", "self": "采集自己"}
 
@@ -53,7 +47,7 @@ class Logins:
         # 计数而不是集合：小号池可能同时在采集和查资料，一边结束不能清掉另一边的标记。
         self.busy: Counter[str] = Counter()
         self._db.row_factory = sqlite3.Row
-        self._db.execute(_SCHEMA)
+        self._db.executescript(_SCHEMA)
 
     def use(self, user_ids: Iterable[str]) -> None:
         self.busy.update(user_ids)

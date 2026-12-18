@@ -11,6 +11,10 @@ export interface Paths {
   db: string;
   /** worker 的数据目录：twscrape 的账号库（含 cookie）和 worker.db。 */
   workerData: string;
+  /** worker 的采集账号登记。由 worker 新建（文件名和 collector/src/tidemarx_worker/logins.py 一致），由 Node 在启动 worker 前迁移。 */
+  workerDb: string;
+  /** 升级数据前的备份（src/server/migrations/migrate.ts）。 */
+  backups: string;
   /** worker 监听的 Unix socket，所在目录只有本用户能进。 */
   workerSocket: string;
   /** 服务的控制 socket：单实例锁，tidemarx status 经它问运行中的服务（control.ts）。 */
@@ -40,6 +44,9 @@ export const RELEASE_FILE = path.join(CODE_ROOT, "release.json");
 /** 表结构（db.ts 按它建库、核对结构哈希）。 */
 export const SCHEMA_FILE = path.join(CODE_ROOT, "schema.sql");
 
+/** worker.db 的表结构：worker 按它建库，Node 把它算进结构哈希和迁移后的核对。 */
+export const WORKER_SCHEMA_FILE = path.join(CODE_ROOT, "collector", "src", "tidemarx_worker", "schema.sql");
+
 /** worker 用的 Python：worker 依赖装在 collector/.venv（开发时 scripts/dev-setup.sh，安装时安装脚本用 uv sync 建）。 */
 export const WORKER_PYTHON = path.join(CODE_ROOT, "collector", ".venv", "bin", "python");
 
@@ -53,6 +60,8 @@ export function homePaths(home: string): Paths {
     home,
     db: path.join(home, "data", "tidemarx.sqlite"),
     workerData: path.join(home, "data", "worker"),
+    workerDb: path.join(home, "data", "worker", "worker.db"),
+    backups: path.join(home, "data", "backups"),
     workerSocket: path.join(home, "run", "worker.sock"),
     serverSocket: path.join(home, "run", "server.sock"),
     logs: path.join(home, "logs"),

@@ -55,7 +55,8 @@ export async function password(paths: Paths): Promise<number> {
   }
 
   process.umask(0o077); // 和服务一样：家目录里的文件只给本用户读写
-  const db = openDatabase(paths.db);
+  // 不升级数据：服务可能还是旧版本在跑，升级只由新版本的 start 做（数据旧了会报 UpgradeRequired）。
+  const db = openDatabase(paths);
   try {
     const auth = createAuth(db, { secureCookie: false });
     const had = auth.passwordSet();

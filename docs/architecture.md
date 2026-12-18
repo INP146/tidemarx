@@ -14,15 +14,18 @@
 
 ### 数据库版本
 
-规则见 `docs/data-versioning.md`，参考实现是 `.local/examples` 里的 Readling。
+规则见 `docs/data-versioning.md`，参考实现是 `.local/examples` 里的 Readling。代码在 `src/server/migrations/` 和 `src/server/db.ts`。
 
-- **第一版发布前没有迁移链**（Readling 同样从第一个发布版本开始）：表结构只有仓库根目录的 `schema.sql` 一份，直接改它。开发期的数据不保留，结构变了就删掉开发用的数据库重建。
-- 建库时（`src/server/db.ts` 的 `openDatabase`）在 `data_version` 表里记下数据版本（发布前是 `dev`）和 `schema.sql` 的哈希。打开已有的库时依次检查：
-  - 没有 `data_version`（更早的开发版建的），拒绝打开，提示删掉重建。
-  - 版本不认识（比如以后发布版写的数据），不读也不写，不带着数据降级。
-  - 哈希和现在的 `schema.sql` 对不上，拒绝打开，提示删掉重建。原因：开发期间曾经改了表结构，旧库照样被打开，到运行时才报错。哈希前先把换行统一成 `\n`，免得 git 转换换行符后误报。
-- 不用编号的迁移文件，也不记“执行过哪些迁移”：那是按迁移计数定版本，和 `data-versioning.md` 的“数据版本就是应用版本”不一致，开发中改结构时还会和哈希检查互相打架。
-- 第一版发布时，照 Readling 换成按应用版本的迁移链，见 `docs/data-versioning.md`“实现”和 TODO。
+- **整个 `data/` 只有一个数据版本**：网页的库 `tidemarx.sqlite`、worker 的 `worker.db` 和 twscrape 的账号库一起算，版本记在 `tidemarx.sqlite` 的 `data_version` 表里，是最后一次升级到的应用版本；开发版记 `<上一版>+next`，第一版发布前是 `0.0.0+next`。twscrape 的账号库由 twscrape 自己的 `user_version` 迁移管，我们不改它，但升级时一起备份。
+- **表结构**：网页的库只有 `schema.sql`，`worker.db` 只有 `collector/src/tidemarx_worker/schema.sql`，都是开发中（`next`）的结构，空库直接按它们新建，不重放迁移。`data_version` 同时记两份结构合起来的哈希（`schemaHash`，先把换行统一成 `\n`）。
+- **打开已有的库**（`openDatabase`）：
+  - 没有 `data_version`、版本写法不认识或者不在迁移链上：拒绝打开。第一版发布前提示删掉重建（开发期的数据不保留）。
+  - 版本比程序新：不读也不写（不带着数据降级），提示安装那个版本或更新的。
+  - 版本相同：结构哈希必须对得上。开发版对不上，说明开发中的结构或步骤在这个库升级以后又改过，提示从 `data/backups` 恢复后重新升级，或者删掉重建；正式版对不上就是被手动改过，拒绝打开。
+  - 版本更旧：只有 `tidemarx start` 升级（在占住单实例锁之后、带起 worker 之前，这时没有别的进程在写），其他命令（`password`）报 `UpgradeRequired`，提示先启动新版本的服务。否则 `update` 之后旧服务还在跑时，新版本的命令会抢先把库升级掉。
+- **升级**（`migrate.ts`）：先用 `VACUUM INTO` 把 `data/` 里的每个库备份到 `data/backups/<原版本>-<时间>/`；`worker.db` 存在时挂到同一个连接上（`worker.`），网页的库暂时换成回滚日志（WAL 下跨多个库的事务只对单个文件原子）；关掉外键，在一个事务里依次执行步骤，`foreign_key_check` 通过后写入新版本和一条 `migration_history`，提交。任何一步失败整体回滚，数据原样，这次的备份也删掉（原件完好；后台服务失败后反复重启时不会攒下一堆备份）。成功后删掉更早的备份。
+- 不需要 Readling 那套临时文件、日志和逐个替换：SQLite 的 DDL 本身就在事务里。
+- 不用编号的迁移文件，也不记“执行过哪些迁移”：数据版本就是应用版本，链上相邻版本之间恰好一步。
 
 ## 登录
 

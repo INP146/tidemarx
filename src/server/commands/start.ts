@@ -7,7 +7,7 @@ import { createApi } from "../app";
 import { createAuth } from "../auth";
 import { createCollector } from "../collector";
 import { createProfiles } from "../profiles";
-import { openDatabase } from "../db";
+import { type DB, openDatabase } from "../db";
 import { type Config, ConfigError, readConfig } from "./config";
 import { AlreadyRunning, ControlError, type ControlServer, listenControl } from "./control";
 import { CODE_ROOT, type Paths, WEB_DIR, WORKER_PYTHON } from "../paths";
@@ -62,7 +62,18 @@ export async function start(paths: Paths): Promise<number> {
     console.error(e instanceof AlreadyRunning ? `${e.message}没有再启动一个。` : `没有启动：${e.message}`);
     return 1;
   }
-  const db = openDatabase(paths.db);
+  // 数据比这个版本旧时在这里升级（docs/data-versioning.md）：占住单实例锁之后、带起 worker 之前，没有别的进程在写。
+  let db: DB;
+  try {
+    db = openDatabase(paths, {
+      migrate: true,
+      onMigrating: (from, to) => console.log(`升级数据：${from} → ${to}（先备份到 ${paths.backups}）…`),
+    });
+  } catch (e) {
+    console.error(`没有启动：${e instanceof Error ? e.message : String(e)}`);
+    await control.close();
+    return 1;
+  }
   supervised.start();
   const collector = createCollector(db, worker);
   const profiles = createProfiles(db, worker);

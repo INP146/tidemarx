@@ -26,13 +26,18 @@
 
 ## 实现
 
-参考实现是 `.local/examples` 里的 Readling（`DataVersion.swift`、`Migrator.swift`、`Snapshots/`、`Migrations/`、`DataMigrationTests.swift`、`Tools/app_release.py`），照它的结构改写成 SQLite 的版本。
+参考实现是 `.local/examples` 里的 Readling（`DataVersion.swift`、`Migrator.swift`、`Snapshots/`、`Migrations/`、`DataMigrationTests.swift`、`Tools/app_release.py`），照它的结构改写成 SQLite 的版本。具体做法见 `docs/architecture.md`“数据库版本”。
 
-- **现在（第一版发布前）**：还没有迁移链。表结构只有 `schema.sql`，数据库的 `data_version` 表记 `dev` 和建库时的结构哈希，对不上就拒绝打开、提示删掉重建（`src/server/db.ts`，详见 `docs/architecture.md`“数据库版本”）。开发期的数据不保留。
-- **第一版发布时要做的**（还没做，见 `docs/TODO.md`）：
-  - `data_version` 记应用版本；开发版记 `<上一个已发布版本>+next`。
-  - 迁移链：已发布版本依次排列，最后是 `next`。相邻版本之间一个步骤（SQL 或 TS），按版本命名，开发中的叫 `<上一版>_to_next`。
-  - 每个已发布版本冻结一份结构（如 `schemas/<版本>.sql`），步骤只依赖冻结的结构。
-  - 执行：迁移前先 `VACUUM INTO` 备份整库，所有步骤在一个事务里执行，失败整体回滚。
-  - 兜底测试：每个已发布版本的真实数据库夹具（`post-release` 用 tag 上的代码生成）都能迁移到当前版本，迁移后的结构和用当前 `schema.sql` 新建的库一致，现行代码能读。
-  - 发布脚本的 `prepare` 给 `next` 定版本号，`check` 核对迁移链、冻结结构、夹具和 tag，`post-release` 冻结夹具并开启新的 `next`。
+| Readling | tidemarx |
+|---|---|
+| `DataVersion.chain`、`migrations` | `src/server/migrations/chain.ts` 的 `CHAIN`（版本和步骤），`chainErrors` 核对首尾相接 |
+| `data-version.json` | `tidemarx.sqlite` 的 `data_version` 表（版本 + 两份表结构的哈希），管整个 `data/` |
+| `Migration_<A>_to_<B>.swift` | `src/server/migrations/steps/<A>_to_<B>.ts`：`{ from, to, up({ db, hasWorker }) }`，只写 SQL |
+| `Snapshots/V<版本>.swift` | 冻结的表结构 `src/server/migrations/schemas/<版本>/`（网页的库和 `worker.db` 各一份）；开发中的结构就是 `schema.sql` 和 `collector/src/tidemarx_worker/schema.sql` |
+| `Migrator`（日志化提交、`.bak`） | `src/server/migrations/migrate.ts`：`VACUUM INTO` 备份，一个事务里跑完全部步骤，失败整体回滚 |
+| 降级时整屏提示 | `openDatabase` 不读也不写，`start` 报错退出 |
+
+- **已经做了**：迁移链、版本标签和排序、升级本身（备份、跨两个库的事务、回滚、外键检查、只由 `start` 升级），测试在 `src/server/db.test.ts`、`src/server/migrations/chain.test.ts`。还没发布过，链上只有 `next`。
+- **还没做**（见 `docs/TODO.md`）：
+  - 兜底测试：每个已发布版本的真实数据夹具（`post-release` 用 tag 上的代码生成，SQLite，含 `worker.db`）都能迁移到当前版本，迁移后的结构和按当前两份 `schema.sql` 新建的一致（比较 `pragma table_xinfo`、索引和外键，不比较建表语句的文本），现行代码读出来的和夹具里记下的预期一致。
+  - 发布脚本：`prepare` 给 `next` 定版本号并冻结结构，`check` 核对迁移链、冻结的结构、夹具和 tag，`post-release` 生成夹具并开启新的 `next`。

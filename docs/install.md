@@ -35,7 +35,7 @@
     uv-<版本>-<平台>/            固定版本的 uv
     python/                    uv 下载的固定版本 Python（UV_PYTHON_INSTALL_DIR）
   cache/                       uv 的缓存（UV_CACHE_DIR），卸载时一起删，不留在 ~/.cache
-  data/                        tidemarx.sqlite、worker/（采集账号的 cookie 库）
+  data/                        tidemarx.sqlite、worker/（采集账号的 cookie 库）、backups/（升级数据前的备份）
   run/server.sock              服务的控制 socket（单实例锁、status 用）
   run/worker.sock              worker 的 socket
   logs/                        服务日志
@@ -154,7 +154,7 @@ source scripts/dev-env.sh   # 把 .dev/tools 里的 node、npm、uv 放到 PATH 
 - `tidemarx update [--version X.Y.Z]`：下载那个版本（默认最新的正式版；预发布 `X.Y.Z-rcN` 只能这样指定）的 `install.sh` 和 `SHA256SUMS`，核对后运行。新版本装进 `versions/<新版本>/`、依赖装好后才原子地切换 `current`（先建新链接再改名覆盖）。用 curl 下载，和安装时一样认 `https_proxy` 等代理设置。开发环境里拒绝执行（判断只在 `src/server/commands/releaseInfo.ts` 一处：没有 `release.json` 就是开发环境）。
 - 正在运行的服务继续用旧版本：Node 按真实路径找代码目录，`current` 换了也不影响已经启动的进程，重启后才用上新版本（装成后台服务的，`update` 以后会负责重启，见第 7 步的 service）。
 - 保留当前和上一个版本的目录（回退用）、正在运行的服务用的版本，以及它们用到的 Node、uv；其余的删掉。正在运行的版本经控制 socket 问（它报告自己的代码目录）：连续更新两次而不重启时，服务还在用更早的那个目录，删了它页面和 worker 就会坏掉（实测发生过）。服务回答了却说不出代码目录时这次不清理。`status` 在运行的版本和已安装的不同时会写出来。
-- 数据库只升不降：`db.ts` 拒绝打开更新版本写过的库，所以数据库升级后不能简单回退到旧版本。升级前的备份由新版本在打开数据库、发现要迁移时用 SQLite 的备份接口做（`data/backups/`），不由安装脚本复制文件：服务可能正开着库，直接复制 WAL 模式的库文件不安全。现在还没有迁移链，这件事和版本机制一起做（见 `docs/TODO.md`）。
+- 数据只升不降：`db.ts` 拒绝打开更新版本写过的库，所以数据升级后不能简单回退到旧版本。`update` 只换代码，不碰数据；新版本的 `tidemarx start` 在占住单实例锁、带起 worker 之前按迁移链升级，升级前用 `VACUUM INTO` 把 `data/` 里的每个库备份到 `data/backups/<原版本>-<时间>/`（保留到下一次升级成功为止），不由安装脚本复制文件：服务可能正开着库，直接复制 WAL 模式的库文件不安全。升级失败时数据原样、服务不启动，`tidemarx update --version <原版本>` 换回旧代码就能接着用。其他命令（如 `password`）遇到要升级的数据就拒绝，免得旧服务还在跑时被新版本抢先升级。详见 `docs/data-versioning.md`。
 
 ## 实现顺序
 

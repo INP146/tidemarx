@@ -30,7 +30,8 @@
   - `settings.ts`：全站设置（现在只有时区，没设过跟着服务器），见 `docs/architecture.md`“时区”。
   - `collector.ts`：自动采集：开关、试跑、确认、定时采集，采集账号的增删（转给 worker）。
   - `diff.ts`：比对算法，纯函数（规则见 `docs/architecture.md`“比对算法”）。
-  - `db.ts`：打开 SQLite。空库按 `schema.sql` 新建并记下数据版本；已有的库是用另一份结构建的就拒绝打开（规则见 `docs/architecture.md`“数据库版本”）。
+  - `db.ts`：打开 SQLite。空库按 `schema.sql` 新建并记下数据版本和结构哈希；已有的库版本更旧时，只有 `start` 会按迁移链升级（其他命令拒绝），版本更新或结构对不上就拒绝打开（规则见 `docs/architecture.md`“数据库版本”）。
+  - `migrations/`：数据版本和迁移（`docs/data-versioning.md`）。`chain.ts`：迁移链（已发布的版本和开发中的 `next`）、每对相邻版本之间的步骤、版本标签（开发版 `<上一版>+next`）和排序；`migrate.ts`：升级前用 `VACUUM INTO` 备份 `data/` 里的每个库，在一个事务里跑完步骤并写入新版本；`steps/`：各个步骤（只写 SQL，不引用会继续变的代码）。
   - `unixHttp.ts`：经 Unix socket 发 HTTP 请求（worker 和控制 socket 共用）。
   - `commands/`：
     - `start.ts`：`tidemarx start`，读环境变量（`PORT`、`HOST`）、占住控制 socket、打开数据库、带起 worker、启动 HTTP 服务和每分钟一次的定时采集（worker 就绪时才采）；生产模式下同时提供 `dist/web` 的页面。
@@ -51,7 +52,7 @@
   - `userId.ts`：X 用户 ID 的校验（字符串，超过 2^53）。
   - `collector.ts`：采集相关接口的请求体 schema、响应类型，以及粘贴 cookie 的解析（`parseXCookies`）。
 - `collector/`：Python worker（twscrape + FastAPI），由 Node 作为子进程启动，只监听一个 Unix socket（所在目录只有本用户能进），只由 Node 访问（设计见 `docs/architecture.md`“以后的数据源”）。用 uv 管理，`pyproject.toml` 写明了版本固定的理由。
-  - `src/tidemarx_worker/app.py`：HTTP 接口；`protocol.py`：协议的 pydantic 模型（照 `src/server/worker/worker.ts` 写）；`__main__.py`：入口（socket 和数据目录由 Node 用 `--socket`、`--data` 传入；启动前检查 socket 所在目录的权限、是否已有 worker 在跑；标准输入读到结尾就退出）；`__init__.py`：导入 twscrape 之前关掉它的遥测、清掉会盖过账号代理的 `TWS_PROXY`。
+  - `src/tidemarx_worker/schema.sql`：`worker.db` 的表结构，只有这一份（worker 按它建库，Node 把它算进数据版本的结构哈希）；`app.py`：HTTP 接口；`protocol.py`：协议的 pydantic 模型（照 `src/server/worker/worker.ts` 写）；`__main__.py`：入口（socket 和数据目录由 Node 用 `--socket`、`--data` 传入；启动前检查 socket 所在目录的权限、是否已有 worker 在跑；标准输入读到结尾就退出）；`__init__.py`：导入 twscrape 之前关掉它的遥测、清掉会盖过账号代理的 `TWS_PROXY`。
   - `logins.py`：采集账号（twscrape 账号池 + `worker.db` 里的登记）；`users.py`：用一份 cookie 查一个用户（添加、更新 cookie 时用，测试里换成假的）；`collect.py`：拉一个账号的 follower 和 following（twscrape 换成假的就能测）；`jobs.py`：后台采集任务（只在内存里，带看门狗，见 `docs/architecture.md`“worker 里的采集”）；`lookup.py`：用小号池逐个查资料；`twlog.py`：从 twscrape 的日志里记下每个账号最后一条警告（区分连不上和被限流）；`redact.py`：遮住代理密码；`errors.py`：给 Node 的错误。
   - `contract/`：协议的 JSON 样例，Node（`src/server/worker/workerContract.test.ts`）和 worker（`tests/test_contract.py`）各校验一遍（见 `docs/architecture.md`“进程划分”）。改协议时先改样例。
   - `tests/`：pytest。
@@ -59,7 +60,7 @@
 - `runtime.env`：固定的 Node、uv 版本和各平台安装包的哈希（Python 的版本在 `collector/.python-version`），见 `docs/install.md`“运行时”。
 - `scripts/`：`release.ts`（发布脚本：`prepare`、`check`、`build`，见 `docs/release.md`；和数据库有关的检查和 `post-release` 等迁移链做好再接上）、`releaseNotes.ts`（发布说明的模板和格式检查）、`releaseAi.ts`（用本机的 claude / codex CLI 起草发布说明，设置在 `.env`，模板见 `.env.example`）、`install.sh`（安装和更新脚本的原文件，发布时填上版本和仓库，见 `docs/install.md`“安装渠道”）、`runtime.sh`（下载、核对运行时，开发和以后的安装脚本共用）、`dev-setup.sh`（准备开发环境）、`dev-env.sh`（把开发环境的运行时放进 PATH，家目录设成 `.dev/home`）、`check-runtime.mjs`（npm 脚本开头核对版本）。`.envrc` 给 direnv 用。
 - `.dev/`：开发环境的运行时（`tools/`）、uv 缓存和开发用的家目录（`home/`：数据库、worker 数据（含 cookie）、socket），已被 git 忽略。删掉 `tools/` 重跑 `scripts/dev-setup.sh` 就是全新的运行时；删掉 `home/` 就是空的数据。
-- `schema.sql`：当前的表结构，只有这一份。第一版发布前直接改，开发用的数据库（`.dev/home/data/tidemarx.sqlite`）删掉重建。
+- `schema.sql`：网页的库当前的表结构，只有这一份。第一版发布前直接改，开发用的数据库（`.dev/home/data/tidemarx.sqlite`）删掉重建；发布后改它要同时写开发中的迁移步骤（`src/server/migrations/steps/`）。
 - 配置：`vite.config.ts` 管前端开发和构建（开发时把 `/api` 转发到 8787 端口；favicon 由标志的形状生成）；`vite.server.config.ts` 把后端打包成 `dist/server`（生产运行和发布物用）；`vitest.config.ts` 管测试。
 - `dist/`：构建输出（已被 git 忽略）：`web/` 前端、`server/` 后端、`release/` 发布物。
 - `.local/` 只留在本机的文件（已被 git 忽略）：临时脚本、调试输出、截图、下载的数据等，不提交。
@@ -176,8 +177,8 @@ npm run test:worker                       # 只跑 worker
 - **数据库的格式**（`schema.sql`，以及以后发布版写下的数据）：
   - 改动前读 `docs/data-versioning.md` 和 `docs/architecture.md`“数据库版本”。
   - 第一版发布前：直接改 `schema.sql`，开发用的数据库删掉重建（删 `.dev/home` 里的库由用户决定）。不要写编号迁移、不要加“兼容旧开发库”的代码，开发期的数据不保留是有意的。
-  - 第一版发布后：照 `.local/examples` 的 Readling 做迁移链（数据版本 = 应用版本，开发中的一步叫 `next`），已发布版本的结构和步骤冻结。
-  - 兜底：`db.ts` 拒绝打开结构哈希对不上、或者版本不认识的库；`src/server/db.test.ts` 覆盖这些情况。
+  - 第一版发布后：按迁移链升级（`src/server/migrations/`，照 Readling：数据版本 = 应用版本，开发中的一步叫 `next`），已发布版本的结构和步骤冻结。`worker.db`（`collector/src/tidemarx_worker/schema.sql`）和网页的库算同一个数据版本，改它同样要写步骤。
+  - 兜底：`db.ts` 拒绝打开版本更新、不在迁移链上或者结构哈希对不上的库；`src/server/db.test.ts`、`src/server/migrations/chain.test.ts` 覆盖这些情况和升级本身（备份、回滚、跨版本）。
 - **家目录的布局、`config.env` 的键、`tidemarx` 的命令**（见 `docs/install.md`）：第一版发布后，老用户的家目录要能被新版本的 `update` 接着用，改动时要带迁移，和数据库格式同样对待。
 - **还没发布过任何版本**：发布脚本和 CI 已经有了，但数据库的版本机制做好之前，发布脚本拒绝发布任何版本（见 `docs/release.md`、`docs/TODO.md`）。
 
