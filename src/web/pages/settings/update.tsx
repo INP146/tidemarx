@@ -1,10 +1,11 @@
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { useEffect, useRef, useState } from "react";
 import { FiExternalLink } from "react-icons/fi";
-import type { InstallUpdateBody, UpdateStatus } from "../../../shared/update";
+import { type InstallUpdateBody, type UpdateStatus, versionLabel } from "../../../shared/update";
 import { errorMessage, getJson, sendJson } from "../../api";
 import { Section } from "../../components";
 import { formatDate, formatTime } from "../../format";
+import { ReleaseNotes, useUpdateStatus } from "../../updateNotice";
 import { Notice } from "./parts";
 
 const POLL_MS = 2000;
@@ -14,7 +15,8 @@ const POLL_MS = 2000;
  * 装成后台服务的装好后自动重启：重启期间请求会失败，等服务以新版本回来就刷新页面（前端也换了）。
  */
 export function UpdateSection() {
-  const [status, setStatus] = useState<UpdateStatus | null>(null);
+  // 和标题栏的“有新版本”共用一份：这里检查、安装后，那边跟着变。
+  const { status, set: setStatus } = useUpdateStatus();
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -24,7 +26,7 @@ export function UpdateSection() {
 
   useEffect(() => {
     getJson<UpdateStatus>("/update").then(setStatus, (e: unknown) => setError(errorMessage(e)));
-  }, []);
+  }, [setStatus]);
 
   const state = status?.state;
   const waiting = state?.kind === "installing" || (state?.kind === "installed" && state.restarting);
@@ -45,7 +47,7 @@ export function UpdateSection() {
       );
     }, POLL_MS);
     return () => clearInterval(timer);
-  }, [waiting, state?.kind, status?.current]);
+  }, [waiting, state?.kind, status?.current, setStatus]);
 
   const check = async () => {
     setChecking(true);
@@ -96,7 +98,8 @@ function UpdateBody({ status, onInstall }: { status: UpdateStatus; onInstall: ()
   return (
     <>
       <p className="x-settings-intro">
-        当前版本 <strong>{current}</strong>。每天检查一次 GitHub 上有没有{status.channel === "prerelease" ? "新版本（包括预发布）" : "新的正式版"}
+        当前版本 <strong>{versionLabel(current)}</strong>。每天检查一次 GitHub 上有没有
+        {status.channel === "prerelease" ? "新版本（包括预发布）" : "新的正式版"}
         {status.checkedAt ? `，上次检查在 ${formatTime(status.checkedAt)}` : ""}。
         {status.channel === "prerelease"
           ? "只要正式版时，把 config.env 里的 UPDATE_CHANNEL 改回 stable（或删掉）再重启服务。"
@@ -107,7 +110,7 @@ function UpdateBody({ status, onInstall }: { status: UpdateStatus; onInstall: ()
 
       {state.kind === "installing" && (
         <div className="x-update">
-          <strong>正在更新到 {state.version}…</strong>
+          <strong>正在更新到 {versionLabel(state.version)}…</strong>
           <p className="muted">下载并安装，需要一两分钟，这期间照常可用。</p>
           <UpdateLog lines={state.log} />
         </div>
@@ -115,18 +118,19 @@ function UpdateBody({ status, onInstall }: { status: UpdateStatus; onInstall: ()
       {state.kind === "installed" &&
         (state.restarting ? (
           <div className="x-update">
-            <strong>{state.version} 装好了，服务正在重启…</strong>
+            <strong>{versionLabel(state.version)} 装好了，服务正在重启…</strong>
             <p className="muted">重启好以后页面会自动刷新。</p>
           </div>
         ) : (
-          <Notice tone="warn" title={`${state.version} 装好了，重启后生效`}>
+          <Notice tone="warn" title={`${versionLabel(state.version)} 装好了，重启后生效`}>
             服务是在终端里运行的（不是后台服务），没有人负责重启它：停掉再执行 tidemarx start，才用上新版本。
           </Notice>
         ))}
       {state.kind === "failed" && (
         <>
-          <Notice tone="danger" title={`更新到 ${state.version} 没有成功`}>
-            {state.message}。正在运行的还是 {current}，数据没有动。
+          <Notice tone="danger" title={`更新到 ${versionLabel(state.version)} 没有成功`}>
+            {state.message}。正在运行的还是 {versionLabel(current)}
+            ，数据没有动。
           </Notice>
           <UpdateLog lines={state.log} />
         </>
@@ -135,17 +139,17 @@ function UpdateBody({ status, onInstall }: { status: UpdateStatus; onInstall: ()
       {available && (state.kind === "idle" || state.kind === "failed") && (
         <div className="x-update">
           <div className="x-update-head">
-            <strong>有新版本 {available.version}</strong>
+            <strong>有新版本 {versionLabel(available.version)}</strong>
             {available.publishedAt && <span className="muted">发布于 {formatDate(available.publishedAt)}</span>}
             <a href={available.url} target="_blank" rel="noreferrer" className="x-update-link">
               发布说明
               <FiExternalLink aria-hidden />
             </a>
           </div>
-          {available.notes && <div className="x-update-notes">{available.notes}</div>}
+          {available.notes && <ReleaseNotes markdown={available.notes} />}
           <div>
             <button type="button" className="x-solid-button" onClick={onInstall}>
-              {state.kind === "failed" ? "重试" : `更新到 ${available.version}`}
+              {state.kind === "failed" ? "重试" : `更新到 ${versionLabel(available.version)}`}
             </button>
           </div>
         </div>
@@ -183,7 +187,11 @@ function ConfirmUpdate(props: { status: UpdateStatus; open: boolean; onOpenChang
     setBusy(true);
     setError(null);
     try {
-      props.onStarted(await sendJson<UpdateStatus>("POST", "/update/install", { version: available.version } satisfies InstallUpdateBody));
+      props.onStarted(
+        await sendJson<UpdateStatus>("POST", "/update/install", {
+          version: available.version,
+        } satisfies InstallUpdateBody),
+      );
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -197,7 +205,7 @@ function ConfirmUpdate(props: { status: UpdateStatus; open: boolean; onOpenChang
         <AlertDialog.Backdrop className="x-dialog-backdrop" />
         <AlertDialog.Popup className="x-dialog x-dialog-small">
           <AlertDialog.Title className="x-dialog-title">
-            从 {current} 更新到 {available.version}？
+            从 {current && versionLabel(current)} 更新到 {versionLabel(available.version)}？
           </AlertDialog.Title>
           <AlertDialog.Description className="muted" render={<div />}>
             <p>下载并安装需要一两分钟，这期间照常可用。</p>

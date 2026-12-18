@@ -14,7 +14,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
-import type { AvailableRelease, UpdateChannel, UpdateState, UpdateStatus } from "../shared/update";
+import { type AvailableRelease, type UpdateChannel, type UpdateState, type UpdateStatus, versionLabel } from "../shared/update";
 import { fetchInstaller } from "./commands/update";
 import type { ReleaseInfo } from "./commands/releaseInfo";
 import { compareVersions, isPrerelease, isVersion } from "./commands/version";
@@ -102,14 +102,14 @@ export function createUpdater(o: UpdaterOptions) {
   function install(version: string): UpdateStatus {
     const release = o.release;
     if (!release) throw new UpdateError("development", "开发环境不能在网页上更新：代码就是仓库本身，用 git pull。");
-    if (state.kind === "installing") throw new UpdateError("busy", `正在安装 ${state.version}`);
+    if (state.kind === "installing") throw new UpdateError("busy", `正在安装 ${versionLabel(state.version)}`);
     if (state.kind === "installed")
-      throw new UpdateError("installed", `${state.version} 已经装好了，${state.restarting ? "服务正在重启" : "重启服务后生效"}`);
+      throw new UpdateError("installed", `${versionLabel(state.version)} 已经装好了，${state.restarting ? "服务正在重启" : "重启服务后生效"}`);
     const target = available();
     if (!target || target.version !== version) {
       throw new UpdateError(
         "not-latest",
-        `只能更新到查到的最新版本${target ? ` ${target.version}` : ""}；刷新页面重新检查。要装别的版本，在服务器上用 tidemarx update --version。`,
+        `只能更新到查到的最新版本${target ? ` ${versionLabel(target.version)}` : ""}；刷新页面重新检查。要装别的版本，在服务器上用 tidemarx update --version。`,
       );
     }
     log = [];

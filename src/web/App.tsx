@@ -5,6 +5,7 @@ import { ErrorBox } from "./components";
 import { LoginPage } from "./pages/Login";
 import { Shell } from "./shell/shell";
 import { setTimeZone } from "./timeZone";
+import { UpdateStatusProvider } from "./updateNotice";
 
 // 入口：先确认已登录（没登录只显示登录页），再进外壳（shell/）。
 
@@ -79,7 +80,9 @@ function SignedIn() {
   return (
     <Settings.Provider value={context}>
       <DataVersion.Provider value={version}>
-        <Shell key={settings.timeZone} onImported={() => setVersion((v) => v + 1)} />
+        <UpdateStatusProvider>
+          <Shell key={settings.timeZone} onImported={() => setVersion((v) => v + 1)} />
+        </UpdateStatusProvider>
       </DataVersion.Provider>
     </Settings.Provider>
   );

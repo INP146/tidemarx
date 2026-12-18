@@ -8,6 +8,7 @@ import { CHANGE_LABEL, type ChangeRow, type ChangeType } from "./changes";
 import { formatCount, formatWindow } from "./format";
 import { goBack } from "./history";
 import { ProfileBio, ProfileMarks, profileName, UserAvatar, useProfile } from "./profiles";
+import { UpdateBadge } from "./updateNotice";
 
 export const KIND_LABEL: Record<RelationKind, string> = { follower: "关注者", following: "正在关注" };
 
@@ -36,6 +37,7 @@ export function Header(props: { title?: ReactNode; subtitle?: ReactNode; back?: 
             {props.subtitle && <span>{props.subtitle}</span>}
           </div>
           {props.actions}
+          <UpdateBadge />
         </div>
       )}
       {props.tabs && (

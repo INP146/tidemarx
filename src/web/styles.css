@@ -2997,12 +2997,64 @@ p {
   text-decoration: underline;
 }
 
+/* 发布说明（Markdown）：框在一个能滚动的小框里，和周围的说明文字分开；标题不比正文大多少。 */
 .x-update-notes {
   max-height: 240px;
+  padding: 10px 14px;
   overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
   color: var(--muted);
-  white-space: pre-line;
+  font-size: 14px;
+  line-height: 20px;
   overflow-wrap: anywhere;
+}
+
+.x-update-notes > :first-child {
+  margin-top: 0;
+}
+
+.x-update-notes > :last-child {
+  margin-bottom: 0;
+}
+
+.x-update-notes :is(h1, h2, h3, h4) {
+  margin: 12px 0 4px;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.x-update-notes h1 {
+  font-size: 16px;
+}
+
+.x-update-notes :is(p, ul, ol) {
+  margin: 4px 0;
+}
+
+.x-update-notes :is(ul, ol) {
+  padding-left: 20px;
+}
+
+.x-update-notes li + li {
+  margin-top: 2px;
+}
+
+.x-update-notes strong {
+  color: var(--text);
+}
+
+.x-update-notes code {
+  padding: 0 3px;
+  border-radius: 4px;
+  background: var(--line);
+  font-size: 13px;
+}
+
+.x-update-notes a {
+  color: var(--accent);
 }
 
 .x-update-log {
@@ -3023,6 +3075,38 @@ p {
 
 .x-update-error {
   padding: 0 var(--content-gutter) 12px;
+}
+
+/* 标题栏右边的“有新版本”（每个页面都有，设置页除外），点了去设置页更新。 */
+.x-update-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background 0.15s ease;
+}
+
+.x-update-badge:hover {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.x-update-badge svg {
+  width: 16px;
+  height: 16px;
+}
+
+@media (max-width: 500px) {
+  .x-update-badge-version {
+    display: none;
+  }
 }
 
 /* 自动采集：一个被追踪账号一行，试跑结果展开在行下面。 */

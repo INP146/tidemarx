@@ -6,6 +6,9 @@ import { z } from "zod";
 export const UPDATE_CHANNELS = ["stable", "prerelease"] as const;
 export type UpdateChannel = (typeof UPDATE_CHANNELS)[number];
 
+/** 页面上显示的版本号：vX.Y.Z（和 git tag 一样）。命令行参数（tidemarx update --version）不带 v。 */
+export const versionLabel = (version: string) => `v${version}`;
+
 /** GitHub 上比当前新的版本。 */
 export interface AvailableRelease {
   version: string;

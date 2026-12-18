@@ -108,7 +108,7 @@ describe("installing", () => {
     const { updater, fake } = setup();
     await updater.check();
     expect(updater.install("0.2.0").state).toMatchObject({ kind: "installing", version: "0.2.0" });
-    expect(() => updater.install("0.2.0")).toThrow(/正在安装 0\.2\.0/);
+    expect(() => updater.install("0.2.0")).toThrow(/正在安装 v0\.2\.0/);
     await updater.settled();
     expect(updater.status().state).toEqual({ kind: "installed", version: "0.2.0", restarting: true });
     expect(fake.installs).toEqual(["0.2.0"]);
@@ -131,7 +131,7 @@ describe("installing", () => {
     const { updater, fake } = setup();
     expect(() => updater.install("0.2.0")).toThrow(/只能更新到查到的最新版本/);
     await updater.check();
-    expect(() => updater.install("0.1.5")).toThrow(/只能更新到查到的最新版本 0\.2\.0/);
+    expect(() => updater.install("0.1.5")).toThrow(/只能更新到查到的最新版本 v0\.2\.0/);
     expect(() => updater.install("0.1.0")).toThrow(/只能更新到查到的最新版本/);
     expect(fake.installs).toEqual([]);
   });
