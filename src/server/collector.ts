@@ -40,7 +40,7 @@ export const DEFAULT_INTERVAL: AutoCollect["intervalHours"] = 6;
 export const DEFAULT_JITTER: AutoCollect["jitterPercent"] = 15;
 
 /**
- * 列表看起来是否完整。资料里的人数（reported）通常比拉到的多几个：被封、停用的号计数里还算着，列表里不返回
+ * 列表看起来是否完整。资料里的人数（reported）通常比拉到的多几个：被封、停用、状态异常（刚解封、受限等）的号计数里还算着，列表里不返回
  * （实测公开账号差 1～7 个），所以不能要求两者相等。缺口本身不说明问题，缺口突然变大才说明列表被截断了：
  * - 有上一次写入的采集时，这次的缺口和上次的相差不超过容差；
  * - 没有时（第一次试跑），缺口本身不超过容差。
