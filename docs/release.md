@@ -1,8 +1,8 @@
 # 发布
 
-发布物是一个与平台无关的 tarball、填好版本的安装脚本和 `SHA256SUMS`，放在 GitHub Releases，由安装脚本和 `tidemarx update` 下载（内容和安装方式见 `docs/install.md`“发布物”）。还没有发布过任何版本。
+发布物是一个与平台无关的 tarball、填好版本的安装脚本和 `SHA256SUMS`，放在 GitHub Releases，由安装脚本和 `tidemarx update` 下载（内容和安装方式见 `docs/install.md`“发布物”）。
 
-流程照 EnglishReader（`.local/examples` 里的 Readling）的 App 发布改写：脚本换成 TypeScript（用 `runtime.env` 固定的 Node 跑，测试走 vitest），版本号在 `package.json`，CI 等待 `validate` 的做法和发布说明的审阅标记照搬。
+流程照作者另一个项目 Readling（不在本仓库）的 App 发布改写：脚本换成 TypeScript（用 `runtime.env` 固定的 Node 跑，测试走 vitest），版本号在 `package.json`，CI 等待 `validate` 的做法和发布说明的审阅标记照搬。
 
 ## 通用约定
 

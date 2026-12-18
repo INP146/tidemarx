@@ -26,7 +26,7 @@
 
 ## 实现
 
-参考实现是 `.local/examples` 里的 Readling（`DataVersion.swift`、`Migrator.swift`、`Snapshots/`、`Migrations/`、`DataMigrationTests.swift`、`Tools/app_release.py`），照它的结构改写成 SQLite 的版本。具体做法见 `docs/architecture.md`“数据库版本”。
+参考实现是作者的另一个项目 Readling（不在本仓库；`DataVersion.swift`、`Migrator.swift`、`Snapshots/`、`Migrations/`、`DataMigrationTests.swift`、`Tools/app_release.py`），照它的结构改写成 SQLite 的版本。具体做法见 `docs/architecture.md`“数据库版本”。
 
 | Readling | tidemarx |
 |---|---|
@@ -37,7 +37,7 @@
 | `Migrator`（日志化提交、`.bak`） | `src/server/migrations/migrate.ts`：`VACUUM INTO` 备份，一个事务里跑完全部步骤，失败整体回滚 |
 | 降级时整屏提示 | `openDatabase` 不读也不写，`start` 报错退出 |
 
-- **已经做了**：迁移链、版本标签和排序、升级本身（备份、跨两个库的事务、回滚、外键检查、只由 `start` 升级），测试在 `src/server/db.test.ts`、`src/server/migrations/chain.test.ts`。还没发布过，链上只有 `next`。
+- **已经做了**：迁移链、版本标签和排序、升级本身（备份、跨两个库的事务、回滚、外键检查、只由 `start` 升级），测试在 `src/server/db.test.ts`、`src/server/migrations/chain.test.ts`。已发布的版本（`0.1.0-rc1` 起）都在链上，最后是开发中的 `next`。
 - **夹具和兜底测试**（`src/server/migrations/fixtures.test.ts`）：
   - 每个已发布版本一份，放在 `src/server/migrations/fixtures/<版本>/`，在它的 tag 上设 `TIDEMARX_WRITE_FIXTURE=<目录>` 由两边的测试写出：网页的库和 `facts.json` 由 `src/server/migrations/testing/fixture.ts` 的 `writeFixture` 写（经过真实的导入、试跑和定时采集、登录接口，每张表都有数据）；`worker/`（`worker.db` 和 twscrape 的账号库，cookie 是假的）和 `worker-logins.json` 由 `collector/tests/test_fixture.py` 经 worker 的接口写。数据是合成的，ID 一眼能看出是编的。
   - 每个夹具升级到当前版本后核对：版本是当前的；现行代码读出来的几项读数（`readFacts`：各账号的当前列表、每次快照的增减、自动采集的状态、采集记录、资料、时区、密码能登录）和当时记下的 `facts.json` 一样；两个库的结构和按当前两份表结构新建的一致（`describeSchema` 比较 `pragma table_xinfo`、索引和外键，不比较建表语句的文本：`ALTER TABLE` 之后存下的语句和直接新建的写法不同；CHECK 约束 pragma 看不到，比较不到）；`worker.db` 里登记的采集账号还在。

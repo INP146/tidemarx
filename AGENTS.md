@@ -1,6 +1,6 @@
 # tidemarx
 
-追踪 X 账号的 follower / following 变化：自己的号导入 X 官方的账号数据归档（zip），也可以用小号定时采集（公开账号不用归档，按 handle 添加），按每次快照记录新增、取关和“取关后又关注”。Web App，前端 React，后端 Node（Hono）+ SQLite，跑在用户自己的一台常开机器上，远程访问走 Cloudflare Tunnel，网页自己有密码登录，只给自己用。
+追踪 X 账号的 follower / following 变化：自己的号导入 X 官方的账号数据归档（zip），也可以用小号定时采集（公开账号不用归档，按 handle 添加），按每次快照记录新增、取关和“取关后又关注”。自托管的 Web App：前端 React，后端 Node（Hono）+ SQLite，每个人装一份在自己的机器或服务器上（单用户，网页自己有密码登录），远程访问走 Cloudflare Tunnel 或带 HTTPS 的反向代理。仓库公开，MIT 许可。
 
 功能边界与设计决定见 `docs/` 下的各份文档（安装与运行的设计见 `docs/install.md`），已知缺口和暂缓的改进见 `docs/TODO.md`。
 
@@ -10,7 +10,7 @@
 
 - `src/web/`：前端（React），只在浏览器里跑。类型检查用 `tsconfig.web.json`（有 DOM，没有 Node 类型）。
   - `App.tsx`：入口，先确认已登录（没登录只显示登录页），再取全站设置、设好时区，然后进外壳。
-  - `shell/`：外壳（照 X 网页版），样式搬自 ArchiveX 的前端，见 `docs/architecture.md`“前端”。`shell.tsx`：布局（左栏、内容区、账号页的右栏）、当前账号、导入归档；`nav.tsx`：导航（左边导航、“追踪账号”按钮和账号切换，手机上的顶栏、底部导航和抽屉）；`trackAccount.tsx`：“追踪一个账号”对话框（按 handle 添加、导入归档，见 `docs/architecture.md`“开始追踪一个账号”）；`routes.tsx`：内容区的路由（wouter）和共用的账号列表；`importArchive.tsx`：读 zip 和导入提示；`collapsingTopbar.ts`：手机上顶栏随滚动收起。
+  - `shell/`：外壳（照 X 网页版），样式搬自同一作者的 ArchiveX（MIT）的前端，见 `docs/architecture.md`“前端”。`shell.tsx`：布局（左栏、内容区、账号页的右栏）、当前账号、导入归档；`nav.tsx`：导航（左边导航、“追踪账号”按钮和账号切换，手机上的顶栏、底部导航和抽屉）；`trackAccount.tsx`：“追踪一个账号”对话框（按 handle 添加、导入归档，见 `docs/architecture.md`“开始追踪一个账号”）；`routes.tsx`：内容区的路由（wouter）和共用的账号列表；`importArchive.tsx`：读 zip 和导入提示；`collapsingTopbar.ts`：手机上顶栏随滚动收起。
   - `pages/`：`Login`（登录页，见 `docs/architecture.md`“登录”）、`Overview`（指标、趋势图；最近变化、快照历史在右栏，右栏收起时才放在这里）、`Changes`（全部变化，可筛选，可限定日期范围或两次快照之间）、`Relations`（列表：关注者、正在关注、互关三个 tab）、`User`（某个人的关注、取关记录）、`Welcome`（还没有数据时）、`settings/`（设置页：`Settings.tsx` 是页面本身（含时区），自动采集开关在 `autoCollect.tsx`，采集账号的列表在 `logins.tsx`、添加和修改的对话框在 `addLoginDialog.tsx`、`loginDialogs.tsx`，“不再追踪”的确认在 `deleteAccountDialog.tsx`，几处共用的输入框、下拉选择、对话框外壳和提示在 `parts.tsx`；见 `docs/architecture.md`“以后的数据源”；退出登录）、`Tasks`（任务中心：每次采集的进度和结果）。
   - `aside.tsx`：账号页的右栏（最近变化、快照历史两张卡片；快照历史的时间轴 `SnapshotTimeline` 概览页在右栏收起时也用），布局见 `docs/architecture.md`“前端”。
   - `profiles.tsx`：资料（名字、头像、简介、认证标记）的前端缓存和 `useProfile`、`UserAvatar`、`ProfileBio`，见 `docs/architecture.md`“名字、头像等资料”。
@@ -61,14 +61,14 @@
 - `runtime.env`：固定的 Node、uv 版本和各平台安装包的哈希（Python 的版本在 `collector/.python-version`），见 `docs/install.md`“运行时”。
 - `scripts/`：`release.ts`（发布脚本：`prepare`、`check`、`build`、`post-release`，见 `docs/release.md`）、`releaseData.ts`（发布脚本里和数据版本有关的部分：生成迁移链、给 `next` 定版本号、冻结表结构、生成夹具、核对它们和 tag）、`releaseNotes.ts`（发布说明的模板和格式检查）、`releaseAi.ts`（用本机的 claude / codex CLI 起草发布说明，设置在 `.env`，模板见 `.env.example`）、`install.sh`（安装和更新脚本的原文件，发布时填上版本和仓库，见 `docs/install.md`“安装渠道”）、`runtime.sh`（下载、核对运行时，开发和以后的安装脚本共用）、`dev-setup.sh`（准备开发环境）、`dev-env.sh`（把开发环境的运行时放进 PATH，家目录设成 `.dev/home`）、`check-runtime.mjs`（npm 脚本开头核对版本）。`.envrc` 给 direnv 用。
 - `.dev/`：开发环境的运行时（`tools/`）、uv 缓存和开发用的家目录（`home/`：数据库、worker 数据（含 cookie）、socket），已被 git 忽略。删掉 `tools/` 重跑 `scripts/dev-setup.sh` 就是全新的运行时；删掉 `home/` 就是空的数据。
-- `schema.sql`：网页的库当前的表结构，只有这一份。第一版发布前直接改，开发用的数据库（`.dev/home/data/tidemarx.sqlite`）删掉重建；发布后改它要同时写开发中的迁移步骤（`src/server/migrations/steps/`）。
+- `schema.sql`：网页的库当前的表结构，只有这一份。已经发布过（`0.1.0-rc1` 起），改它要同时写开发中的迁移步骤（`src/server/migrations/steps/`）。
 - 配置：`vite.config.ts` 管前端开发和构建（开发时把 `/api` 转发到开发家目录 `config.env` 里的端口，默认 8787；favicon 由标志的形状生成）；`vite.server.config.ts` 把后端打包成 `dist/server`（生产运行和发布物用）；`vitest.config.ts` 管测试。
 - `dist/`：构建输出（已被 git 忽略）：`web/` 前端、`server/` 后端、`release/` 发布物。
 - `.local/` 只留在本机的文件（已被 git 忽略）：临时脚本、调试输出、截图、下载的数据等，不提交。
 
 ## 构建与测试
 
-开发环境的设计见 `docs/install.md`“开发环境”。运行时、家目录（`.dev/home`）、由 Node 带起 worker、`tidemarx` 命令都和安装后一样；安装方式还没做（见 `docs/TODO.md`）。`tidemarx <命令>` 在开发时写成 `npm run tidemarx -- <命令>`。
+开发环境的设计见 `docs/install.md`“开发环境”。运行时、家目录（`.dev/home`）、由 Node 带起 worker、`tidemarx` 命令都和安装后一样。`tidemarx <命令>` 在开发时写成 `npm run tidemarx -- <命令>`。
 
 ```sh
 # 准备开发环境：按 runtime.env 下载 Node、uv（核对哈希）到 .dev/tools，装 npm 依赖，uv 下载固定版本的 Python 并装 worker 依赖。
@@ -122,7 +122,7 @@ npm run test:worker                       # 只跑 worker
 
 - 加 npm 依赖用开发环境里的 npm（`npm i <包>@<确切版本>`），不用 `npx npm@...` 之类别的版本，免得锁文件格式来回变。服务端运行时要用的放 `dependencies`，其余（前端的库、构建和测试工具）放 `devDependencies`；有安装脚本的包要在 `allowScripts` 里明确决定（`npm install-scripts ls`，见 `docs/install.md`“发布物”）。
 - 做试验换一个临时家目录，不动 `.dev/home`（里面可能有真实的 cookie）：`TIDEMARX_HOME=.local/try/<名字> npm run dev`，数据库、worker 数据、socket 都跟着换。用假 cookie 调添加接口也会真的请求 X，别随手试。
-- 端口被占（本机常开着一个 `npm run dev`）时不要按端口杀进程，换端口、换家目录单独起：`TIDEMARX_HOME=.local/try/<名字> PORT=8797 npm run tidemarx -- start`（同样带起 worker；同一个家目录已经有服务在运行时会拒绝启动），结束时只杀自己起的进程（按 PID，不按端口）。不要直接 `npx tsx src/server/cli.ts`：绕过了 npm 脚本开头的检查，没 source 过 `dev-env.sh` 时会用错 Node，并在 `~/.tidemarx` 建库（发生过一次）。
+- 端口被占（本机可能一直开着一个 `npm run dev`）时不要按端口杀进程，换端口、换家目录单独起：`TIDEMARX_HOME=.local/try/<名字> PORT=8797 npm run tidemarx -- start`（同样带起 worker；同一个家目录已经有服务在运行时会拒绝启动），结束时只杀自己起的进程（按 PID，不按端口）。不要直接 `npx tsx src/server/cli.ts`：绕过了 npm 脚本开头的检查，没 source 过 `dev-env.sh` 时会用错 Node，并在 `~/.tidemarx` 建库（发生过一次）。
 - 直接调 worker：`curl --unix-socket "$TIDEMARX_HOME/run/worker.sock" http://worker/health`（主机名随便写，worker 不看）。worker 不单独启动；结束 Node 时 worker 跟着退出（Node 被 `kill -9` 也一样）。
 - worker 的依赖由 `npm run dev`、`server`、`start` 开头的 `uv sync --frozen` 对齐 `uv.lock`；worker 直接用 `collector/.venv` 的 Python 启动，不经过 `uv run`。
 - 不开浏览器也能验证 API：后台运行 `npm run dev`，用 `curl localhost:5173/api/...` 调用，验证完结束进程。接口要先登录：`echo <密码> | TIDEMARX_HOME=... npm run -s tidemarx -- password` 设好密码，`curl -c jar -H 'content-type: application/json' -d '{"password":"..."}' .../api/auth/login` 拿到 cookie，之后的请求带 `-b jar`。试验时用临时家目录（见上），不要动 `.dev/home` 里的数据。
@@ -140,11 +140,11 @@ npm run test:worker                       # 只跑 worker
   - 只改 `src/web/`：`npm run typecheck`，必要时起开发服务器看一眼
   - 收尾或提交前：`npm run check`
 - 可以直接做、不用先问：安装依赖，跑开发服务器，在 `.local/` 下建临时数据库做试验。
-- 必须由用户决定：动 `.dev/home/`（开发数据，可能有真实 cookie）或常开机器上的真实数据库，在常开机器上部署或重启服务，改 Cloudflare Tunnel 或 Access 的设置，提交和推送。
+- 必须由用户决定：动 `.dev/home/`（开发数据，可能有真实 cookie）或任何已安装实例的真实数据（`~/.tidemarx`），部署或重启已安装的服务，改 Cloudflare Tunnel 或 Access 的设置，提交和推送。
 
 ## 平台与运行环境
 
-安装和运行、以及开发环境的设计见 `docs/install.md`（开发环境和进程结构已实现，安装方式还没做，进度见 `docs/TODO.md`）。写代码时：
+安装和运行、以及开发环境的设计见 `docs/install.md`（还没验证过的地方见 `docs/TODO.md`）。写代码时：
 
 - **只支持 macOS 和 Linux**：可以直接用 POSIX 的东西（Unix socket、信号、文件权限、符号链接），不为 Windows 写分支、兼容代码或测试。
 - **运行时版本由我们固定，开发和安装用同一份**：Node、uv 的版本和哈希只在 `runtime.env`，Python 的版本只在 `collector/.python-version`。开发环境由 `scripts/dev-setup.sh` 按它们准备在 `.dev/tools/`，不用开发者自己装的 Node、Python、uv，也不用 nvm、mise 这类版本管理器（它们会成为第二个版本来源）。
@@ -170,18 +170,17 @@ npm run test:worker                       # 只跑 worker
   - 外部数据源固定版本，并记录校验哈希，保证任何时候都能重建出相同的结果。
   - 升级以后，如果输出变了，按“不可逆的东西”一节处理。
 - **发布**：流程见 `docs/release.md`。AI 可以准备和校验，但不定版本号、不打 tag、不推送；推送 tag 前要确认完整测试已经跑完并且通过。
-- 实现上面这些流程（发布脚本、CI、数据迁移）时，先看 `.local/examples/` 里的参考实现（对照表见 `.local/README.md`），照着它的结构改写。
+- 实现上面这些流程（发布脚本、CI、数据迁移）时，先看参考实现 Readling（作者的另一个项目，不在本仓库；本机有的话在 `.local/examples/`，对照表见 `.local/README.md`），照着它的结构改写。
 <!-- 项目特有的流程加在这里，例如：开发版怎么装到设备或预览环境、分支与 PR 的规则、部署到哪里。 -->
 
 ## 不可逆的东西（必读）
 
 - **数据库的格式**（`schema.sql`，以及以后发布版写下的数据）：
   - 改动前读 `docs/data-versioning.md` 和 `docs/architecture.md`“数据库版本”。
-  - 第一版发布前：直接改 `schema.sql`，开发用的数据库删掉重建（删 `.dev/home` 里的库由用户决定）。不要写编号迁移、不要加“兼容旧开发库”的代码，开发期的数据不保留是有意的。
-  - 第一版发布后：按迁移链升级（`src/server/migrations/`，照 Readling：数据版本 = 应用版本，开发中的一步叫 `next`），已发布版本的结构和步骤冻结。`worker.db`（`collector/src/tidemarx_worker/schema.sql`）和网页的库算同一个数据版本，改它同样要写步骤。
+  - 已经发布过（`0.1.0-rc1` 起），改表结构就要按迁移链升级（`src/server/migrations/`，照 Readling：数据版本 = 应用版本，开发中的一步叫 `next`），已发布版本的结构和步骤冻结。`worker.db`（`collector/src/tidemarx_worker/schema.sql`）和网页的库算同一个数据版本，改它同样要写步骤。
   - 兜底：`db.ts` 拒绝打开版本更新、不在迁移链上或者结构哈希对不上的库；`src/server/db.test.ts`、`src/server/migrations/chain.test.ts` 覆盖这些情况和升级本身（备份、回滚、跨版本）。
-- **家目录的布局、`config.env` 的键、`tidemarx` 的命令**（见 `docs/install.md`）：第一版发布后，老用户的家目录要能被新版本的 `update` 接着用，改动时要带迁移，和数据库格式同样对待。
-- **还没发布过任何版本**：发布脚本、CI 和数据版本的机制都有了，流程见 `docs/release.md`；第一次 `prepare` 会冻结第一版的表结构。
+- **家目录的布局、`config.env` 的键、`tidemarx` 的命令**（见 `docs/install.md`）：已经发布过，老用户的家目录要能被新版本的 `update` 接着用，改动时要带迁移，和数据库格式同样对待。
+- **已发布的版本**以 git tag 和迁移链（`src/server/migrations/chain.ts` 的 `CHAIN`）为准。流程见 `docs/release.md`；每次 `prepare` 冻结那一版的表结构，`post-release` 生成它的夹具。
 
 ## 设计原则（教训）
 
@@ -190,7 +189,7 @@ npm run test:worker                       # 只跑 worker
 - 同一件事只留一个事实来源。不能一处算、另一处重算，再靠测试保证两者一致。
 - 测试通过不等于设计可靠：只覆盖了样例和少数参数的测试，挡不住结构性隐患。
 - 参照可以打开的现成网页做界面时，先读它的 DOM、样式规则和计算后的 CSS，再用对应宽度的截图核对视觉和交互。概览第一版只粗略量了容器，控件和图表细节偏差明显。
-- **非官方的 X 接口不凭感觉自己拼请求**：用户之前做的视频下载器（Swift）自己拼 X 的请求，用了一段时间账号发帖被 shadowban。另一个项目用 twscrape，每 6 小时扫几百个账号的 diff，跑了几个月没出问题。→ 接 GraphQL 时直接用 twscrape（独立的 Python worker，不重写，理由见 `docs/architecture.md`“以后的数据源”），不自己补它没有的请求。自动采集默认关闭、只用归档；打开后默认用小号拉，被追踪的账号只有在设置页改成“用它自己的号”（锁推账号需要）时才经过 twscrape。
+- **非官方的 X 接口不凭感觉自己拼请求**：自己拼的请求和真浏览器、成熟的库总有细微差别，账号会因此受限（实际遇到过发帖被 shadowban）；twscrape 长期高频使用没出过问题。→ 接 GraphQL 时直接用 twscrape（独立的 Python worker，不重写，理由见 `docs/architecture.md`“以后的数据源”），不自己补它没有的请求。自动采集默认关闭、只用归档；打开后默认用小号拉，被追踪的账号只有在设置页改成“用它自己的号”（锁推账号需要）时才经过 twscrape。
 <!-- 项目自己的教训加在这里，写法是“发生了什么 → 由此得出的规则”。用户纠正过一次的做法，也写进来。 -->
 
 ## 已知坑

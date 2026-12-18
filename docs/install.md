@@ -1,6 +1,6 @@
-# 安装与运行（设计；开发环境和进程结构已实现，安装方式还没做）
+# 安装与运行
 
-别人怎么把 tidemarx 装到自己的机器上、怎么常驻和更新，以及开发环境怎么和它对应。现在只有开发方式（克隆仓库、`npm run dev`），本文是第一版发布前要做到的样子；进度见 `docs/TODO.md`。整体架构见 `docs/architecture.md`，发布流程见 `docs/release.md`。
+怎么把 tidemarx 装到自己的机器上、怎么常驻和更新，以及开发环境怎么和它对应。还没验证过的地方见 `docs/TODO.md`。整体架构见 `docs/architecture.md`，发布流程见 `docs/release.md`。
 
 参考的成熟做法是 Hermes Agent（NousResearch/hermes-agent）：同样是“常驻服务 + 依赖 Python 环境 + 以后可能有桌面端”。它的安装脚本 `scripts/install.sh`：一个家目录 `~/.hermes` 装下代码、数据和工具；下载固定版本的 uv 并核对哈希，只用自己下载的那份；用 uv 准备 Python，依赖按 `uv.lock` 带哈希安装；命令放进 `~/.local/bin`；后台服务由 `hermes gateway install` 生成（macOS 用 launchd，Linux 用 systemd 用户服务）；桌面端是 Electron 外壳，第一次打开时调用同一个安装脚本。下面和它不同的地方都写明了理由。
 
@@ -20,7 +20,7 @@
   - **输出**：在终端里先打出标志（ASCII 艺术字，不带颜色），再逐步显示：每步一行，进行中是等待动画，做完换成 ✓ 和用时（超过 2 秒的）；npm、uv 等的详细输出写进临时日志，失败时打出 ✗ 和日志的最后 30 行。输出不是终端时不打标志、没有动画；设了 `NO_COLOR` 或 `TERM=dumb` 时不带颜色。只用 POSIX sh 和 `printf` 的转义，不引入别的工具。
   - **第一次安装后接着设置**：第一次安装（`current` 原来不存在）完成、输出是终端、并且能打开 `/dev/tty` 时，接着运行 `tidemarx setup`（见“第一次设置”）。`curl | sh` 时脚本的标准输入是管道，所以 setup 的输入从 `/dev/tty` 读（rustup 等安装脚本同样如此）。不满足时（CI、重定向了输出）只提示下一步执行 `tidemarx setup`。更新、重装同一个版本时不进入 setup。
 - **不做 npm、brew**：`npm i -g` 的前提是用户已有 Node，装上的东西默认用用户的 Node 跑，和“运行时由我们固定”矛盾；brew 的规矩是用它自己的 Node 和 Python。要兼得只能让它们变成“下载并运行安装脚本”的薄入口，多维护一个渠道却没有额外收益。以后真有人要，再按这种薄入口做。
-- **不做 Docker**（至少第一版）：作者自己不想用，宿主机安装已经覆盖了“装到服务器上”。以后有用户要再加，底层的家目录布局和命令可以照搬进镜像。
+- **不做 Docker**（至少第一版）：宿主机安装已经覆盖了“装到服务器上”，多一个渠道就多一套要测的形态。以后有用户要再加，底层的家目录布局和命令可以照搬进镜像。
 - **桌面端（dmg 等）以后再说**：做法照 Hermes，Electron 窗口加载本地服务，第一次打开时调用同一个安装脚本，不另写后端。还要考虑 Apple 的签名和公证。
 
 ## 家目录
@@ -48,11 +48,11 @@
 - 对外只有 `TIDEMARX_HOME` 这一个路径设置，数据库、worker 数据、socket、日志的位置都由它推出，只在一处算（`src/server/paths.ts`）。不给单个文件留环境变量：多一个就多一种“数据库在家目录外面”的布局，`status`、`update` 的备份、`uninstall` 都得跟着考虑。开发时的家目录是仓库里的 `.dev/home/`（见“开发环境”）。
 - Unix socket 的路径有长度上限（macOS 104 字节、Linux 108 字节），`TIDEMARX_HOME` 很深时启动直接报错说明，不静默截断。
 
-## 运行时：固定版本、核对哈希、只给自己用
+## 运行时：固定版本、核对哈希、不和用户的环境混用
 
 - **运行时清单**：Node、uv 的确切版本和各平台安装包的 SHA-256，只记在仓库根目录的 `runtime.env` 一处，安装脚本和开发环境的准备脚本都读它。格式是每行一个 `键=值`，不用 JSON：安装脚本运行时机器上还没有 Node，sh 解析 JSON 只能靠 awk 硬拆（Hermes 就是这样），`键=值` 用 sh 和 Node 都能简单可靠地按行读（不 `source` 它）。下载、核对的代码在 `scripts/runtime.sh`，开发环境和安装脚本共用。Python 的版本只记在 `collector/.python-version`（uv 原生就读它，再抄一份进 `runtime.env` 就成了两个事实来源），Python 安装包的哈希由 uv 自己核对。平台只有四种：macOS arm64/x64、Linux x64/arm64（glibc）。
 - **Node**：清单里记确切版本和 nodejs.org 官方安装包（`node-v<版本>-<平台>.tar.gz`）的 SHA-256。安装脚本下载、核对、解压到 `tools/`。better-sqlite3 等原生模块用这个 Node 安装，版本永远匹配，用户升级自己的 Node 也不受影响。版本选当时的 Active LTS 里发布满两周的最新版（现在是 26.14.0），开发环境用的也是它（见“开发环境”）。版本核对只读 `runtime.env`；`package.json` 不写 `engines`，免得成为第二个版本来源。
-- **不往用户的 PATH 里放 `node`**：只放 `tidemarx` 一个命令。Hermes 把它的 Node 链接进了 `~/.local/bin`，会悄悄改掉用户在终端里用到的 `node`（作者的机器上就是这样）。
+- **不往用户的 PATH 里放 `node`**：只放 `tidemarx` 一个命令。Hermes 把它的 Node 链接进了 `~/.local/bin`，会悄悄改掉用户在终端里用到的 `node`（实际遇到过）。
 - **uv**：同样固定版本、记录哈希、从 GitHub Releases 下载到 `tools/`，不用用户已有的 uv，也不运行 uv 官方的 `curl | sh`（照 Hermes）。
 - **Python**：worker 的 `.python-version` 写确切版本（现在是 3.14.10：3.13 已转为只修安全问题；3.15 才发布两个月，先不用），`python-preference = "only-managed"`，只用 uv 下载的 Python（来自 python-build-standalone）。**不借用系统 Python**：Hermes 会先找系统里同一小版本的 Python，但只用来启动它自己的包管理器，应用依赖从不装进去；我们没有这一步，借用只能省一次下载，却让运行环境随用户的 Homebrew 等变化（改之前开发环境就跑在 Homebrew 的 3.13.12 上）。
 - **worker 依赖**：安装时 `uv sync --frozen` 装进 `versions/<版本>/collector/.venv/`（按 `uv.lock` 带哈希；和开发时同一个相对位置，Node 按代码目录找它，见 `src/server/paths.ts`）。运行时直接用这个 venv 的 Python 启动 worker，不经过 uv，也不联网。

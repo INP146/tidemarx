@@ -4,17 +4,17 @@
 
 ## 形态与部署
 
-- 一个 Node 进程同时提供 React 前端（构建出的静态文件）和 API（Hono），数据存在一个 SQLite 文件里（better-sqlite3）。跑在用户一台常开的机器上。
-- 远程访问走 Cloudflare Tunnel：家里的机器不开放端口，手机也能打开。网页自己有登录（一个密码，见“登录”），不依赖 Cloudflare Access，以后换到公网服务器、直接走公网出口也能用；在 Cloudflare 后面时可以再挡一层 Access。进程默认只监听 127.0.0.1，公网服务器上也一样，前面放一个负责 HTTPS 的反向代理。数据按 X 账号 ID 分开存，一个人可以管理多个账号。
-- **为什么不用 Cloudflare Workers + D1**（最初选的就是它，骨架搭好后又换掉了）：选 Workers 是看中它一直在线、能可靠地接收 webhook。后来想清楚了，名字、头像这些资料，以及以后的 GraphQL 数据源，都要从一台常开的机器上发请求（走 WARP，见“以后的数据源”）。既然整个系统反正离不开这台机器，Workers 的在线优势就只剩接收官方 webhook 一项。它带来的代价却一直在：采集器要先问 Worker 要待查的 ID、查完再推回去，绕一圈；D1 有写入额度；wrangler 和 Workers 测试环境也要维护。换成 Node 后，采集、存储、接口都在同一台机器上。代价是机器关着的时候看不到数据，webhook 也收不到（XAA 有重放接口，能补回多久以前的还没查清，见“多个数据源混用”）。
+- 一个 Node 进程同时提供 React 前端（构建出的静态文件）和 API（Hono），数据存在一个 SQLite 文件里（better-sqlite3）。每个人装一份在自己的机器或服务器上（单用户），想随时能看、能定时采集就要一直开着。
+- 远程访问建议走 Cloudflare Tunnel：家里的机器不开放端口，手机也能打开。网页自己有登录（一个密码，见“登录”），不依赖 Cloudflare Access，以后换到公网服务器、直接走公网出口也能用；在 Cloudflare 后面时可以再挡一层 Access。进程默认只监听 127.0.0.1，公网服务器上也一样，前面放一个负责 HTTPS 的反向代理。数据按 X 账号 ID 分开存，一个人可以管理多个账号。
+- **为什么不用 Cloudflare Workers + D1**（最初选的就是它，骨架搭好后又换掉了）：选 Workers 是看中它一直在线、能可靠地接收 webhook。后来想清楚了，名字、头像这些资料，以及以后的 GraphQL 数据源，都要从一台常开的机器上发请求（不能用 Worker 发，见“以后的数据源”“其他”）。既然整个系统反正离不开这台机器，Workers 的在线优势就只剩接收官方 webhook 一项。它带来的代价却一直在：采集器要先问 Worker 要待查的 ID、查完再推回去，绕一圈；D1 有写入额度；wrangler 和 Workers 测试环境也要维护。换成 Node 后，采集、存储、接口都在同一台机器上。代价是机器关着的时候看不到数据，webhook 也收不到（XAA 有重放接口，能补回多久以前的还没查清，见“多个数据源混用”）。
 - 前后端代码分目录（`src/web`、`src/server`、共用的 `src/archive`），但放在同一个 npm 包里，用两份 tsconfig 隔开类型（前端没有 Node 类型，后端没有 DOM 类型）。生产环境下由同一个进程提供页面，前端请求 `/api` 是同源请求，不用配 CORS。
 - 开发时 Vite 提供前端并把 `/api` 转发给 `tsx watch` 跑的 Node 服务，`npm run dev` 一条命令同时启动两边。
-- **别人怎么安装、常驻和更新**（curl 安装脚本、家目录 `~/.tidemarx`、固定版本的 Node/uv/Python、`tidemarx` 命令、Node 带起 worker 并用 Unix socket 通信）见 `docs/install.md`。还没实现。
+- **怎么安装、常驻和更新**（curl 安装脚本、家目录 `~/.tidemarx`、固定版本的 Node/uv/Python、`tidemarx` 命令、Node 带起 worker 并用 Unix socket 通信）见 `docs/install.md`。
 - 只存变化（事件），不另存每次的完整列表。事件本身就能算出当前列表（见“数据模型”）。
 
 ### 数据库版本
 
-规则见 `docs/data-versioning.md`，参考实现是 `.local/examples` 里的 Readling。代码在 `src/server/migrations/` 和 `src/server/db.ts`。
+规则见 `docs/data-versioning.md`，参考实现是作者的另一个项目 Readling（不在本仓库）。代码在 `src/server/migrations/` 和 `src/server/db.ts`。
 
 - **整个 `data/` 只有一个数据版本**：网页的库 `tidemarx.sqlite`、worker 的 `worker.db` 和 twscrape 的账号库一起算，版本记在 `tidemarx.sqlite` 的 `data_version` 表里，是最后一次升级到的应用版本；开发版记 `<上一版>+next`，第一版发布前是 `0.0.0+next`。twscrape 的账号库由 twscrape 自己的 `user_version` 迁移管，我们不改它，但升级时一起备份。
 - **表结构**：网页的库只有 `schema.sql`，`worker.db` 只有 `collector/src/tidemarx_worker/schema.sql`，都是开发中（`next`）的结构，空库直接按它们新建，不重放迁移。`data_version` 同时记两份结构合起来的哈希（`schemaHash`，先把换行统一成 `\n`）。
@@ -88,7 +88,7 @@
 
 ## 前端
 
-只给自己看的 dashboard。外壳（侧边栏、手机顶栏和底部导航、抽屉）和宽版列表页的样式（筛选按钮、表格行、分页）沿用用户另一个项目 ArchiveX 前端（`~/Projects/ArchiveX/frontend`，同一作者，MIT）的“任务中心”宽版布局。概览的图表和指标卡参考 X 官方网页版的账号分析。
+单用户的 dashboard。外壳（侧边栏、手机顶栏和底部导航、抽屉）和宽版列表页的样式（筛选按钮、表格行、分页）沿用同一作者的另一个项目 ArchiveX（MIT，版权人相同，见 `LICENSE`）前端的“任务中心”宽版布局。概览的图表和指标卡参考 X 官方网页版的账号分析。
 
 - **布局**：账号相关的页面（概览、变化、列表、某个人）照 X 网页版首页分三栏，任务和设置是两栏。
   - 左栏 275px，有图标导航（概览、变化、列表）、“追踪账号”大按钮和一行说明，底部菜单可切换账号或追踪另一个账号。窗口矮时（横屏手机）标志、导航和追踪按钮这一段自己滚动，底部的账号按钮始终露在外面；各栏高度用 `100dvh`，Safari 工具栏露出时不被挡住。
@@ -208,12 +208,12 @@ webhook 事件怎么存（直接写进 `events`、`snapshot_id` 为空，还是�
 
 ## 隐私
 
-- 真实的归档和含他人 ID 的数据只放在 `.local/`，测试用合成数据。测试和文档里的 ID 一律现编，不从真实数据里复制（仓库会公开，复制进来的 ID 会暴露关注关系，规则见 `AGENTS.md`）。
+- 真实的归档和含他人 ID 的数据只放在 `.local/`，测试用合成数据。测试和文档里的 ID 一律现编，不从真实数据里复制（仓库是公开的，复制进来的 ID 会暴露关注关系，规则见 `AGENTS.md`）。
 
 ## 以后的数据源：twscrape 采集器（Node 和 worker 都已做，还没用真实 cookie 跑过）
 
 - **导入接口与数据源无关**：后端只接收“账号 + 快照时间 + 按顺序排好的 follower 和 following ID 列表”。比对和存储只有一份实现，加数据源不改后端。
-- **直接用 twscrape，不重写**。依据：用户的另一个项目用 twscrape 每 6 小时扫几百个账号，跑了几个月没出问题；自己拼请求的 Swift 下载器用了一段时间后，账号发帖被 shadowban。不照着它用 TS 重写，原因有三：
+- **直接用 twscrape，不重写**。依据：twscrape 有长期高频使用（每 6 小时扫几百个账号，连续几个月）没出问题的实际经验；而自己拼 X 请求的程序用了一段时间后，账号发帖被 shadowban。不照着它用 TS 重写，原因有三：
   - 被验证过的是 twscrape 这份具体实现，重写只能做到“看起来一样”。
   - 它发请求的 TLS 指纹、HTTP/2 帧顺序、头部顺序由它选的 HTTP 库决定（0.21 起默认用 curl_cffi 模拟 Chrome，`TWS_HTTP_BACKEND=httpx` 可换回 httpx），Node（undici）的指纹不同，代码层面再 1:1 也对不上。我们照上游默认，不设这个变量：上游换默认的原因是 Cloudflare 按 TLS 指纹拦了 httpx 的部分请求，正好包括 worker 要用的 `user_by_id`（twscrape issue #337、PR #363），维护者还讨论过以后彻底去掉 httpx。
   - query ID、`x-client-transaction-id` 算法 X 经常改，重写等于永远维护一个分叉。
@@ -343,7 +343,7 @@ Python worker（Node 的子进程，由 Node 启动和重启；只监听本用�
 
 ### 其他
 
-- **请求从这台常开的机器发出，走 WARP**：用户的 twscrape 项目一直这样跑，几个月没出问题。WARP 和 Cloudflare Worker 的出口同属 AS13335，但 Worker 发出的请求会被自动加上 `CF-Worker` 头，出口 IP 和机房还会随请求漂移，所以不用 Worker 发 X 的请求（这也是不选 Workers 的原因之一）。给某个采集账号填了代理时，它的请求改从代理出去（见“采集账号与分工”）。
+- **请求从运行服务的机器发出，不经 Cloudflare Worker**：出口是这台机器的网络（家宽、云服务器，或者开着 WARP 之类），上面 twscrape 的长期经验就是从一台常开的机器走 WARP 出去的。WARP 和 Cloudflare Worker 的出口同属 AS13335，但 Worker 发出的请求会被自动加上 `CF-Worker` 头，出口 IP 和机房还会随请求漂移，所以不用 Worker 发 X 的请求（这也是不选 Workers 的原因之一）。给某个采集账号填了代理时，它的请求改从代理出去（见“采集账号与分工”）。
 - 官方的 X Activity API（XAA）webhook 要求有一个公网能访问的地址：通过 Cloudflare Tunnel 可以接收；机器关着时漏收的能否靠重放补齐还没查清，而且它给不出基线，所以只能当作补充数据源，不能当成唯一的数据来源（和快照怎么混用见“多个数据源混用”）。
 
 ## 依赖版本

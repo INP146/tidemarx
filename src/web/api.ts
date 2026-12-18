@@ -27,7 +27,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 /**
  * 后端没给出说明时的提示。502–504 而且不是我们自己的 JSON 错误，说明请求根本没到后端：
  * 开发时是 Vite 转发失败（后端没起来，或者启动时出错退出了，比如数据库结构对不上），
- * 经过 Cloudflare Tunnel 时是常开机器上的服务没在运行。原因在运行后端的终端或日志里。
+ * 经过 Cloudflare Tunnel 或反向代理时是服务没在运行。原因在运行后端的终端或日志里。
  */
 function fallbackMessage(status: number): string {
   if (status === 502 || status === 503 || status === 504) {
