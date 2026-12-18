@@ -1085,7 +1085,7 @@ p {
     border-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.x-date-field span {
+.x-date-field > span {
   color: var(--analytics-tertiary);
   font-size: 13px;
   line-height: 16px;
@@ -1891,7 +1891,7 @@ p {
   border-color: var(--analytics-blue);
 }
 
-/* 起点只能比终点早、终点只能比起点晚，其余的选项变灰。 */
+/* 选不了的选项变灰（这次快照不能选最早一次，相对于不能选最新一次）。 */
 .x-overview-select-item[data-disabled] {
   opacity: 0.4;
   cursor: default;

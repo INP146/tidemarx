@@ -19,7 +19,8 @@ type Edge = keyof SnapshotPair;
 
 /**
  * snapshots 从新到旧。value 为空时（还没选）框里先显示最近两次快照，改了任何一头才生效。每改一下就通过 onChange 生效，
- * 不用“应用”；起点只能选比终点早的，终点只能选比起点晚的。
+ * 不用“应用”。两头都几乎随便选：选到和另一头冲突（终点不晚于起点）时，另一头挪到紧挨着的那次快照。
+ * 只有终点不能选最早一次、起点不能选最新一次（另一头没处挪）。
  */
 export function SnapshotRangePicker(props: {
   snapshots: readonly SnapshotChanges[];
@@ -38,11 +39,20 @@ export function SnapshotRangePicker(props: {
     );
   }
   const value = props.value ?? { from: previous.snapshotId, to: latest.snapshotId };
-  const takenAt = new Map(snapshots.map((s) => [s.snapshotId, s.takenAt]));
+  const index = new Map(snapshots.map((s, i) => [s.snapshotId, i]));
   const items = snapshots.map((s) => ({ value: String(s.snapshotId), label: formatTime(s.takenAt) }));
-  const allowed = (edge: Edge, id: number) => {
-    const t = takenAt.get(id)!;
-    return edge === "from" ? t < takenAt.get(value.to)! : t > takenAt.get(value.from)!;
+  const last = snapshots.length - 1;
+  const allowed = (edge: Edge, id: number) => (edge === "from" ? index.get(id) !== 0 : index.get(id) !== last);
+  /** 换掉一头；新的一头越过了另一头时，另一头挪到紧挨着它的那次（从新到旧排，下标越大越早）。 */
+  const pick = (edge: Edge, id: number) => {
+    const i = index.get(id)!;
+    if (edge === "to") {
+      const from = index.get(value.from)! > i ? value.from : snapshots[i + 1]!.snapshotId;
+      onChange({ from, to: id });
+    } else {
+      const to = index.get(value.to)! < i ? value.to : snapshots[i - 1]!.snapshotId;
+      onChange({ from: id, to });
+    }
   };
 
   return (
@@ -63,7 +73,7 @@ export function SnapshotRangePicker(props: {
                   key={edge}
                   items={items}
                   value={String(value[edge])}
-                  onValueChange={(next) => next !== null && onChange({ ...value, [edge]: Number(next) })}
+                  onValueChange={(next) => next !== null && pick(edge, Number(next))}
                   modal={false}
                 >
                   <Select.Trigger className="x-date-field x-snapshot-field">
