@@ -1,5 +1,9 @@
+import { stripVTControlCharacters } from "node:util";
 import { expect, it } from "vitest";
-import { formatBytes, formatLocalTime, formatStatus } from "./status";
+import { formatBytes, formatLocalTime, formatStatus as formatColored } from "./status";
+
+// CI 上（设了 CI 变量）picocolors 会带上颜色，这里只比文字。
+const formatStatus = (...args: Parameters<typeof formatColored>) => stripVTControlCharacters(formatColored(...args));
 
 it("formats sizes", () => {
   expect(formatBytes(512)).toBe("512 B");
