@@ -108,7 +108,7 @@ export function chainErrors(chain: Chain): string[] {
 
 /** 这份代码的迁移链：已发布的版本依次排列，开发中时最后是 next；steps 是每对相邻版本之间的步骤。 */
 export const CHAIN: Chain = {
-  versions: ["next"],
+  versions: ["0.1.0-rc1"],
   steps: [],
 };
 // ---- 迁移链结束 ----
