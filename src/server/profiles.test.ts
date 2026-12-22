@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { saveAccount } from "./accounts";
 import { type DB, openDatabase } from "./db";
-import { createProfiles, type Profiles, REFRESH_MS, RETRY_MS, saveProfiles, searchPeople } from "./profiles";
+import { handleHistory } from "./handles";
+import { createProfiles, getProfile, observePerson, type Profiles, profileStats, REFRESH_MS, RETRY_MS, saveProfiles, searchPeople } from "./profiles";
 import { FakeWorker } from "./worker/testing/fakeWorker";
 import type { WorkerProfile } from "./worker/worker";
 
@@ -41,7 +42,7 @@ beforeEach(() => {
 afterEach(() => db.close());
 
 describe("searchPeople", () => {
-  const search = (q: string) => searchPeople(db, q, 0, 10).userIds;
+  const search = (q: string) => searchPeople(db, q, 0, 10).items.map((i) => i.userId);
   beforeEach(() => {
     saveProfiles(
       db,
@@ -72,11 +73,65 @@ describe("searchPeople", () => {
     expect(search(" @ ")).toEqual([]);
   });
 
-  it("finds tracked accounts without a profile and puts them first among equals", () => {
-    saveAccount(db, { id: "9", username: "zz_tide", displayName: "" });
-    saveAccount(db, { id: "4", username: "low_tide", displayName: "" });
+  it("finds tracked accounts known only by name and puts them first among equals", () => {
+    observePerson(db, { id: "9", username: "zz_tide", displayName: "" }, clock.toISOString());
+    saveAccount(db, "9", clock.toISOString());
+    saveAccount(db, "4", clock.toISOString());
     expect(search("_tide")).toEqual(["4", "9"]);
-    expect(searchPeople(db, "tide", 1, 2)).toEqual({ total: 6, userIds: ["2", "3"] });
+    expect(searchPeople(db, "tide", 1, 2)).toEqual({ total: 6, items: ["2", "3"].map((userId) => ({ userId, formerHandle: null })) });
+  });
+
+  it("finds people by a handle they used before, and says which", () => {
+    later(1000);
+    saveProfiles(db, [p("1", { username: "renamed", displayName: "One" }), p("6", { username: "tide", displayName: "Six" })], clock.toISOString());
+    const { items } = searchPeople(db, "tide", 0, 10);
+    // 现在用它的人在最前，以前用过的紧接着。
+    expect(items.slice(0, 3)).toEqual([{ userId: "6", formerHandle: null }, { userId: "1", formerHandle: "tide" }, { userId: "2", formerHandle: null }]);
+    expect(searchPeople(db, "renamed", 0, 10).items).toEqual([{ userId: "1", formerHandle: null }]);
+  });
+});
+
+describe("saving what was seen", () => {
+  const at = (d: number) => `2026-01-0${d}T00:00:00.000Z`;
+  const person = (id: string, username: string, displayName = "") => ({ id, username, displayName });
+
+  it("never replaces a profile with an older one", () => {
+    saveProfiles(db, [p("1", { displayName: "New" })], at(5));
+    saveProfiles(db, [p("1", { displayName: "Old", username: "before" })], at(3));
+    expect(getProfile(db, "1")).toMatchObject({ displayName: "New", username: "u1", seenAt: at(5) });
+    expect(handleHistory(db, "1").map((h) => h.username)).toEqual(["u1", "before"]);
+  });
+
+  it("compares times, not their spelling", () => {
+    saveProfiles(db, [p("1", { displayName: "Old" })], "2026-01-05T00:00:00Z");
+    saveProfiles(db, [p("1", { displayName: "New" })], "2026-01-05T00:00:00.500Z");
+    expect(getProfile(db, "1")).toMatchObject({ displayName: "New", seenAt: "2026-01-05T00:00:00.500Z" });
+  });
+
+  it("keeps someone gone from X as gone when an older sighting arrives", async () => {
+    profiles.get(["1"]);
+    await profiles.settled(); // worker 不认识他：查不到
+    expect(getProfile(db, "1")?.status).toBe("unavailable");
+    saveProfiles(db, [p("1")], at(3));
+    expect(getProfile(db, "1")).toMatchObject({ status: "unavailable", displayName: "U1", checkedAt: clock.toISOString() });
+  });
+
+  it("does not let a partial sighting blank out a full profile", () => {
+    saveProfiles(db, [p("1", { description: "bio" })], at(3));
+    observePerson(db, person("1", "u1"), at(5));
+    expect(getProfile(db, "1")).toMatchObject({ displayName: "U1", description: "bio", seenAt: at(3) });
+    observePerson(db, person("1", "u1", "Renamed"), at(5));
+    observePerson(db, person("1", "u1", "Ancient"), at(1));
+    expect(getProfile(db, "1")).toMatchObject({ displayName: "Renamed", description: "bio", seenAt: at(3) });
+  });
+
+  it("still looks up someone known only by name", async () => {
+    observePerson(db, person("1", "u1", "One"), at(3));
+    worker.known.set("1", p("1", { description: "bio" }));
+    expect(profiles.get(["1"])).toMatchObject({ profiles: { "1": { username: "u1", displayName: "One", seenAt: null } }, pending: ["1"] });
+    await profiles.settled();
+    expect(profiles.get(["1"])).toMatchObject({ profiles: { "1": { description: "bio" } }, pending: [] });
+    expect(profileStats(db)).toEqual({ total: 1, unavailable: 0 });
   });
 });
 

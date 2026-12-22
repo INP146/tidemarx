@@ -12,8 +12,9 @@ import type {
   SnapshotSource,
 } from "../../shared/api";
 import type { RelationKind, Snapshot } from "../../shared/snapshot";
-import { saveAccount } from "../accounts";
+import { saveAccount, setStoppedAt } from "../accounts";
 import type { DB } from "../db";
+import { observePerson } from "../profiles";
 import { diffLists, type ListDiff } from "./diff";
 
 /**
@@ -160,12 +161,14 @@ export function importSnapshot(db: DB, snapshot: Snapshot, source: SnapshotSourc
     const diffs = {} as Record<RelationKind, ListDiff>;
     for (const kind of KINDS) diffs[kind] = diffLists(currentList(db, accountId, kind), listOf(snapshot, kind));
 
-    saveAccount(db, snapshot.account);
+    const importedAt = new Date().toISOString();
+    saveAccount(db, accountId, importedAt);
+    observePerson(db, snapshot.account, takenAt);
 
     const snapshotId = Number(
       db
         .prepare("INSERT INTO follow_snapshots (account_id, source, taken_at, imported_at) VALUES (?, ?, ?, ?)")
-        .run(accountId, source, takenAt, new Date().toISOString()).lastInsertRowid,
+        .run(accountId, source, takenAt, importedAt).lastInsertRowid,
     );
 
     const insertEvent = db.prepare(
@@ -195,14 +198,23 @@ export function importSnapshot(db: DB, snapshot: Snapshot, source: SnapshotSourc
 
 /**
  * 浏览器上传的归档：比最新快照新就照常导入；更早的（开了频繁采集后，归档下载下来时总比最新的采集早）
- * 只拿来核对，不写事件。见 docs/architecture.md「多个数据源混用」。
+ * 只拿来核对，不写事件，但记下账号当时的 handle。停止追踪的账号导入了新归档，就是又开始追踪。
+ * 见 docs/architecture.md「多个数据源混用」。
  */
 export function importOrCheck(db: DB, snapshot: Snapshot, source: SnapshotSource): ImportResult {
   const accountId = snapshot.account.id;
   const takenAt = iso(snapshot.takenAt);
   const latest = db.prepare("SELECT MAX(taken_at) FROM follow_snapshots WHERE account_id = ?").pluck().get(accountId) as string | null;
-  if (latest === null || takenAt > latest) return { outcome: "imported", changes: importSnapshot(db, snapshot, source) };
-  return { outcome: "checked", check: checkSnapshot(db, snapshot) };
+  return db.transaction((): ImportResult => {
+    if (latest === null || takenAt > latest) {
+      const changes = importSnapshot(db, snapshot, source);
+      setStoppedAt(db, accountId, null);
+      return { outcome: "imported", changes };
+    }
+    const check = checkSnapshot(db, snapshot);
+    observePerson(db, snapshot.account, takenAt);
+    return { outcome: "checked", check };
+  })();
 }
 
 /**

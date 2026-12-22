@@ -1,10 +1,11 @@
 import type { AccountSummary } from "../shared/api";
 import type { AccountPreview, AddLoginBody, CollectorLogin, CollectorOverview, CollectRun, XCookies } from "../shared/collector";
-import { accountExists, allAccounts, deleteAccountRow, saveAccount } from "./accounts";
-import { listAccounts } from "./accountSummary";
+import { accountExists, allAccounts, deleteAccountRow, isTracked, saveAccount, setStoppedAt } from "./accounts";
+import { accountSummary } from "./accountSummary";
 import { CollectorError, type CollectorOptions, createCollecting, DATA_KINDS, type DataKind, fromWorker, type KindCollector, type RunRow, type SettingRow } from "./collecting";
 import type { DB } from "./db";
 import { createFollowCollector } from "./follows/collect";
+import { currentHandle } from "./handles";
 import { getProfile, profileByHandle, saveProfiles } from "./profiles";
 import { type UserByHandleResult, type WorkerClient, type WorkerLogin, WorkerRejected, WorkerUnreachable } from "./worker/worker";
 
@@ -55,7 +56,7 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
      */
     async previewAccount(username: string, fromX = false): Promise<AccountPreview> {
       const local = fromX ? undefined : profileByHandle(db, username);
-      if (local) return { profile: local, source: "local", followersCount: null, friendsCount: null, tracked: accountExists(db, local.userId) };
+      if (local) return { profile: local, source: "local", followersCount: null, friendsCount: null, tracked: isTracked(db, local.userId) };
       let found: UserByHandleResult;
       try {
         found = await worker.userByHandle(username);
@@ -69,20 +70,21 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
         source: "x",
         followersCount: found.followersCount,
         friendsCount: found.friendsCount,
-        tracked: accountExists(db, found.profile.id),
+        tracked: isTracked(db, found.profile.id),
       };
     },
 
-    /** 确认追踪：用本地存着的资料记下账号（还没有快照），不再请求 X。之后打开自动采集，第一次采集作为基线。 */
+    /** 确认追踪：本地已经有他的资料，只记下账号（还没有快照），不再请求 X。之后打开自动采集，第一次采集作为基线。停止追踪了的，恢复追踪。 */
     addAccount(userId: string): AccountSummary {
       const profile = getProfile(db, userId);
       if (!profile?.username || profile.status !== "ok") throw new CollectorError(409, "not-looked-up", "先查一下这个账号");
-      if (accountExists(db, userId)) throw new CollectorError(409, "exists", `@${profile.username} 已经在追踪了`);
-      saveAccount(db, { id: userId, username: profile.username, displayName: profile.displayName ?? "" });
-      return listAccounts(db).find((a) => a.id === userId)!;
+      if (isTracked(db, userId)) throw new CollectorError(409, "exists", `@${profile.username} 已经在追踪了`);
+      saveAccount(db, userId, now());
+      setStoppedAt(db, userId, null);
+      return accountSummary(db, userId)!;
     },
 
-    /** 不再追踪一个哪一类数据都还没有的账号（加错了 handle 时用）。已经有数据的账号不能在这里删，免得误删。 */
+    /** 停止追踪一个哪一类数据都还没有的账号（加错了 handle 时用）。已经有数据的账号不能在这里删，免得误删。 */
     deleteAccount(accountId: string): void {
       base.requireAccount(accountId);
       if (follows.hasData(accountId)) throw new CollectorError(409, "has-snapshots", "这个账号已经有快照了，不能在这里删");
@@ -94,6 +96,21 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
         db.prepare("DELETE FROM auto_collect WHERE account_id = ?").run(accountId);
         deleteAccountRow(db, accountId);
       })();
+    },
+
+    /**
+     * 停止追踪，或者恢复。停止时各类的自动采集都关掉，数据留着；恢复后自动采集仍是关的，要用户自己打开。
+     * 正在进行的那次采集不打断，它的结果照样写入。
+     */
+    setTracking(accountId: string, tracking: boolean): AccountSummary {
+      base.requireAccount(accountId);
+      if (tracking !== isTracked(db, accountId)) {
+        db.transaction(() => {
+          setStoppedAt(db, accountId, tracking ? null : now());
+          if (!tracking) for (const kind of DATA_KINDS) kinds[kind].turnOff(accountId);
+        })();
+      }
+      return accountSummary(db, accountId)!;
     },
 
     async addLogin(body: AddLoginBody): Promise<CollectorLogin> {
@@ -153,8 +170,7 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
     runs(limit: number): CollectRun[] {
       const rows = db
         .prepare(
-          `SELECT r.*, a.username FROM collect_runs r JOIN accounts a ON a.account_id = r.account_id
-           ORDER BY r.run_id DESC LIMIT ?`,
+          `SELECT r.*, ${currentHandle("r.account_id")} AS username FROM collect_runs r ORDER BY r.run_id DESC LIMIT ?`,
         )
         .all(limit) as (RunRow & { username: string })[];
       return rows.map((r) => ({

@@ -99,6 +99,10 @@ export interface AccountSummary {
   id: string;
   username: string;
   displayName: string;
+  /** 开始追踪的时间；早先没记下的为空。 */
+  addedAt: string | null;
+  /** 停止追踪的时间：数据还在，不再采集。还在追踪为空。 */
+  stoppedAt: string | null;
   snapshots: number;
   lastTakenAt: string | null;
   followers: number;
@@ -125,6 +129,13 @@ export interface RelationPage {
 
 // ---- 一个人在全站的数据（设计见 docs/modules.md「详情页」） ----
 
+/** 连续看到某个人用同一个 handle 的一段：第一次和最后一次看到的时间。 */
+export interface HandleObservation {
+  username: string;
+  firstSeenAt: string;
+  lastSeenAt: string;
+}
+
 /**
  * GET /api/users/:userId 的响应：库里有哪些和这个人有关的数据，详情页据此决定显示什么。
  * 什么都没有时是 404，不会去查 X。资料另外用 POST /api/profiles 要。
@@ -135,6 +146,10 @@ export interface PersonSummary {
   account: AccountSummary | null;
   /** 有没有和他有关的事件（含基线）。 */
   hasEvents: boolean;
+  /** 看到过他用的 handle，从新到旧，第一个是现在的。改名发生在前后两段之间。 */
+  handles: HandleObservation[];
+  /** 他现在的 handle 后来又被看到在别人那里：多半已经改名，只是还没再看到他。 */
+  handleTakenOver: boolean;
 }
 
 /**
@@ -176,15 +191,16 @@ export interface PersonEventPage {
 export interface PeopleSearchPage {
   total: number;
   offset: number;
-  userIds: string[];
+  /** formerHandle：靠曾用的 handle 找到的，是哪一个；否则为空。 */
+  items: { userId: string; formerHandle: string | null }[];
 }
 
 // ---- 整站的统计和通知（设计见 docs/modules.md「统计、通知」） ----
 
 /** GET /api/stats 的响应。 */
 export interface SiteStats {
-  /** 被追踪的账号数。 */
-  accounts: number;
+  /** 在追踪的、停止追踪了（数据还在）的账号数。 */
+  accounts: { tracked: number; stopped: number };
   /** 存了多少人的资料；unavailable：其中 X 上已经查不到的。 */
   profiles: { total: number; unavailable: number };
   /** 关注这一类：有快照的账号、快照、在名单里出现过的人、记下的关注和取关（不含基线）。 */

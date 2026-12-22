@@ -1,7 +1,7 @@
 import { type Context, Hono } from "hono";
 import { csrf } from "hono/csrf";
 import { profilesBodySchema, timeZoneBodySchema } from "../shared/api";
-import { addAccountBodySchema, addLoginBodySchema, previewAccountBodySchema, autoCollectBodySchema, replaceCookiesBodySchema, setProxyBodySchema } from "../shared/collector";
+import { addAccountBodySchema, addLoginBodySchema, previewAccountBodySchema, autoCollectBodySchema, replaceCookiesBodySchema, setProxyBodySchema, trackingBodySchema } from "../shared/collector";
 import { installUpdateBodySchema } from "../shared/update";
 import { userIdSchema } from "../shared/userId";
 import { accountExists } from "./accounts";
@@ -144,6 +144,12 @@ function collectorRoutes(collector: Collector) {
   r.delete("/accounts/:accountId", async (c) => {
     const id = idParam(c, "accountId");
     return id ? handle(c, () => collector.deleteAccount(id)) : fail(c, 400, "bad-request", "账号 ID 格式不对");
+  });
+  r.put("/accounts/:accountId/tracking", async (c) => {
+    const id = idParam(c, "accountId");
+    if (!id) return fail(c, 400, "bad-request", "账号 ID 格式不对");
+    const body = await parseBody(c, trackingBodySchema);
+    return body.ok ? handle(c, () => collector.setTracking(id, body.data.tracking)) : body.res;
   });
   r.put("/accounts/:accountId/auto", async (c) => {
     const id = idParam(c, "accountId");

@@ -22,7 +22,8 @@ function Numbers({ stats: { accounts, profiles, follows } }: { stats: SiteStats 
       <Section title="账号和人">
         <Rows
           rows={[
-            ["追踪的账号", accounts],
+            ["追踪的账号", accounts.tracked],
+            ["已停止追踪的", accounts.stopped],
             ["有资料的人", profiles.total],
             ["其中 X 上已查不到的", profiles.unavailable],
           ]}

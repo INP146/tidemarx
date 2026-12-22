@@ -8,6 +8,9 @@ import type { Step } from "../chain";
  *   - collect_runs 里关注专用的三列（result、snapshot、snapshot_id）搬到 follow_runs，每次采集一行。
  *   - follow_events 加以 user_id 开头的索引，查一个人在全站的事件用。
  *   - profiles 加横幅、所在地、注册时间和三个数字；已有的行是空的，下次采集或打开详情页时补上。
+ *   - handle 从 profiles、accounts 搬到 handle_observations：已有的各记一段，资料的时间是最近看到的时间，账号的是最近一次快照。
+ *   - accounts 只留追踪本身：去掉 handle 和名字（没有资料的账号，名字搬进 profiles），加 added_at、stopped_at。
+ *   - profiles 的时间统一成带毫秒的 UTC，才能按先后比较。
  * - worker.db：没有变化。
  *
  * 这一版改了表结构（schema.sql 或 collector/src/tidemarx_worker/schema.sql）就在这里写怎么把 0.1.2 的数据改过来：
@@ -75,6 +78,51 @@ export const step: Step = {
       INSERT INTO follow_runs (run_id, result, snapshot, snapshot_id)
         SELECT run_id, result, snapshot, snapshot_id FROM old_collect_runs;
       DROP TABLE old_collect_runs;
+
+      UPDATE profiles SET seen_at = strftime('%Y-%m-%dT%H:%M:%fZ', seen_at), checked_at = strftime('%Y-%m-%dT%H:%M:%fZ', checked_at);
+      CREATE TABLE handle_observations (
+        user_id       TEXT NOT NULL,
+        username      TEXT NOT NULL,
+        first_seen_at TEXT NOT NULL,
+        last_seen_at  TEXT NOT NULL,
+        PRIMARY KEY (user_id, first_seen_at)
+      );
+      INSERT INTO handle_observations (user_id, username, first_seen_at, last_seen_at)
+        SELECT user_id, username, seen_at, seen_at FROM profiles WHERE username IS NOT NULL AND seen_at IS NOT NULL;
+
+      -- 账号上的 handle 是最近一次快照时的；还没有快照的，是从当时的资料抄来的。
+      CREATE TEMP TABLE old_accounts AS
+        SELECT a.account_id, a.username, NULLIF(a.display_name, '') AS display_name,
+               COALESCE((SELECT MAX(taken_at) FROM follow_snapshots s WHERE s.account_id = a.account_id),
+                        (SELECT seen_at FROM profiles p WHERE p.user_id = a.account_id),
+                        strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) AS at
+        FROM accounts a;
+      -- 和资料里的是同一个 handle：合成一段。不是同一个：各一段；时间完全一样时以资料为准。
+      UPDATE handle_observations SET
+          first_seen_at = MIN(first_seen_at, (SELECT at FROM temp.old_accounts o WHERE o.account_id = user_id)),
+          last_seen_at = MAX(last_seen_at, (SELECT at FROM temp.old_accounts o WHERE o.account_id = user_id))
+        WHERE EXISTS (SELECT 1 FROM temp.old_accounts o WHERE o.account_id = user_id AND o.username = handle_observations.username COLLATE NOCASE);
+      INSERT OR IGNORE INTO handle_observations (user_id, username, first_seen_at, last_seen_at)
+        SELECT account_id, username, at, at FROM temp.old_accounts o
+        WHERE NOT EXISTS (SELECT 1 FROM handle_observations h WHERE h.user_id = o.account_id AND h.username = o.username COLLATE NOCASE);
+      CREATE INDEX handle_observations_by_username ON handle_observations (username COLLATE NOCASE, last_seen_at);
+
+      INSERT INTO profiles (user_id, display_name, status, checked_at)
+        SELECT account_id, display_name, 'ok', at FROM temp.old_accounts WHERE true
+        ON CONFLICT (user_id) DO UPDATE SET display_name = COALESCE(display_name, excluded.display_name);
+      DROP TABLE temp.old_accounts;
+
+      ALTER TABLE profiles DROP COLUMN username;
+      ALTER TABLE accounts DROP COLUMN username;
+      ALTER TABLE accounts DROP COLUMN display_name;
+      ALTER TABLE accounts ADD COLUMN added_at TEXT;
+      ALTER TABLE accounts ADD COLUMN stopped_at TEXT;
+      UPDATE accounts SET added_at = (
+        SELECT MIN(at) FROM (
+          SELECT MIN(imported_at) AS at FROM follow_snapshots s WHERE s.account_id = accounts.account_id
+          UNION ALL SELECT MIN(started_at) FROM collect_runs r WHERE r.account_id = accounts.account_id
+        )
+      );
     `);
   },
 };

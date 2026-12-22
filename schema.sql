@@ -4,9 +4,9 @@
 
 -- 被追踪的账号，各类数据（关注，以后有帖子）共用：导入归档时写入，或者按 handle 添加（这时哪一类都还没有数据）。
 CREATE TABLE accounts (
-  account_id   TEXT PRIMARY KEY,            -- X 的用户 ID，超过 2^53，按字符串存
-  username     TEXT NOT NULL,
-  display_name TEXT NOT NULL
+  account_id TEXT PRIMARY KEY,              -- X 的用户 ID，超过 2^53，按字符串存。他叫什么在 profiles 和 handle_observations，这里不另存
+  added_at   TEXT,                          -- 开始追踪的时间；0.1.2 以前没记，取最早的导入或采集，都没有为空
+  stopped_at TEXT                           -- 停止追踪的时间：数据留着，不再采集；还在追踪为空
 );
 
 -- ---- 关注：follower / following 的变化 ----
@@ -83,19 +83,31 @@ CREATE TABLE follow_runs (
   snapshot_id INTEGER REFERENCES follow_snapshots(snapshot_id) -- 写入了哪次快照；没写入为空
 );
 
--- 用户的资料（名字、头像、简介），以用户 ID 为主键，只存最近一次看到的，直接覆盖，不参与比对。
--- 来源：采集时列表接口顺带返回的；页面上缺资料的 ID 交给 worker 的小号池逐个查。设计见 docs/architecture.md「名字、头像等资料」。
+-- 谁在什么时候被看到用哪个 handle。人和 handle 是多对多的：会改名，放弃的 handle 会被别人拿走，所以 handle 从不当作身份。
+-- 每行是连续看到同一个 handle 的一段；一个人的各段不重叠，最晚的一段就是他现在的 handle。规则见 src/server/handles.ts。
+CREATE TABLE handle_observations (
+  user_id       TEXT NOT NULL,
+  username      TEXT NOT NULL,
+  first_seen_at TEXT NOT NULL,              -- 改名发生在上一段的 last_seen_at 和这一段的 first_seen_at 之间
+  last_seen_at  TEXT NOT NULL,
+  PRIMARY KEY (user_id, first_seen_at)
+);
+
+CREATE INDEX handle_observations_by_username ON handle_observations (username COLLATE NOCASE, last_seen_at);
+
+-- 用户的资料（名字、头像、简介），以用户 ID 为主键，只存最近一次看到的，不参与比对。handle 不在这里，见上一张表。
+-- 来源：采集时列表接口顺带返回的；页面上缺资料的 ID 交给 worker 的小号池逐个查；归档只给出账号自己的 handle 和名字（不完整的资料）。
+-- 设计见 docs/architecture.md「名字、头像等资料」。
 CREATE TABLE profiles (
   user_id      TEXT PRIMARY KEY,
-  username     TEXT,                        -- 最近一次看到的资料；从没查到过时为空
-  display_name TEXT,
+  display_name TEXT,                        -- 最近一次看到的资料；从没查到过时为空
   avatar_url   TEXT,                        -- pbs.twimg.com 的地址，浏览器直接加载
   protected    INTEGER NOT NULL DEFAULT 0,  -- 锁推
   description  TEXT,                        -- 简介原文，链接是 t.co 短链
   description_links TEXT,                   -- 简介里短链对应的原地址和显示文字，JSON：[{shortUrl, url, display}]
   verified     TEXT CHECK (verified IN ('blue', 'business', 'government')), -- 认证标记：蓝标、金标（机构）、灰标（政府）；没有为空
   status       TEXT NOT NULL CHECK (status IN ('ok', 'unavailable')), -- unavailable：X 上查不到（注销、被封或不存在），资料保留上次看到的
-  seen_at      TEXT,                        -- 最近一次拿到资料的时间
+  seen_at      TEXT,                        -- 最近一次拿到完整资料的时间；空而 status 是 ok：只知道 handle 和名字，还没查过
   checked_at   TEXT NOT NULL,               -- 最近一次看到或查过（查不到也算）；据此决定要不要重查
   -- 以下是详情页要的，0.1.2 以后才有：之前存下的资料这几项是空的，followers_count 为空就是还没拿到过。
   banner_url      TEXT,                     -- 横幅，X 给的原地址，不带尺寸；没有为空

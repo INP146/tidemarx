@@ -18,7 +18,7 @@ import { Deltas, KIND_LABEL } from "../../components";
 import { formatCount, formatDate, formatTime } from "../../format";
 import { AccountAvatar, AccountName } from "../../profiles";
 import { timeZoneLabel } from "../../timeZone";
-import { DeleteAccountDialog } from "./deleteAccountDialog";
+import { UntrackDialog } from "./untrackDialog";
 import { ChoiceSelect, Notice } from "./parts";
 
 const INTERVAL_ITEMS = COLLECT_INTERVALS.map((h) => ({ value: h, label: `每 ${h} 小时` }));
@@ -58,7 +58,7 @@ export function AutoCollectRow(props: {
   const { account, auto, login, alts, workerUp, reload } = props;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  const [untracking, setUntracking] = useState(false);
   const enabled = auto.phase.kind !== "off";
 
   const run = async (action: () => Promise<unknown>) => {
@@ -135,7 +135,7 @@ export function AutoCollectRow(props: {
           >
             <Switch.Thumb className="x-switch-thumb" />
           </Switch.Root>
-          {/* 不再追踪是少用、删了就没了的操作，收进菜单，再经确认对话框。只有还没有快照的账号能删。 */}
+          {/* 停止追踪少用，收进菜单，再经确认对话框。还没有快照的账号直接删掉，有的留着数据。 */}
           <Menu.Root>
             <Menu.Trigger className="x-icon-button" aria-label={`@${account.username} 的更多操作`} disabled={busy}>
               <FiMoreHorizontal />
@@ -143,15 +143,9 @@ export function AutoCollectRow(props: {
             <Menu.Portal>
               <Menu.Positioner className="x-overview-select-positioner" align="end" sideOffset={4}>
                 <Menu.Popup className="x-overview-select-popup x-overview-select-list">
-                  {account.snapshots === 0 ? (
-                    <Menu.Item className="x-overview-select-item x-text-danger" onClick={() => setDeleting(true)}>
-                      不再追踪
-                    </Menu.Item>
-                  ) : (
-                    <Menu.Item className="x-overview-select-item" disabled>
-                      已经有快照，不能在这里删除
-                    </Menu.Item>
-                  )}
+                  <Menu.Item className="x-overview-select-item x-text-danger" onClick={() => setUntracking(true)}>
+                    停止追踪
+                  </Menu.Item>
                 </Menu.Popup>
               </Menu.Positioner>
             </Menu.Portal>
@@ -174,12 +168,12 @@ export function AutoCollectRow(props: {
         </div>
       )}
       {error && <p className="x-form-error">{error}</p>}
-      <DeleteAccountDialog
+      <UntrackDialog
         account={account}
-        open={deleting}
-        onOpenChange={setDeleting}
+        open={untracking}
+        onOpenChange={setUntracking}
         onDone={() => {
-          setDeleting(false);
+          setUntracking(false);
           reload();
         }}
       />

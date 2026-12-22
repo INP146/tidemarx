@@ -133,7 +133,7 @@ it("notices data that an upgrade lost", async () => {
   const dir = path.join(tmp, "fixture");
   await writeFixture(dir);
   const db = new Database(path.join(dir, FIXTURE_DB));
-  db.exec("DELETE FROM profiles WHERE username = 'fixture_follower'");
+  db.exec("DELETE FROM profiles WHERE user_id = (SELECT user_id FROM handle_observations WHERE username = 'fixture_follower')");
   db.close();
   await expect(upgradeAndVerify(dir, currentLabel())).rejects.toThrow();
 });

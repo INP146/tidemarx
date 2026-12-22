@@ -118,8 +118,10 @@ function SettingsBody({ accounts, overview, reload }: { accounts: AccountSummary
   };
   const selfLoginOf = (accountId: string) => overview.logins.find((l) => l.role.kind === "self" && l.role.accountId === accountId);
   const alts = overview.logins.filter((l) => l.role.kind === "alt");
+  // 停止追踪的账号不再采集，在“账号”页里恢复。
+  const tracked = accounts.filter((a) => a.stoppedAt === null);
   // 还没有自己采集账号的被追踪账号，添加时可以选它们。
-  const selfCandidates = accounts.filter((a) => !selfLoginOf(a.id));
+  const selfCandidates = tracked.filter((a) => !selfLoginOf(a.id));
 
   return (
     <>
@@ -143,11 +145,11 @@ function SettingsBody({ accounts, overview, reload }: { accounts: AccountSummary
           默认用小号拉，被追踪的账号自己不发任何请求；小号看不到锁推账号的列表，锁推账号要改成用它自己的号（遇到锁推时这次会跳过）。
           公开账号（包括你自己的）用“追踪账号”按 handle 添加，第一次采集就是起点。关闭时只能靠手动导入归档，两份之间隔得久，中间关注了又取关的人看不到。默认关闭。
         </p>
-        {accounts.length === 0 ? (
+        {tracked.length === 0 ? (
           <Empty>还没有被追踪的账号。用“追踪账号”按 handle 添加一个公开账号，或者导入自己的归档。</Empty>
         ) : (
           <div className="x-list">
-            {accounts.map((a) => {
+            {tracked.map((a) => {
               const auto = overview.autoCollect.find((x) => x.accountId === a.id);
               return auto ? (
                 <AutoCollectRow key={a.id} account={a} auto={auto} login={selfLoginOf(a.id)} alts={alts} workerUp={workerUp} reload={reloadAll} />

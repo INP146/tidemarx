@@ -14,7 +14,7 @@ const snap = (id: string, d: number, followers: string[], following: string[] = 
   importSnapshot(db, { account: { id, username: `u${id}`, displayName: "" }, takenAt: day(d), followers, following }, "archive");
 
 it("starts empty", () => {
-  expect(siteStats(db)).toEqual({ accounts: 0, profiles: { total: 0, unavailable: 0 }, follows: { accounts: 0, snapshots: 0, people: 0, followed: 0, unfollowed: 0 } });
+  expect(siteStats(db)).toEqual({ accounts: { tracked: 0, stopped: 0 }, profiles: { total: 0, unavailable: 0 }, follows: { accounts: 0, snapshots: 0, people: 0, followed: 0, unfollowed: 0 } });
   expect(followNotices(db)).toEqual([]);
 });
 
@@ -34,5 +34,5 @@ it("lists snapshots with changes across accounts and counts the whole site", () 
       follower: { gained: 2, lost: 1 }, following: { gained: 1, lost: 0 },
     },
   ]);
-  expect(siteStats(db)).toMatchObject({ accounts: 2, follows: { accounts: 2, snapshots: 5, people: 4, followed: 3, unfollowed: 2 } });
+  expect(siteStats(db)).toMatchObject({ accounts: { tracked: 2, stopped: 0 }, profiles: { total: 0 }, follows: { accounts: 2, snapshots: 5, people: 4, followed: 3, unfollowed: 2 } });
 });

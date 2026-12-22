@@ -1,5 +1,5 @@
 import { type AutoCollect, COLLECT_INTERVALS, COLLECT_JITTERS, type CollectVia } from "../shared/collector";
-import { accountExists } from "./accounts";
+import { accountExists, isTracked } from "./accounts";
 import type { DB } from "./db";
 import { createPoolQueue } from "./poolQueue";
 import { alignedRunAt, nextRunAt } from "./schedule";
@@ -129,6 +129,11 @@ export function createCollecting(db: DB, worker: WorkerClient, options: Collecto
 
     requireAccount(accountId: string): void {
       if (!accountExists(db, accountId)) throw new CollectorError(404, "not-found", `没有这个账号：${accountId}`);
+    },
+
+    /** 停止追踪的账号不能打开自动采集。 */
+    requireTracked(accountId: string): void {
+      if (!isTracked(db, accountId)) throw new CollectorError(409, "stopped", "这个账号已经停止追踪了，先恢复追踪");
     },
 
     /** 打开自动采集、或者换池之前：这个池现在能不能用来采这个账号。 */

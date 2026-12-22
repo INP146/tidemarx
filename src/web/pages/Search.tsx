@@ -76,8 +76,8 @@ function People({ q, offset, onPage }: { q: string; offset: number; onPage: (off
         <span className="x-filter-count">共 {formatCount(page.data.total)} 人</span>
       </div>
       <div className="x-user-list">
-        {page.data.userIds.map((id) => (
-          <UserCell key={id} userId={id} />
+        {page.data.items.map(({ userId, formerHandle }) => (
+          <UserCell key={userId} userId={userId} meta={formerHandle && `曾用 @${formerHandle}`} />
         ))}
       </div>
       <Pager offset={offset} pageSize={PAGE_SIZE} total={page.data.total} onChange={onPage} />

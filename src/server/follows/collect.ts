@@ -217,6 +217,7 @@ export function createFollowCollector(db: DB, worker: WorkerClient, base: Collec
       base.requireAccount(accountId);
       const s = getSetting(accountId);
       const schedule = { via: body.via, interval_hours: body.intervalHours, jitter_percent: body.jitterPercent, align_to_day: body.alignToDay ? 1 : 0 } as const;
+      if (body.enabled) base.requireTracked(accountId);
       if (body.enabled && (s.phase === "off" || body.via !== s.via)) await base.requireSource(accountId, body.via);
       if (!body.enabled) {
         putSetting(accountId, { ...schedule, phase: "off", next_run_at: null });

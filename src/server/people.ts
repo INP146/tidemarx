@@ -5,6 +5,7 @@ import { userIdSchema } from "../shared/userId";
 import { accountSummary } from "./accountSummary";
 import type { DB } from "./db";
 import { followTimeline, hasFollowEvents } from "./follows/timeline";
+import { handleHistory, handleTakenOver } from "./handles";
 import { fail, pageQuerySchema } from "./http";
 import { getProfile, searchPeople } from "./profiles";
 
@@ -15,7 +16,7 @@ export function personSummary(db: DB, userId: string): PersonSummary | undefined
   const account = accountSummary(db, userId) ?? null;
   const hasEvents = hasFollowEvents(db, userId);
   if (!account && !hasEvents && !getProfile(db, userId)) return undefined;
-  return { userId, account, hasEvents };
+  return { userId, account, hasEvents, handles: handleHistory(db, userId), handleTakenOver: handleTakenOver(db, userId) };
 }
 
 const eventsQuerySchema = pageQuerySchema.extend({
@@ -25,7 +26,7 @@ const eventsQuerySchema = pageQuerySchema.extend({
 const searchQuerySchema = pageQuerySchema.extend({ q: z.string().max(200) });
 
 export function addPeopleRoutes(api: Hono, db: DB) {
-  /** 搜本地的人（handle、名字、简介、ID），不会去查 X。 */
+  /** 搜本地的人（handle（含曾用的）、名字、简介、ID），不会去查 X。 */
   api.get("/search/people", (c) => {
     const query = searchQuerySchema.safeParse(c.req.query());
     if (!query.success) return fail(c, 400, "bad-request", z.prettifyError(query.error));
@@ -33,7 +34,7 @@ export function addPeopleRoutes(api: Hono, db: DB) {
     let found = searchPeople(db, q, offset, limit);
     // 只有 ID、还没有资料的人（刚从归档导入的）搜不到名字，按完整的 ID 能找到。
     const id = q.trim();
-    if (found.total === 0 && userIdSchema.safeParse(id).success && personSummary(db, id)) found = { total: 1, userIds: [id] };
+    if (found.total === 0 && userIdSchema.safeParse(id).success && personSummary(db, id)) found = { total: 1, items: [{ userId: id, formerHandle: null }] };
     return c.json({ ...found, offset } satisfies PeopleSearchPage);
   });
 

@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { FiCalendar, FiExternalLink, FiMapPin, FiUsers, FiX } from "react-icons/fi";
 import { Link } from "wouter";
-import type { AccountSummary, FollowBaseline, FollowEvent, PersonEventPage, PersonSummary, UserProfile } from "../../shared/api";
+import type { AccountSummary, HandleObservation, FollowBaseline, FollowEvent, PersonEventPage, PersonSummary, UserProfile } from "../../shared/api";
 import { useApi } from "../api";
 import { Empty, ErrorBox, Header, Loading, Pager, personUrl, xUserUrl } from "../components";
 import { formatCount, formatTime, formatWindow } from "../format";
@@ -62,6 +62,7 @@ function Person({ person }: { person: PersonSummary }) {
           {name ?? <span className="num">{userId}</span>} <ProfileMarks profile={profile} />
         </h2>
         {username && <p className="muted">@{username}</p>}
+        <Handles person={person} />
         {profile?.description && <ProfileBio profile={profile} />}
         <div className="x-person-meta">
           {profile?.location && (
@@ -77,6 +78,11 @@ function Person({ person }: { person: PersonSummary }) {
           <span className="num">ID {userId}</span>
         </div>
         <Counts profile={profile} account={account} />
+        {account?.stoppedAt && (
+          <p className="x-person-note">
+            {formatTime(account.stoppedAt)} 停止追踪，不再采集。在<Link href="/accounts">账号</Link>里可以恢复。
+          </p>
+        )}
       </section>
       <nav className="x-tabs" aria-label="这个人的数据">
         <Link href={personUrl(userId, withId)} className="is-active" aria-current="page" replace>
@@ -84,6 +90,30 @@ function Person({ person }: { person: PersonSummary }) {
         </Link>
       </nav>
       <Events person={person} withId={withId} />
+    </>
+  );
+}
+
+/** 曾用的 handle（悬停看是什么时候看到的），以及现在这个 handle 可能已经不是他的了。 */
+function Handles({ person: { handles, handleTakenOver } }: { person: PersonSummary }) {
+  const [current, ...former] = handles;
+  const seen = (h: HandleObservation) =>
+    h.firstSeenAt === h.lastSeenAt ? `${formatTime(h.firstSeenAt)} 看到` : `${formatTime(h.firstSeenAt)} – ${formatTime(h.lastSeenAt)} 看到`;
+  return (
+    <>
+      {current && handleTakenOver && (
+        <p className="x-person-note">@{current.username} 后来在别人那里看到过，Ta 可能已经改名。最后一次看到 Ta 用它是在 {formatTime(current.lastSeenAt)}。</p>
+      )}
+      {former.length > 0 && (
+        <p className="x-person-note">
+          曾用{" "}
+          {former.map((h, i) => (
+            <span key={h.firstSeenAt} title={seen(h)}>
+              {i > 0 && "、"}@{h.username}
+            </span>
+          ))}
+        </p>
+      )}
     </>
   );
 }

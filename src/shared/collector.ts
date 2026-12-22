@@ -140,6 +140,10 @@ export const previewAccountBodySchema = z.object({ username: handleSchema, fromX
 export const addAccountBodySchema = z.object({ userId: userIdSchema });
 export type AddAccountBody = z.infer<typeof addAccountBodySchema>;
 
+/** PUT /api/collector/accounts/:id/tracking 的请求体：停止追踪（数据留着）或恢复。 */
+export const trackingBodySchema = z.object({ tracking: z.boolean() });
+export type TrackingBody = z.infer<typeof trackingBodySchema>;
+
 /** 按 handle 找到的人，确认追踪前给用户看。 */
 export interface AccountPreview {
   /** 资料（profile.protected：锁推，小号看不到它的列表，要用它自己的号采集）。 */
