@@ -171,7 +171,7 @@ ArchiveX 遇到连续 20 条已知的帖子就停，这有一个漏洞：增量�
 代码在 `src/server/posts/media.ts`（下载）和 `routes.ts`（访问）。
 
 - **状态就在 `post_media` 里**：每分钟查一次 `pending` 而且到点的，同时下载 2 个，一直做到没有为止。和采集账号、小号池、worker 都无关，worker 没运行也照样下载。
-- **存放**：`data/media/<帖子 ID>/<序号>.<扩展名>`，目录从 `paths.ts` 得出。先写到 `data/media/.tmp/`，核对长度、算好 sha256，再改名、改状态；启动时清空 `.tmp`。退出时打断的不算失败，下次重新下载。
+- **存放**：`data/media/<帖子 ID>/<序号>.<扩展名>`，目录从 `paths.ts` 得出，也可以用 `config.env` 的 `MEDIA_DIR` 指到别的盘上（见 `docs/install.md`“家目录”）。先写到 `data/media/.tmp/`，核对长度、算好 sha256，再改名、改状态；启动时清空 `.tmp`。退出时打断的不算失败，下次重新下载。
 - **Node 用自带的 `fetch` 流式下载**，不带任何 cookie。这不是 X 的接口请求，不经过采集账号。
 - **只下载 `https://pbs.twimg.com` 和 `https://video.twimg.com`**，重定向后也要符合：地址来自外部数据，不能让它指向内网。只收 JPEG、PNG、WebP、GIF、MP4。
 - **选哪个版本**：视频取码率最高的有效版本；图片加 `name=orig`，理由见“实测结果”。

@@ -42,11 +42,11 @@
   run/server.sock              服务的控制 socket（单实例锁、status 用）
   run/worker.sock              worker 的 socket
   logs/                        服务日志
-  config.env                   端口、更新渠道等配置，权限 600
+  config.env                   端口、更新渠道、媒体目录等配置，权限 600
 ```
 
 - 数据只在 `data/`，代码只在 `versions/`：升级、回退只动 `current`，不碰数据。
-- 对外只有 `TIDEMARX_HOME` 这一个路径设置，数据库、worker 数据、socket、日志的位置都由它推出，只在一处算（`src/server/paths.ts`）。不给单个文件留环境变量：多一个就多一种“数据库在家目录外面”的布局，`status`、`update` 的备份、`uninstall` 都得跟着考虑。开发时的家目录是仓库里的 `.dev/home/`（见“开发环境”）。
+- 对外只有 `TIDEMARX_HOME` 这一个路径设置，数据库、worker 数据、socket、日志的位置都由它推出，只在一处算（`src/server/paths.ts`）。不给单个文件留环境变量：多一个就多一种“数据库在家目录外面”的布局，`status`、`update` 的备份、`uninstall` 都得跟着考虑。唯一的例外是 `config.env` 的 `MEDIA_DIR`：图片和视频会到几百 GB，常要放到另一块盘上；它们本来就不在升级前的备份里。指定的目录要用户自己先建好，tidemarx 不新建：外接盘没插时建出来的会写到系统盘上。目录不在时下载停着，设置页说明原因，插回来自动接着下载，网页的其余部分照常用。`uninstall --purge` 不删家目录外面的媒体，只说明在哪。开发时的家目录是仓库里的 `.dev/home/`（见“开发环境”）。
 - Unix socket 的路径有长度上限（macOS 104 字节、Linux 108 字节），`TIDEMARX_HOME` 很深时启动直接报错说明，不静默截断。
 
 ## 运行时：固定版本、核对哈希、不和用户的环境混用
@@ -103,7 +103,7 @@ tidemarx uninstall          # 卸掉服务和代码；数据默认保留，--pur
   - `service start` 已经在运行就只报告网址；否则和 `restart` 走同一条路（按这个版本重写配置再加载），等它起来。
   - `status` 里有一行“后台服务”：装了没有、哪种、服务名。
 - **卸载**（`src/server/commands/uninstall.ts`）：`tidemarx uninstall` 卸掉后台服务，删掉 `current`、`versions/`、`bin/`、`tools/`、`cache/`、`run/` 和 `~/.local/bin` 里指向这里的链接（指向别处的不动）；`data/`、`logs/`、`config.env` 留着，重新安装接着用，所以不再确认。`--purge` 连家目录整个删掉（包括采集账号的 cookie），终端里要输入 `purge` 确认，不在终端里时必须加 `--yes`。删之前确认这是 tidemarx 的家目录（有 `versions/` 或 `bin/tidemarx`，并且不是用户主目录或根目录），这个家目录的服务正在前台运行时拒绝。开发环境里拒绝执行。
-- **配置 `config.env`**（`src/server/commands/config.ts`）：每行一个 `键=值`，只认 `PORT`（默认 8787）、`HOST`（默认 127.0.0.1）和 `UPDATE_CHANNEL`（更新到哪些版本：默认 `stable` 只要正式版，`prerelease` 也要预发布，见“更新与回退”），写错的键或值直接报错，同名环境变量优先。第一次 `start` 时没有这个文件就写一份全是注释的模板。改完重启服务生效。
+- **配置 `config.env`**（`src/server/commands/config.ts`）：每行一个 `键=值`，只认 `PORT`（默认 8787）、`HOST`（默认 127.0.0.1）、`UPDATE_CHANNEL`（更新到哪些版本：默认 `stable` 只要正式版，`prerelease` 也要预发布，见“更新与回退”）和 `MEDIA_DIR`（图片和视频放在哪，绝对路径，默认家目录的 `data/media`，见“家目录”），写错的键或值直接报错，同名环境变量优先。第一次 `start` 时没有这个文件就写一份全是注释的模板。改完重启服务生效。
 - **网页只监听 127.0.0.1**（`config.env` 里可改端口）。远程访问走 Cloudflare Tunnel，或公网服务器上前面放负责 HTTPS 的反向代理（Caddy 等）；生产模式的登录 cookie 带 Secure，远程只能经 HTTPS 用，在本机直接用 http 打开时例外（见 `docs/architecture.md`“登录”）。
 - **命令的输出**：颜色和符号（✓、✗、!）由 `src/server/commands/ui.ts` 统一（picocolors：输出不是终端、`NO_COLOR`、`TERM=dumb` 时自动不带颜色，被脚本 grep、写进日志时是纯文字）；`status` 是对齐的键值。交互（输密码、确认、等待动画）用 `@clack/prompts`（纯 JS，没有原生模块，Astro、Svelte 等的创建向导在用），`setup` 和 `password` 共用（`src/server/commands/prompts.ts`，问新密码的提示只有一份）；`password` 不在终端里时照旧从标准输入读第一行，脚本里能用。`uninstall --purge` 的确认仍用 readline（要输入 `purge`，不是是/否）。
 

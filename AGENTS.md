@@ -47,7 +47,7 @@
     - `start.ts`：`tidemarx start`，读环境变量（`PORT`、`HOST`）、占住控制 socket、打开数据库、带起 worker、启动 HTTP 服务和每分钟一次的定时采集（worker 就绪时才采）；生产模式下同时提供 `dist/web` 的页面。
     - `setup.ts`：`tidemarx setup`，第一次设置的引导（设密码、装成后台服务、打开浏览器；第一次安装后由安装脚本自动运行，交互用 `@clack/prompts`），见 `docs/install.md`“第一次设置”。`ui.ts`：命令输出的颜色、符号和键值对齐（picocolors，不是终端时自动去掉颜色）。`prompts.ts`：setup 和 password 共用的交互提示（问新密码、取消）。
     - `password.ts`：`tidemarx password`，在服务器上设置或重设密码。`status.ts`：`tidemarx status`。`update.ts`：`tidemarx update`（下载并运行那个版本的安装脚本，下载和核对的 `fetchInstaller` 网页上的更新也用）。`service.ts`：`tidemarx service install/uninstall/start/stop/restart`（launchd、systemd 用户服务；配置里的 `TIDEMARX_SERVICE` 让服务知道退出后会被拉起）。`uninstall.ts`：`tidemarx uninstall [--purge]`。
-    - `control.ts`：服务的控制 socket（`run/server.sock`）：同一个家目录只能运行一个服务，`status` 和安装脚本经它问运行中的服务（版本、代码目录等）。`config.ts`：家目录的 `config.env`（`PORT`、`HOST`、`UPDATE_CHANNEL`）。`releaseInfo.ts`：读发布物里的 `release.json`，也是“是不是开发环境”的唯一判断（开发环境拒绝 `update`、`service`、`uninstall`）。`version.ts`：版本号的格式（`X.Y.Z`、`X.Y.Z-rcN`）和比较，`update --version` 和发布脚本共用（类型检查也走 `tsconfig.node.json`）。
+    - `control.ts`：服务的控制 socket（`run/server.sock`）：同一个家目录只能运行一个服务，`status` 和安装脚本经它问运行中的服务（版本、代码目录等）。`config.ts`：家目录的 `config.env`（`PORT`、`HOST`、`UPDATE_CHANNEL`、`MEDIA_DIR`）。`releaseInfo.ts`：读发布物里的 `release.json`，也是“是不是开发环境”的唯一判断（开发环境拒绝 `update`、`service`、`uninstall`）。`version.ts`：版本号的格式（`X.Y.Z`、`X.Y.Z-rcN`）和比较，`update --version` 和发布脚本共用（类型检查也走 `tsconfig.node.json`）。
   - `worker/`：
     - `worker.ts`：访问 Python worker 的唯一入口和协议（zod 校验请求和响应，和 worker 的一致性见 `collector/contract/`，`workerContract.test.ts` 校验 Node 这边）；`testing/fakeWorker.ts` 是测试用的假 worker。
     - `workerProcess.ts`：启动和监视 worker 子进程：健康检查通过才算就绪、退出就按退避重启、停止时 SIGTERM 再 SIGKILL（见 `docs/install.md`“统一的命令”）。`testing/fakeWorkerProcess.mjs` 是测它用的假 worker 进程。
@@ -161,7 +161,7 @@ npm run test:worker                       # 只跑 worker
 - **只支持 macOS 和 Linux**：可以直接用 POSIX 的东西（Unix socket、信号、文件权限、符号链接），不为 Windows 写分支、兼容代码或测试。
 - **运行时版本由我们固定，开发和安装用同一份**：Node、uv 的版本和哈希只在 `runtime.env`，Python 的版本只在 `collector/.python-version`。开发环境由 `scripts/dev-setup.sh` 按它们准备在 `.dev/tools/`，不用开发者自己装的 Node、Python、uv，也不用 nvm、mise 这类版本管理器（它们会成为第二个版本来源）。
 - **开发环境和安装后是同一套**：同样的家目录布局（开发用 `.dev/home/`）、同样由 Node 带起 worker 并走 Unix socket、同样的 `tidemarx` 命令。不加“开发时例外”的分支；确实需要区别的（热重载、拒绝 `service`/`update`）集中在开发模式的一处判断里。
-- **路径只在一处算**：对外只有 `TIDEMARX_HOME`，数据库、worker 数据、socket、日志的位置都从 `src/server/paths.ts` 得出，别处不自己拼路径，也不为单个文件加环境变量。worker 不读 `TIDEMARX_HOME`，路径由 Node 用命令行参数传给它。
+- **路径只在一处算**：对外只有 `TIDEMARX_HOME`，数据库、worker 数据、socket、日志的位置都从 `src/server/paths.ts` 得出，别处不自己拼路径，也不为单个文件加环境变量。唯一的例外是图片和视频，可以用 `config.env` 的 `MEDIA_DIR` 放到别的盘上（理由见 `docs/install.md`“家目录”）。worker 不读 `TIDEMARX_HOME`，路径由 Node 用命令行参数传给它。
 - **加依赖先想安装**：
   - 原生模块（Node）和带编译扩展的包（Python）要有 macOS（arm64、x64）和 Linux（x64、arm64）的预编译包，没有就要在用户机器上编译，加之前先说明。
   - 不加需要系统级安装的依赖（数据库服务、系统包）。用户机器上的前提只有 `curl` 和 `tar`。

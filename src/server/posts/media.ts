@@ -57,6 +57,8 @@ class Paused extends Error {
 }
 
 export interface MediaOptions {
+  /** 目录是用户指定的（config.env 的 MEDIA_DIR）：不在时不新建，只等着。多半是外接盘没插，建了会写到系统盘上。 */
+  mustExist?: boolean;
   fetch?: typeof fetch;
   now?: () => string;
   freeBytes?: () => number;
@@ -78,6 +80,9 @@ export function createMedia(db: DB, dir: string, options: MediaOptions = {}) {
   let round: Promise<void> | null = null;
   let paused: string | null = null;
   let stopped = false;
+
+  /** 指定的目录现在不在：下载停着，已经下载的也看不了。 */
+  const missing = () => (options.mustExist && !fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory() ? `找不到存图片和视频的目录 ${dir}（外接盘没插？）` : null);
 
   const nextDue = db.prepare(
     `SELECT media_id, post_id, position, kind, source_url, attempts FROM post_media
@@ -178,7 +183,7 @@ export function createMedia(db: DB, dir: string, options: MediaOptions = {}) {
 
   /** 把到点的都下载一遍，同时几个。已经在做时不重复开始。 */
   function run(): void {
-    if (round || stopped) return;
+    if (round || stopped || missing()) return;
     let after = 0;
     let stop = false;
     const lane = async () => {
@@ -216,12 +221,19 @@ export function createMedia(db: DB, dir: string, options: MediaOptions = {}) {
     } catch {
       // 目录还没建：还没下载过。
     }
-    return { ...r, freeBytes: free, paused: r.pending > 0 ? paused : null };
+    return { ...r, freeBytes: free, paused: missing() ?? (r.pending > 0 ? paused : null) };
   }
 
   return {
     /** 服务启动时：上次没下载完的不要了，重新下载。 */
-    recover: () => fs.rmSync(tmp, { recursive: true, force: true }),
+    recover(): void {
+      try {
+        fs.rmSync(tmp, { recursive: true, force: true });
+      } catch (e) {
+        // 目录在外接盘上、系统没让访问时，网页的其余部分照常用。
+        console.error(`清理没下载完的图片和视频失败：${reason(e)}`);
+      }
+    },
     tick: run,
     storage,
     /** 失败的全部再试一次。 */

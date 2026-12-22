@@ -21,6 +21,12 @@ describe("parseConfig", () => {
     expect(() => parseConfig("UPDATE_CHANNEL=rc\n")).toThrow(/UPDATE_CHANNEL 应为 stable 或 prerelease/);
   });
 
+  it("reads where to keep pictures and videos, as an absolute path", () => {
+    expect(parseConfig("MEDIA_DIR=/Volumes/My Disk/media/\n").mediaDir).toBe("/Volumes/My Disk/media");
+    expect(() => parseConfig("MEDIA_DIR=~/media\n")).toThrow(/绝对路径/);
+    expect(() => parseConfig("MEDIA_DIR=\n")).toThrow(/绝对路径/);
+  });
+
   it("rejects unknown keys, malformed lines and bad values", () => {
     expect(() => parseConfig("POTR=9000\n")).toThrow(/第 1 行：不认识的键 POTR/);
     expect(() => parseConfig("# ok\nPORT\n")).toThrow(/第 2 行不是“键=值”/);

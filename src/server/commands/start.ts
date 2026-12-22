@@ -81,7 +81,7 @@ export async function start(paths: Paths): Promise<number> {
   const collector = createCollector(db, worker);
   const profiles = createProfiles(db, worker);
   collector.recoverInterrupted();
-  const media = createMedia(db, paths.media);
+  const media = createMedia(db, config.mediaDir ?? paths.media, { mustExist: config.mediaDir !== undefined });
   media.recover();
   // 每分钟看一次有没有到点要采集的账号。worker 没就绪（刚启动、正在重启）时跳过，免得白白用掉一次排期。
   const ticker = setInterval(() => {
