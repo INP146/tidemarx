@@ -4,6 +4,7 @@ import type { AccountSummary } from "../../shared/api";
 import { RightRail } from "../aside";
 import { DataChanged, errorMessage, StartTracking, uploadSnapshot, useApi } from "../api";
 import { personUrl } from "../components";
+import { ErrorBoundary } from "../errorBoundary";
 import { restoreScroll } from "../history";
 import { Accounts } from "./accountsContext";
 import { useCollapsingTopbar } from "./collapsingTopbar";
@@ -63,9 +64,18 @@ export function Shell({ onImported }: { onImported: () => void }) {
             <Sidebar importing={importing} onTrack={startTracking} />
             <MobileBars importing={importing} onTrack={startTracking} topbar={topbar} />
             <main className="x-content" ref={content}>
-              <Routes />
+              {/* 某一页出错时导航还能用，换一页就恢复。 */}
+              <ErrorBoundary resetKey={location}>
+                <Routes />
+              </ErrorBoundary>
             </main>
-            {aside ? <RightRail account={aside} onChangesPage={location.endsWith("/changes")} /> : personId && <div className="x-right-rail" />}
+            {aside ? (
+              <ErrorBoundary resetKey={location} className="x-right-rail">
+                <RightRail account={aside} onChangesPage={location.endsWith("/changes")} />
+              </ErrorBoundary>
+            ) : (
+              personId && <div className="x-right-rail" />
+            )}
           </div>
           <input
             ref={fileInput}

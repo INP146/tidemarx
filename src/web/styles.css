@@ -2450,6 +2450,51 @@ p {
   color: var(--danger);
 }
 
+/* ---- 渲染出错时的兜底（errorBoundary.tsx） ---- */
+
+.x-crash {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  width: 100%;
+  max-width: 640px;
+  padding: 24px var(--content-gutter);
+}
+
+.x-crash h2,
+.x-crash p {
+  margin: 0;
+}
+
+.x-crash-message {
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+.x-crash details {
+  width: 100%;
+  min-width: 0;
+}
+
+.x-crash summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.x-crash pre {
+  max-height: 40vh;
+  margin: 8px 0 0;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.x-crash .x-solid-button {
+  width: auto;
+}
+
 /* ---- 登录页（没有会话时代替整个外壳） ---- */
 
 .x-login {
