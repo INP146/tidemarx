@@ -312,7 +312,44 @@ for d in "$home"/tools/node-v* "$home"/tools/uv-*; do
     case " $keep_tools " in *" $d "*) ;; *) rm -rf "$d" ;; esac
 done
 
-# ---- 8. 把命令链接进 ~/.local/bin ----
+# ---- 8. 把命令链接进 ~/.local/bin，它不在 PATH 里时写进 shell 的配置 ----
+# 脚本改不了调用它的那个 shell 的 PATH，所以当前终端要用户自己执行一次 export（path_hint，放在全部输出的最后，免得被 setup 刷上去）。
+path_marker="# tidemarx 安装脚本添加：把 ~/.local/bin 放进 PATH"
+path_missing=0
+path_hint() {
+    [ "$path_missing" = 1 ] || return 0
+    say ""
+    note "当前终端还找不到 tidemarx 命令，先执行一次（或者重新登录）："
+    say "    ${c_bold}export PATH=\"\$HOME/.local/bin:\$PATH\"${c_off}"
+}
+# 往一个配置文件末尾加上 PATH；已经加过就不动。写不了时返回非零。
+add_path_to() { # 文件 语法（sh 或 fish）
+    grep -qF "$path_marker" "$1" 2>/dev/null && return 0
+    if [ "$2" = fish ]; then
+        _line='contains -- "$HOME/.local/bin" $PATH; or set -gx PATH "$HOME/.local/bin" $PATH'
+    else
+        _line='case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac'
+    fi
+    mkdir -p "$(dirname "$1")" 2>/dev/null || return 1
+    (printf '\n%s\n%s\n' "$path_marker" "$_line" >>"$1") 2>/dev/null || return 1
+    step_done "把 ~/.local/bin 加进 PATH ${c_dim}${1}${c_off}"
+}
+# 按登录 shell 选配置文件。bash 的登录 shell（SSH）和非登录 shell（桌面终端）读不同的文件，两个都写；
+# 登录时只读 .bash_profile、.bash_login、.profile 里第一个存在的，不能新建排在前面的，否则原来的就不读了。
+persist_path() {
+    case "$(basename "${SHELL:-sh}")" in
+        zsh) add_path_to "${ZDOTDIR:-$HOME}/.zshrc" sh ;;
+        fish) add_path_to "${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/tidemarx.fish" fish ;;
+        bash)
+            _login="$HOME/.profile"
+            for _f in "$HOME/.bash_profile" "$HOME/.bash_login"; do
+                [ -f "$_f" ] && _login="$_f" && break
+            done
+            add_path_to "$HOME/.bashrc" sh && add_path_to "$_login" sh
+            ;;
+        *) add_path_to "$HOME/.profile" sh ;;
+    esac
+}
 if [ "$link" = 1 ]; then
     mkdir -p "$HOME/.local/bin"
     target="$HOME/.local/bin/tidemarx"
@@ -323,7 +360,13 @@ if [ "$link" = 1 ]; then
         step_done "链接命令 ${c_dim}${target}${c_off}"
         case ":$PATH:" in
             *":$HOME/.local/bin:"*) ;;
-            *) note "$HOME/.local/bin 不在 PATH 里。把 export PATH=\"\$HOME/.local/bin:\$PATH\" 加进 shell 的配置文件（~/.zshrc、~/.bashrc），或者直接用 $home/bin/tidemarx。" ;;
+            *)
+                path_missing=1
+                # 后台服务自己运行这个脚本更新时（网页上的更新），PATH 是服务的，不代表用户的终端，不改配置。
+                if [ -z "$previous" ] || [ "$is_tty" = 1 ]; then
+                    persist_path || note "没能写进 shell 的配置文件，请自己把 ~/.local/bin 加进 PATH，或者直接用 $home/bin/tidemarx。"
+                fi
+                ;;
         esac
     fi
 fi
@@ -347,6 +390,7 @@ if [ -n "$previous" ] && [ "$previous" != "versions/$version" ]; then
     elif [ -n "$running_root" ]; then
         say "  正在运行的服务还是更新前的版本，重启后才用上 ${version}。"
     fi
+    path_hint
     exit 0
 fi
 
@@ -365,3 +409,4 @@ else
     say "  下一步：在终端里执行 ${c_bold}tidemarx setup${c_off}，设置登录密码、装成后台服务并打开网页。"
     say "  ${c_dim}也可以分别执行 tidemarx password、tidemarx service install（或 tidemarx start 在前台运行）。${c_off}"
 fi
+path_hint

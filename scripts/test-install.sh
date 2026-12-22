@@ -51,9 +51,9 @@ fail() {
     exit 1
 }
 
-# 干净的环境：只有 HOME 和系统 PATH。systemd 用户服务要的会话变量（CI 上由工作流设好）原样带过去。
+# 干净的环境：只有 HOME、SHELL（安装脚本按它选写 PATH 的配置文件）和系统 PATH。systemd 用户服务要的会话变量（CI 上由工作流设好）原样带过去。
 u() {
-    env -i HOME="${H}" PATH=/usr/bin:/bin:/usr/sbin:/sbin \
+    env -i HOME="${H}" SHELL=/bin/bash PATH=/usr/bin:/bin:/usr/sbin:/sbin \
         ${XDG_RUNTIME_DIR:+XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR}"} \
         ${DBUS_SESSION_BUS_ADDRESS:+DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS}"} \
         "$@"
@@ -146,6 +146,10 @@ step "安装 ${version_a}"
 u sh "${WORK}/a/install.sh" --from-file "${WORK}/a/tidemarx-${version_a}.tar.gz" --no-setup || fail "安装 ${version_a} 失败"
 [ "$(readlink "${XH}/current")" = "versions/${version_a}" ] || fail "current 没有指向 versions/${version_a}"
 [ "$(readlink "${H}/.local/bin/tidemarx")" = "${XH}/bin/tidemarx" ] || fail "~/.local/bin/tidemarx 没有链接到家目录里的命令"
+# 新开的终端（非登录）和 SSH 登录的 shell 都要能找到命令。
+for flags in -ic -lic; do
+    u bash "${flags}" 'command -v tidemarx' 2>/dev/null </dev/null | grep -qxF "${H}/.local/bin/tidemarx" || fail "bash ${flags} 里找不到 tidemarx 命令（PATH 没写好）"
+done
 rc=0
 xf status >/dev/null || rc=$?
 [ "${rc}" = 3 ] || fail "刚装好时 status 的退出码应为 3（没运行），实际 ${rc}"
@@ -250,6 +254,8 @@ u sh "${WORK}/b/install.sh" --from-file "${WORK}/b/tidemarx-${version_b}.tar.gz"
     fail "重新安装失败"
 }
 grep -q "下一步：在终端里执行 tidemarx setup" "${WORK}/reinstall.txt" || fail "不在终端里安装时应该提示执行 tidemarx setup"
+[ "$(grep -c "tidemarx 安装脚本添加" "${H}/.bashrc")" = 1 ] || fail "重新安装时重复往 .bashrc 里写了 PATH"
+grep -q "当前终端还找不到 tidemarx 命令" "${WORK}/reinstall.txt" || fail "没有提示当前终端怎么用上 tidemarx 命令"
 start_foreground
 check_web
 stop_foreground

@@ -19,6 +19,7 @@
   - 参数：`--version X.Y.Z` 装指定版本（预发布写成 `X.Y.Z-rcN`）；`--from-file <tarball>` 装本地构建的发布物（同目录要有 `SHA256SUMS`，安装测试用）；`--no-link` 不链接进 `~/.local/bin`；`--no-setup` 第一次安装后不进入 `tidemarx setup`；`--no-restart` 更新时不重启后台服务（网页上的更新用，见“更新与回退”）。这些参数是对外的约定：旧版本的服务和 `tidemarx update` 会运行新版本的这个脚本，以后的版本都要认它们。
   - **输出**：在终端里先打出标志（ASCII 艺术字，不带颜色），再逐步显示：每步一行，进行中是等待动画，做完换成 ✓ 和用时（超过 2 秒的）；npm、uv 等的详细输出写进临时日志，失败时打出 ✗ 和日志的最后 30 行。输出不是终端时不打标志、没有动画；设了 `NO_COLOR` 或 `TERM=dumb` 时不带颜色。只用 POSIX sh 和 `printf` 的转义，不引入别的工具。
   - **第一次安装后接着设置**：第一次安装（`current` 原来不存在）完成、输出是终端、并且能打开 `/dev/tty` 时，接着运行 `tidemarx setup`（见“第一次设置”）。`curl | sh` 时脚本的标准输入是管道，所以 setup 的输入从 `/dev/tty` 读（rustup 等安装脚本同样如此）。不满足时（CI、重定向了输出）只提示下一步执行 `tidemarx setup`。更新、重装同一个版本时不进入 setup。
+  - **PATH**：`~/.local/bin` 不在 PATH 里时，按 `$SHELL` 写进 shell 的配置文件（带标记，只写一次）：zsh 写 `.zshrc`；bash 写 `.bashrc` 和登录时读的那个（`.bash_profile`、`.bash_login`、`.profile` 里第一个存在的，都没有就建 `.profile`）；fish 写 `conf.d/tidemarx.fish`；其他写 `.profile`。脚本改不了当前终端的 PATH，所以在全部输出的最后给出要执行的 `export`。只在第一次安装或者输出是终端时写：网页上的更新由后台服务运行，它的 PATH 不代表用户的终端。`--no-link` 时不写。卸载不删这一行：`~/.local/bin` 是公用目录，别的程序可能也靠它。
 - **不做 npm、brew**：`npm i -g` 的前提是用户已有 Node，装上的东西默认用用户的 Node 跑，和“运行时由我们固定”矛盾；brew 的规矩是用它自己的 Node 和 Python。要兼得只能让它们变成“下载并运行安装脚本”的薄入口，多维护一个渠道却没有额外收益。以后真有人要，再按这种薄入口做。
 - **不做 Docker**（至少第一版）：宿主机安装已经覆盖了“装到服务器上”，多一个渠道就多一套要测的形态。以后有用户要再加，底层的家目录布局和命令可以照搬进镜像。
 - **桌面端（dmg 等）以后再说**：做法照 Hermes，Electron 窗口加载本地服务，第一次打开时调用同一个安装脚本，不另写后端。还要考虑 Apple 的签名和公证。
@@ -153,7 +154,7 @@ source scripts/dev-env.sh   # 把 .dev/tools 里的 node、npm、uv 放到 PATH 
 ### 测试
 
 - `npm run check`：类型检查 + 全部测试（含 worker 的 pytest），现在的范围不变。
-- **安装测试**（`scripts/test-install.sh`，`npm run test:install`）：构建两个版本的发布物（当前版本和补丁号加一），在干净的环境里（`env -i`，只有 HOME、系统 PATH 和一个 UTF-8 的 locale）走一遍：安装（`--no-setup`）→ `status` → `password` → 写 `config.env` → 启动，请求页面和 `/api/auth/session` → 更新（前台运行的继续用旧版本，`status` 说明；重启后用上新版本，数据还在）→ 停止 → `uninstall`（数据留着）→ 重新安装接着用（输出重定向到文件，验证不在终端里时不进入 setup、只提示）→ `uninstall --purge`。`setup` 的交互部分没有自动测试，改了它要在终端里实际走一遍。确认家目录、`current`、PATH 里的命令都按预期出现和消失。
+- **安装测试**（`scripts/test-install.sh`，`npm run test:install`）：构建两个版本的发布物（当前版本和补丁号加一），在干净的环境里（`env -i`，只有 HOME、SHELL、系统 PATH 和一个 UTF-8 的 locale）走一遍：安装（`--no-setup`）→ `status` → `password` → 写 `config.env` → 启动，请求页面和 `/api/auth/session` → 更新（前台运行的继续用旧版本，`status` 说明；重启后用上新版本，数据还在）→ 停止 → `uninstall`（数据留着）→ 重新安装接着用（输出重定向到文件，验证不在终端里时不进入 setup、只提示）→ `uninstall --purge`。`setup` 的交互部分没有自动测试，改了它要在终端里实际走一遍。确认家目录、`current`、PATH 里的命令都按预期出现和消失。
   - 本地在 `.local/try/test-install/` 下的临时 HOME 里跑，不注册后台服务。网络慢时加 `--seed-tools` 用开发环境里核对过的运行时，省掉下载（卸载后重新安装那一步仍会下载）。跳过的部分在输出里写明，不当成测过。
   - CI（`.github/workflows/validate.yml`）在 Ubuntu 和 macOS 上用 `--service` 跑：用真实的 HOME（systemd 用户服务只认用户自己的 `~/.config`），以后台服务代替前台运行，并验证更新后服务自动重启。Ubuntu 上先 `loginctl enable-linger` 让 systemd 用户实例起来。
   - 保留 locale 是有意的：`env -i` 清掉 locale 时，shell 脚本里 `$变量` 紧跟中文的问题看不出来，而真实用户的终端都是 UTF-8（安装脚本因此在最后一步失败过，见 `AGENTS.md`“已知坑”）。

@@ -35,6 +35,8 @@ curl -fsSL https://github.com/INP146/tidemarx/releases/latest/download/install.s
 
 在待安装设备上运行以上命令，装完会自动进入 `tidemarx setup`：设置网页登录密码，装成后台服务（macOS 用 launchd，Linux 用 systemd 用户服务），然后在浏览器里打开 `http://127.0.0.1:8787`。
 
+命令链接在 `~/.local/bin/tidemarx`；这个目录不在 PATH 里时，安装脚本会把它写进 shell 的配置文件（`.bashrc`、`.zshrc` 等），新开的终端直接能用。当前终端要先执行一次 `export PATH="$HOME/.local/bin:$PATH"`。
+
 常用命令：
 
 ```sh
