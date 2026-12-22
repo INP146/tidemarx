@@ -1,4 +1,4 @@
-import { type AutoCollect, COLLECT_INTERVALS, COLLECT_JITTERS, type CollectVia } from "../shared/collector";
+import { type AutoCollect, COLLECT_INTERVALS, COLLECT_JITTERS, type CollectVia, type DataKind } from "../shared/collector";
 import { accountExists, isTracked } from "./accounts";
 import type { DB } from "./db";
 import { createPoolQueue } from "./poolQueue";
@@ -8,10 +8,6 @@ import { type WorkerClient, type WorkerLogin, WorkerRejected, WorkerUnreachable 
 
 // 各类数据的自动采集共用的部分：开关和间隔（auto_collect）、采集记录（collect_runs）、小号池的排队。
 // 不知道任何一类的内容；某一类怎么采、怎么写入在它自己的目录里（follows/collect.ts），由 collector.ts 拼起来。
-
-/** 有哪几类数据（docs/modules.md）。加一类就加在这里，collector.ts 会要求给出它的采集器。 */
-export const DATA_KINDS = ["follows"] as const;
-export type DataKind = (typeof DATA_KINDS)[number];
 
 export const DEFAULT_VIA: CollectVia = "alt";
 export const DEFAULT_INTERVAL: AutoCollect["intervalHours"] = 6;
@@ -50,11 +46,11 @@ export interface RunRow {
   run_id: number;
   account_id: string;
   kind: DataKind;
-  purpose: "trial" | "scheduled";
+  purpose: "trial" | "scheduled" | "manual" | "full";
   via: CollectVia;
   started_at: string;
   finished_at: string | null;
-  outcome: "ok" | "failed" | "skipped" | null;
+  outcome: "ok" | "partial" | "failed" | "skipped" | null;
   message: string | null;
 }
 
@@ -175,7 +171,9 @@ export interface KindCollector {
   recover(): void;
   /** 到点了，采集一次。排期和“同时只有一次”由 collector.ts 管。 */
   startScheduled(accountId: string, via: CollectVia): void;
-  /** 关掉自动采集（它用的登录被删了）。 */
+  /** 定时器每次调用，在到点的采集开始之后：接着做没做完的（帖子等限流的同步、补档）。 */
+  tick?(): void;
+  /** 关掉自动采集（停止追踪，或者它用的登录被删了）。 */
   turnOff(accountId: string): void;
   /** 有没有这一类的数据：有就不能直接删账号。 */
   hasData(accountId: string): boolean;

@@ -1,0 +1,52 @@
+{
+  "$comment": "POST /posts/details 的请求体（Node → worker）：逐个查 1–10 条帖子。",
+  "valid": [
+    {
+      "accountId": "900",
+      "via": "alt",
+      "ids": [
+        "1800000000000000070"
+      ]
+    }
+  ],
+  "invalid": [
+    {
+      "why": "一条都没有",
+      "value": {
+        "accountId": "900",
+        "via": "alt",
+        "ids": []
+      }
+    },
+    {
+      "why": "超过 10 条",
+      "value": {
+        "accountId": "900",
+        "via": "alt",
+        "ids": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11"
+        ]
+      }
+    },
+    {
+      "why": "ID 不是数字",
+      "value": {
+        "accountId": "900",
+        "via": "alt",
+        "ids": [
+          "abc"
+        ]
+      }
+    }
+  ]
+}

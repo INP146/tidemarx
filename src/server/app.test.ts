@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProfilesResponse } from "../shared/api";
 import { createApi } from "./app";
 import { createAuth } from "./auth";
@@ -96,7 +96,7 @@ describe("read endpoints", () => {
 
   it("lists accounts with counts from the latest snapshot", async () => {
     expect((await get("/accounts")).body).toEqual([
-      { id: "100", username: "me", displayName: "Me", addedAt: expect.any(String), stoppedAt: null, snapshots: 2, lastTakenAt: "2026-02-01T00:00:00.000Z", followers: 2, following: 1 },
+      { id: "100", username: "me", displayName: "Me", addedAt: expect.any(String), stoppedAt: null, snapshots: 2, lastTakenAt: "2026-02-01T00:00:00.000Z", followers: 2, following: 1, posts: { stored: 0, enabled: false } },
     ]);
   });
 
@@ -202,7 +202,7 @@ describe("collector routes", () => {
   it("serves anyone the database knows about, without asking X about the rest", async () => {
     await post({ source: "archive", snapshot });
     const someone = snapshot.followers[0]!;
-    expect(await (await api.request(`/users/${someone}`)).json()).toEqual({ userId: someone, account: null, hasEvents: true, handles: [], handleTakenOver: false });
+    expect(await (await api.request(`/users/${someone}`)).json()).toEqual({ userId: someone, account: null, hasEvents: true, posts: { posts: 0, replies: 0, media: 0 }, handles: [], handleTakenOver: false });
     expect(await (await api.request("/users/100")).json()).toMatchObject({ account: { id: "100", snapshots: 1 }, hasEvents: true, handles: [{ username: snapshot.account.username }] });
     expect((await api.request("/users/999")).status).toBe(404);
     expect((await api.request("/users/abc")).status).toBe(400);
@@ -236,7 +236,8 @@ describe("collector routes", () => {
   });
 
   it("lists collection runs for the task center", async () => {
-    expect(await (await api.request("/collector/runs")).json()).toEqual([]);
+    expect(await (await api.request("/collector/runs")).json()).toEqual({ total: 0, offset: 0, items: [] });
+    expect((await api.request("/collector/runs?kind=likes")).status).toBe(400);
     expect((await api.request("/collector/runs?limit=0")).status).toBe(400);
     expect((await api.request("/collector/runs?limit=abc")).status).toBe(400);
   });
@@ -249,6 +250,22 @@ describe("collector routes", () => {
     expect((await send("PUT", "/collector/accounts/100/auto", { enabled: true, via: "alt", intervalHours: 5, jitterPercent: 15, alignToDay: false })).status).toBe(400);
     expect((await send("PUT", "/collector/accounts/100/auto", { enabled: true, via: "alt", intervalHours: 6, jitterPercent: 20, alignToDay: false })).status).toBe(400);
     expect((await send("PUT", "/collector/accounts/100/auto", { enabled: true, via: "alt", intervalHours: 6 })).status).toBe(400);
+  });
+
+  it("switches posts on with the kinds to store, and syncs on demand", async () => {
+    const what = { via: "alt", intervalHours: 6, jitterPercent: 15, alignToDay: false, originals: true, replies: false, reposts: true, media: true };
+    await post({ source: "archive", snapshot });
+    expect((await send("PUT", "/collector/accounts/100/posts", { ...what, enabled: true, replies: undefined })).status).toBe(400);
+    expect((await send("PUT", "/collector/accounts/abc/posts", { ...what, enabled: true })).status).toBe(400);
+    expect((await send("PUT", "/collector/accounts/999/posts", { ...what, enabled: true })).status).toBe(404);
+    expect((await send("PUT", "/collector/accounts/100/posts", { ...what, enabled: true })).status).toBe(409); // 没有小号
+    expect((await send("POST", "/collector/accounts/100/posts/sync", { full: false })).status).toBe(409); // 没打开
+    expect((await send("POST", "/collector/accounts/100/posts/sync", {})).status).toBe(400);
+    worker.logins = [{ ...selfLogin("900", "spare"), pool: "alt" }];
+    expect(await (await send("PUT", "/collector/accounts/100/posts", { ...what, enabled: true })).json()).toMatchObject({ enabled: true, replies: false, running: { full: false } });
+    await vi.waitFor(async () => expect(await (await api.request("/collector")).json()).toMatchObject({ posts: [{ accountId: "100", running: null, lastRun: { status: "ok" } }] }));
+    expect(await (await send("POST", "/collector/accounts/100/posts/sync", { full: true })).json()).toMatchObject({ running: { full: true } });
+    await vi.waitFor(async () => expect(await (await api.request("/collector")).json()).toMatchObject({ posts: [{ running: null }] }));
   });
 
   it("maps collector errors to status codes and messages", async () => {

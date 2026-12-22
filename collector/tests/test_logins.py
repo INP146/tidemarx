@@ -58,7 +58,7 @@ def test_reports_users_x_does_not_know(client):
 def test_refuses_a_cookie_x_rejects_and_keeps_nothing(client, logins, lookup):
     lookup.reject = WorkerError(400, "这份 cookie 登录不上")
     res = add_lookup(client)
-    assert res.status_code == 400 and res.json() == {"message": "这份 cookie 登录不上"}
+    assert res.status_code == 400 and res.json() == {"message": "这份 cookie 登录不上", "code": None}
     assert client.get("/logins").json() == []
     assert account(logins, "alt", "900") is None
 

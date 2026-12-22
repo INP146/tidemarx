@@ -6,7 +6,7 @@ import { DataChanged, errorMessage, StartTracking, uploadSnapshot, useApi } from
 import { personUrl } from "../components";
 import { ErrorBoundary } from "../errorBoundary";
 import { restoreScroll } from "../history";
-import { Accounts } from "./accountsContext";
+import { Accounts, storesPosts } from "./accountsContext";
 import { useCollapsingTopbar } from "./collapsingTopbar";
 import { ImportToast, type ImportState, readZip } from "./importArchive";
 import { MobileBars, Sidebar } from "./nav";
@@ -26,6 +26,10 @@ export function Shell({ onImported }: { onImported: () => void }) {
   const list = accounts.status === "ok" ? accounts.data : [];
   const personId = /^\/users\/([^/]+)/.exec(location)?.[1];
   const tracked = list.find((a) => a.id === personId);
+
+  // 帖子的页（首页、单帖）主栏也是 600px，右栏空着。
+  const threeColumns = personId !== undefined || location === "/" || location === "/replies" || location.startsWith("/posts/");
+  const hasPosts = list.some(storesPosts);
 
   // 还没有快照的账号（按 handle 添加、等第一次采集）没有可放进右栏的东西。
   const aside = tracked && tracked.snapshots > 0 ? tracked : undefined;
@@ -58,11 +62,11 @@ export function Shell({ onImported }: { onImported: () => void }) {
     <Accounts.Provider value={accounts}>
       <DataChanged.Provider value={onImported}>
         <StartTracking.Provider value={startTracking}>
-          {/* 详情页和账号的各页是三栏（右栏见 ../aside.tsx，没有内容可放时空着），其余是两栏；
+          {/* 详情页、账号的各页和帖子的页是三栏（右栏见 ../aside.tsx，没有内容可放时空着），其余是两栏；
               两种主区总宽一样，换页时主栏不跳。 */}
-          <div ref={shell} className={personId ? "x-shell has-aside" : "x-shell"}>
-            <Sidebar importing={importing} onTrack={startTracking} />
-            <MobileBars importing={importing} onTrack={startTracking} topbar={topbar} />
+          <div ref={shell} className={threeColumns ? "x-shell has-aside" : "x-shell"}>
+            <Sidebar importing={importing} onTrack={startTracking} hasPosts={hasPosts} />
+            <MobileBars importing={importing} onTrack={startTracking} hasPosts={hasPosts} topbar={topbar} />
             <main className="x-content" ref={content}>
               {/* 某一页出错时导航还能用，换一页就恢复。 */}
               <ErrorBoundary resetKey={location}>
@@ -74,7 +78,7 @@ export function Shell({ onImported }: { onImported: () => void }) {
                 <RightRail account={aside} onChangesPage={location.endsWith("/changes")} />
               </ErrorBoundary>
             ) : (
-              personId && <div className="x-right-rail" />
+              threeColumns && <div className="x-right-rail" />
             )}
           </div>
           <input
@@ -95,7 +99,7 @@ export function Shell({ onImported }: { onImported: () => void }) {
             onAdded={(account) => {
               setTracking(false);
               onImported();
-              // 从设置页添加的留在设置页，接着打开它的自动采集；别处添加的去它的详情页。
+              // 从设置页添加的留在设置页，接着设置它的采集；别处添加的去它的详情页。
               if (location !== "/settings") navigate(personUrl(account.id));
             }}
           />

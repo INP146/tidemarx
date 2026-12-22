@@ -20,11 +20,13 @@ import { type RawResponse, sendOverSocket } from "../unixHttp";
 //   POST   /follows/collect                   { accountId, via: "alt" | "self" } → 202 { jobId }（在后台拉；不能采时当场返回错误）
 //   GET    /follows/collect/:jobId            → { status: "running", startedAt, progress } | { status: "done", result } | { status: "failed", message, code }
 //                                        （code 为 "protected"：对方锁推，小号看不到它的列表）
+//   POST   /posts/timeline             { accountId, via, cursor } → { page, cursor, retryAt }（时间线的一页；对方锁推时 409，code 为 "protected"）
+//   POST   /posts/details              { accountId, via, ids }（1–10 个）→ { posts, profiles, unavailable, failed, deferred, retryAt }（逐个查单帖）
 //
-// 采集为什么是后台任务：拉大账号加上等限流可能要几个小时，HTTP 请求等响应头一般只等几分钟，
+// 帖子一次只拉一页、限流时立刻返回，不用后台任务。关注的采集为什么是后台任务：拉大账号加上等限流可能要几个小时，HTTP 请求等响应头一般只等几分钟，
 // 一个挂几个小时的请求也经不起任何一边重启。httpWorker.collect 发起后轮询，对调用方仍是“给账号、拿列表”。
 //
-// 出错时返回 4xx/5xx 和 { message }，message 是给用户看的中文。
+// 出错时返回 4xx/5xx 和 { message, code }，message 是给用户看的中文，code 多数时候为 null。
 
 const isoSchema = z.iso.datetime({ offset: true });
 
@@ -88,7 +90,7 @@ export const collectResultSchema = z.object({
 export type CollectResult = z.infer<typeof collectResultSchema>;
 
 /** 出错时的响应。 */
-export const workerErrorSchema = z.object({ message: z.string().min(1) });
+export const workerErrorSchema = z.object({ message: z.string().min(1), code: z.enum(["protected"]).nullable() });
 
 const cookiesRequestSchema = z.strictObject(xCookiesSchema.shape);
 
@@ -143,6 +145,82 @@ export const replaceCookiesRequestSchema = z.strictObject({ cookies: cookiesRequ
 export const setProxyRequestSchema = z.strictObject({ proxy: proxySchema.nullable() });
 export const collectRequestSchema = z.strictObject({ accountId: userIdSchema, via: z.enum(["alt", "self"]) satisfies z.ZodType<CollectVia> });
 
+// ---- 帖子（docs/posts.md）。帖子 ID 和用户 ID 格式一样，都用 userIdSchema ----
+
+const postIdSchema = userIdSchema;
+const linkSchema = z.object({ shortUrl: z.string().min(1), url: z.string().min(1), display: z.string().min(1) });
+
+/** 帖子自己的一个媒体。url 是要下载的那个版本：视频是码率最高的，图片是原地址（下载时加 name=orig）。 */
+export const workerMediaSchema = z.object({
+  xMediaId: z.string().nullable(),
+  kind: z.enum(["photo", "video", "gif"]),
+  url: z.string().min(1),
+  altText: z.string().nullable(),
+  width: z.number().int().min(0).nullable(),
+  height: z.number().int().min(0).nullable(),
+});
+
+/** 一条有自己内容的帖子（转发不算）。可以既是回复又带引用。 */
+export const workerPostSchema = z.object({
+  id: postIdSchema,
+  authorId: userIdSchema,
+  replyToId: postIdSchema.nullable(),
+  replyToUserId: userIdSchema.nullable(),
+  quotedId: postIdSchema.nullable(),
+  text: z.string(),
+  links: z.array(linkSchema),
+  postedAt: isoSchema,
+  media: z.array(workerMediaSchema),
+  /** 直接作为条目拿到的；false 是嵌在转发、引用里带出来的，可能缺字段。 */
+  direct: z.boolean(),
+  /** twscrape 解析后的完整数据，JSON 字符串。里面的 ID 是超过 2^53 的数字，不要直接 JSON.parse 后用。 */
+  payload: z.string().min(1),
+});
+export type WorkerPost = z.infer<typeof workerPostSchema>;
+
+/** 时间线上的一条。转发的 id 是转发自己的 ID，postId 是原帖。pinned：只因为置顶才出现在这一页。 */
+export const timelineItemSchema = z.object({
+  id: postIdSchema,
+  kind: z.enum(["post", "repost"]),
+  postId: postIdSchema,
+  at: isoSchema,
+  pinned: z.boolean(),
+});
+
+export const GAP_REASONS = ["collapsed", "parse", "repost"] as const;
+export const timelinePageSchema = z.object({
+  items: z.array(timelineItemSchema),
+  posts: z.array(workerPostSchema),
+  profiles: z.array(workerProfileSchema),
+  /** 提到、但没拿到内容的帖子。 */
+  missing: z.array(z.object({ id: postIdSchema, reason: z.enum(GAP_REASONS) })),
+});
+export type TimelinePage = z.infer<typeof timelinePageSchema>;
+
+/** retryAt 有值：小号都在限流，这次没拉成。否则 cursor 为 null 就是翻到头了（page 也可能为 null）。 */
+export const timelineResultSchema = z.object({
+  page: timelinePageSchema.nullable(),
+  cursor: z.string().min(1).nullable(),
+  retryAt: isoSchema.nullable(),
+});
+export type TimelineResult = z.infer<typeof timelineResultSchema>;
+
+export const postDetailsResultSchema = z.object({
+  posts: z.array(workerPostSchema),
+  profiles: z.array(workerProfileSchema),
+  /** X 明确说看不到的；别的查不到都在 failed 里。 */
+  unavailable: z.array(postIdSchema),
+  failed: z.array(z.object({ id: postIdSchema, message: z.string().min(1) })),
+  deferred: z.array(postIdSchema),
+  retryAt: isoSchema.nullable(),
+});
+export type PostDetailsResult = z.infer<typeof postDetailsResultSchema>;
+
+const viaSchema = z.enum(["alt", "self"]) satisfies z.ZodType<CollectVia>;
+export const timelineRequestSchema = z.strictObject({ accountId: userIdSchema, via: viaSchema, cursor: z.string().min(1).nullable() });
+export const DETAILS_BATCH = 10;
+export const postDetailsRequestSchema = z.strictObject({ accountId: userIdSchema, via: viaSchema, ids: z.array(postIdSchema).min(1).max(DETAILS_BATCH) });
+
 export interface WorkerClient {
   health(): Promise<{ twscrapeVersion: string }>;
   listLogins(): Promise<WorkerLogin[]>;
@@ -156,6 +234,10 @@ export interface WorkerClient {
   userByHandle(username: string): Promise<UserByHandleResult>;
   /** 用 via 指定的池拉一次列表，期间每次查到新进度就调用 onProgress。worker 那边失败时抛 WorkerRejected（对方锁推时 code 为 "protected"）。 */
   collect(accountId: string, via: CollectVia, onProgress?: (p: CollectProgress) => void): Promise<CollectResult>;
+  /** 拉时间线的一页。cursor 是上一页给的，null 从最新的开始。 */
+  timeline(accountId: string, via: CollectVia, cursor: string | null): Promise<TimelineResult>;
+  /** 逐个查单帖（最多 DETAILS_BATCH 条）。 */
+  postDetails(accountId: string, via: CollectVia, ids: string[]): Promise<PostDetailsResult>;
 }
 
 /** 连不上 worker（没运行、超时）。 */
@@ -166,7 +248,7 @@ export class WorkerUnreachable extends Error {
   }
 }
 
-/** worker 拒绝了请求（cookie 无效、登录的不是这个号、被限流等），message 直接给用户看。code 只在采集失败时可能有。 */
+/** worker 拒绝了请求（cookie 无效、登录的不是这个号、被限流等），message 直接给用户看。code 为 "protected"：对方锁推，小号看不到。 */
 export class WorkerRejected extends Error {
   constructor(
     readonly status: number,
@@ -181,6 +263,8 @@ export class WorkerRejected extends Error {
 const onlyCookies = ({ authToken, ct0 }: XCookies): XCookies => ({ authToken, ct0 });
 
 const SHORT_TIMEOUT_MS = 30_000;
+/** 比 worker 自己的上限（posts.py 的 TIMEOUT_S，90 秒）长，再留出排在另一个请求后面的时间。 */
+const POSTS_TIMEOUT_MS = 200_000;
 
 export interface HttpWorkerOptions {
   /** 查采集进度的间隔。 */
@@ -221,7 +305,7 @@ export function httpWorker(socketPath: string, options: HttpWorkerOptions = {}):
     })();
     if (res.status < 200 || res.status >= 300) {
       const error = workerErrorSchema.safeParse(json);
-      throw new WorkerRejected(res.status, error.success ? error.data.message : `采集服务返回了错误（HTTP ${res.status}）。`);
+      throw new WorkerRejected(res.status, error.success ? error.data.message : `采集服务返回了错误（HTTP ${res.status}）。`, error.success ? error.data.code : null);
     }
     const parsed = schema.safeParse(json);
     if (!parsed.success) throw new Error(`采集服务返回的数据格式不对（${method} ${path}）：${z.prettifyError(parsed.error)}`);
@@ -260,5 +344,9 @@ export function httpWorker(socketPath: string, options: HttpWorkerOptions = {}):
         onProgress?.(job.progress);
       }
     },
+    timeline: (accountId, via, cursor) =>
+      call("POST", "/posts/timeline", timelineResultSchema, timelineRequestSchema.parse({ accountId, via, cursor }), POSTS_TIMEOUT_MS),
+    postDetails: (accountId, via, ids) =>
+      call("POST", "/posts/details", postDetailsResultSchema, postDetailsRequestSchema.parse({ accountId, via, ids }), POSTS_TIMEOUT_MS),
   };
 }

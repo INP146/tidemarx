@@ -213,7 +213,7 @@ export function SortMenu<T extends string>(props: { options: readonly { value: T
 }
 
 /** 菜单里的一行勾选项：文字在左，方框在右（同 X）。真的 input 透明地盖满整行，键盘和读屏照常可用。 */
-function Checkbox(o: FilterOption) {
+export function Checkbox(o: FilterOption) {
   return (
     <label className={o.disabled ? "x-check is-disabled" : "x-check"}>
       <span className="x-check-text">

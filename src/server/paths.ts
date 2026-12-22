@@ -13,6 +13,8 @@ export interface Paths {
   workerData: string;
   /** worker 的采集账号登记。由 worker 新建（文件名和 collector/src/tidemarx_worker/logins.py 一致），由 Node 在启动 worker 前迁移。 */
   workerDb: string;
+  /** 下载的图片和视频（src/server/posts/media.ts）。不在升级前的备份里。 */
+  media: string;
   /** 升级数据前的备份（src/server/migrations/migrate.ts）。 */
   backups: string;
   /** worker 监听的 Unix socket，所在目录只有本用户能进。 */
@@ -63,6 +65,7 @@ export function homePaths(home: string): Paths {
     db: path.join(home, "data", "tidemarx.sqlite"),
     workerData: path.join(home, "data", "worker"),
     workerDb: path.join(home, "data", "worker", "worker.db"),
+    media: path.join(home, "data", "media"),
     backups: path.join(home, "data", "backups"),
     workerSocket: path.join(home, "run", "worker.sock"),
     serverSocket: path.join(home, "run", "server.sock"),

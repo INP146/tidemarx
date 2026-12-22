@@ -1,7 +1,7 @@
 """HTTP 接口。协议以 src/server/worker/worker.ts 为准，模型在 protocol.py；出错时返回 4xx/5xx 和 {message}（给用户看的中文）。"""
 
 from importlib.metadata import version
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Body, FastAPI, Path, Request
 from fastapi.exceptions import RequestValidationError
@@ -11,6 +11,7 @@ from .errors import WorkerError
 from .jobs import Jobs
 from .lookup import Lookup
 from .logins import Logins
+from .posts import Posts
 from .protocol import (
     AddLoginRequest,
     CollectJob,
@@ -21,8 +22,12 @@ from .protocol import (
     Login,
     LookupRequest,
     LookupResult,
+    PostDetailsRequest,
+    PostDetailsResult,
     ReplaceCookiesRequest,
     SetProxyRequest,
+    TimelineRequest,
+    TimelineResult,
     UserByHandleRequest,
     UserByHandleResult,
 )
@@ -31,16 +36,16 @@ UserIdPath = Annotated[str, Path(pattern=r"^[1-9][0-9]{0,19}$")]
 JobIdPath = Annotated[str, Path(pattern=r"^[0-9a-f]{32}$")]
 
 
-def _error(status: int, message: str) -> JSONResponse:
-    return JSONResponse(ErrorBody(message=message).model_dump(mode="json"), status_code=status)
+def _error(status: int, message: str, code: Literal["protected"] | None = None) -> JSONResponse:
+    return JSONResponse(ErrorBody(message=message, code=code).model_dump(mode="json"), status_code=status)
 
 
-def create_app(logins: Logins, jobs: Jobs, lookup: Lookup) -> FastAPI:
+def create_app(logins: Logins, jobs: Jobs, lookup: Lookup, posts: Posts) -> FastAPI:
     app = FastAPI(title="tidemarx worker", docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.exception_handler(WorkerError)
     async def worker_error(_: Request, e: WorkerError) -> JSONResponse:
-        return _error(e.status, e.message)
+        return _error(e.status, e.message, e.code)
 
     @app.exception_handler(RequestValidationError)
     async def bad_request(_: Request, e: RequestValidationError) -> JSONResponse:
@@ -90,5 +95,14 @@ def create_app(logins: Logins, jobs: Jobs, lookup: Lookup) -> FastAPI:
     @app.get("/follows/collect/{job_id}")
     async def get_collect(job_id: JobIdPath) -> CollectJob:
         return jobs.get(job_id)
+
+    # 帖子一次只拉一页、限流时立刻返回，不会挂很久，所以不用后台任务（见 posts.py）。
+    @app.post("/posts/timeline")
+    async def timeline(req: TimelineRequest) -> TimelineResult:
+        return await posts.timeline(req.account_id, req.via, req.cursor)
+
+    @app.post("/posts/details")
+    async def post_details(req: PostDetailsRequest) -> PostDetailsResult:
+        return await posts.details(req.account_id, req.via, req.ids)
 
     return app

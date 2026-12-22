@@ -22,6 +22,7 @@ it("puts everything under the home directory", () => {
     db: "/srv/xf/data/tidemarx.sqlite",
     workerData: "/srv/xf/data/worker",
     workerDb: "/srv/xf/data/worker/worker.db",
+    media: "/srv/xf/data/media",
     backups: "/srv/xf/data/backups",
     workerSocket: "/srv/xf/run/worker.sock",
     serverSocket: "/srv/xf/run/server.sock",

@@ -97,7 +97,7 @@ describe("overview", () => {
   it("lists every tracked account as off by default", async () => {
     const o = await collector.overview();
     expect(o.worker).toEqual({ status: "ok", twscrapeVersion: "0.21.1" });
-    expect(o.autoCollect).toEqual([{ accountId: ME, via: "alt", intervalHours: 6, jitterPercent: 15, alignToDay: false, phase: { kind: "off" }, lastRun: null }]);
+    expect(o.autoCollect).toEqual([{ accountId: ME, running: false, via: "alt", intervalHours: 6, jitterPercent: 15, alignToDay: false, phase: { kind: "off" }, lastRun: null }]);
   });
 
   it("still answers when the worker is down", async () => {
@@ -369,6 +369,8 @@ describe("task center", () => {
       purpose: "trial",
       via: "self",
       startedAt: "2026-02-01T00:00:00.000Z",
+      latest: true,
+      kind: "follows",
       state: { status: "running", queued: false, progress: { phase: "followers", followers: 2, following: 0, reported: { followers: 3, following: 1 }, updatedAt: "2026-02-01T00:00:05.000Z" } },
     });
 
@@ -395,6 +397,31 @@ describe("task center", () => {
     expect(runs.map((r) => r.purpose)).toEqual(["scheduled", "trial"]);
     expect(runs[0]!.state).toMatchObject({ status: "failed", message: expect.stringContaining("连不上"), result: null, written: false });
     expect(collector.runs(1)).toHaveLength(1);
+  });
+
+  it("filters by failure, pages, and says which run is the latest of its account", async () => {
+    worker.collectFor.set(ME, fetched("2026-02-01T00:00:00.000Z", ["3", "2", "1"], ["5"]));
+    await enable();
+    await collector.settled();
+    collector.confirmTrial(ME);
+    clock = new Date("2026-02-01T01:00:00.000Z");
+    worker.down = true;
+    collector.collectNow(ME); // 不等到点
+    await collector.settled();
+    expect((await autoOf()).phase).toEqual({ kind: "on", nextRunAt: "2026-02-01T07:00:00.000Z" });
+    expect(collector.runs(10).map((r) => r.latest)).toEqual([true, false]);
+    expect(collector.countRuns()).toBe(2);
+    expect(collector.runs(10, 0, { failed: true }).map((r) => r.purpose)).toEqual(["scheduled"]);
+    expect(collector.countRuns({ failed: true })).toBe(1);
+    expect(collector.runs(10, 1).map((r) => r.purpose)).toEqual(["trial"]);
+    expect(collector.countRuns({ kind: "posts" })).toBe(0);
+  });
+
+  it("only collects on demand once collecting is switched on and confirmed", async () => {
+    expect(() => collector.collectNow(ME)).toThrow("先打开");
+    await enable();
+    expect(() => collector.collectNow(ME)).toThrow("先打开");
+    await collector.settled();
   });
 
   it("marks a run cut short by a restart as failed, without stale progress", async () => {
@@ -602,7 +629,7 @@ describe("tracking a public account by handle", () => {
     await expectRejected(() => collector.addAccount(SOMEONE), "not-looked-up");
     await collector.previewAccount("someone");
     const added = collector.addAccount(SOMEONE);
-    expect(added).toEqual({ id: SOMEONE, username: "Someone", displayName: "Someone", addedAt: "2026-02-01T00:00:00.000Z", stoppedAt: null, snapshots: 0, lastTakenAt: null, followers: 0, following: 0 });
+    expect(added).toEqual({ id: SOMEONE, username: "Someone", displayName: "Someone", addedAt: "2026-02-01T00:00:00.000Z", stoppedAt: null, snapshots: 0, lastTakenAt: null, followers: 0, following: 0, posts: { stored: 0, enabled: false } });
     expect(worker.byHandleCalls).toEqual(["someone"]);
     expect((await collector.previewAccount("someone")).tracked).toBe(true);
     await expectRejected(() => collector.addAccount(SOMEONE), "exists");

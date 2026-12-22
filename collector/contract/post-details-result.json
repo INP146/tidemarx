@@ -1,0 +1,291 @@
+{
+  "$comment": "POST /posts/details 的响应（worker → Node）。unavailable 只放 X 明确说看不到的；failed 以后再试；deferred 是小号都在限流、这次没查的。",
+  "valid": [
+    {
+      "posts": [
+        {
+          "id": "1800000000000000101",
+          "authorId": "900",
+          "replyToId": null,
+          "replyToUserId": null,
+          "quotedId": "1800000000000000050",
+          "text": "潮水 https://t.co/AbC123",
+          "links": [
+            {
+              "shortUrl": "https://t.co/AbC123",
+              "url": "https://example.com/tide",
+              "display": "example.com/tide"
+            }
+          ],
+          "postedAt": "2026-01-02T03:04:05Z",
+          "media": [
+            {
+              "xMediaId": "1800000000000000201",
+              "kind": "photo",
+              "url": "https://pbs.twimg.com/media/a.jpg",
+              "altText": "码头",
+              "width": 1200,
+              "height": 800
+            },
+            {
+              "xMediaId": null,
+              "kind": "video",
+              "url": "https://video.twimg.com/v/a.mp4",
+              "altText": null,
+              "width": null,
+              "height": null
+            }
+          ],
+          "direct": true,
+          "payload": "{\"id\": 1800000000000000101}"
+        },
+        {
+          "id": "1800000000000000102",
+          "authorId": "900",
+          "replyToId": "1800000000000000090",
+          "replyToUserId": "12",
+          "quotedId": null,
+          "text": "",
+          "links": [],
+          "postedAt": "2026-01-02T03:04:05Z",
+          "media": [],
+          "direct": false,
+          "payload": "{\"id\": 1800000000000000101}"
+        }
+      ],
+      "profiles": [
+        {
+          "id": "900",
+          "username": "me",
+          "displayName": "Me",
+          "avatarUrl": "https://pbs.twimg.com/profile_images/1/me_normal.jpg",
+          "protected": false,
+          "description": "写代码的。博客 https://t.co/AbC123，欢迎 @someone",
+          "descriptionLinks": [
+            {
+              "shortUrl": "https://t.co/AbC123",
+              "url": "https://example.com/blog",
+              "display": "example.com/blog"
+            }
+          ],
+          "verified": "blue",
+          "bannerUrl": "https://pbs.twimg.com/profile_banners/900/1700000000",
+          "location": "Tokyo",
+          "joinedAt": "2014-03-05T08:09:10Z",
+          "followersCount": 3,
+          "followingCount": 1,
+          "postsCount": 1234
+        }
+      ],
+      "unavailable": [
+        "1800000000000000080"
+      ],
+      "failed": [
+        {
+          "id": "1800000000000000081",
+          "message": "X 的响应里没有这条帖子的内容。"
+        }
+      ],
+      "deferred": [
+        "1800000000000000082"
+      ],
+      "retryAt": "2026-01-02T03:19:05Z"
+    },
+    {
+      "posts": [],
+      "profiles": [],
+      "unavailable": [],
+      "failed": [],
+      "deferred": [],
+      "retryAt": null
+    }
+  ],
+  "invalid": [
+    {
+      "why": "失败没有原因",
+      "value": {
+        "posts": [
+          {
+            "id": "1800000000000000101",
+            "authorId": "900",
+            "replyToId": null,
+            "replyToUserId": null,
+            "quotedId": "1800000000000000050",
+            "text": "潮水 https://t.co/AbC123",
+            "links": [
+              {
+                "shortUrl": "https://t.co/AbC123",
+                "url": "https://example.com/tide",
+                "display": "example.com/tide"
+              }
+            ],
+            "postedAt": "2026-01-02T03:04:05Z",
+            "media": [
+              {
+                "xMediaId": "1800000000000000201",
+                "kind": "photo",
+                "url": "https://pbs.twimg.com/media/a.jpg",
+                "altText": "码头",
+                "width": 1200,
+                "height": 800
+              },
+              {
+                "xMediaId": null,
+                "kind": "video",
+                "url": "https://video.twimg.com/v/a.mp4",
+                "altText": null,
+                "width": null,
+                "height": null
+              }
+            ],
+            "direct": true,
+            "payload": "{\"id\": 1800000000000000101}"
+          },
+          {
+            "id": "1800000000000000102",
+            "authorId": "900",
+            "replyToId": "1800000000000000090",
+            "replyToUserId": "12",
+            "quotedId": null,
+            "text": "",
+            "links": [],
+            "postedAt": "2026-01-02T03:04:05Z",
+            "media": [],
+            "direct": false,
+            "payload": "{\"id\": 1800000000000000101}"
+          }
+        ],
+        "profiles": [
+          {
+            "id": "900",
+            "username": "me",
+            "displayName": "Me",
+            "avatarUrl": "https://pbs.twimg.com/profile_images/1/me_normal.jpg",
+            "protected": false,
+            "description": "写代码的。博客 https://t.co/AbC123，欢迎 @someone",
+            "descriptionLinks": [
+              {
+                "shortUrl": "https://t.co/AbC123",
+                "url": "https://example.com/blog",
+                "display": "example.com/blog"
+              }
+            ],
+            "verified": "blue",
+            "bannerUrl": "https://pbs.twimg.com/profile_banners/900/1700000000",
+            "location": "Tokyo",
+            "joinedAt": "2014-03-05T08:09:10Z",
+            "followersCount": 3,
+            "followingCount": 1,
+            "postsCount": 1234
+          }
+        ],
+        "unavailable": [
+          "1800000000000000080"
+        ],
+        "failed": [
+          {
+            "id": "1",
+            "message": ""
+          }
+        ],
+        "deferred": [
+          "1800000000000000082"
+        ],
+        "retryAt": "2026-01-02T03:19:05Z"
+      }
+    },
+    {
+      "why": "时间没有时区",
+      "value": {
+        "posts": [
+          {
+            "id": "1800000000000000101",
+            "authorId": "900",
+            "replyToId": null,
+            "replyToUserId": null,
+            "quotedId": "1800000000000000050",
+            "text": "潮水 https://t.co/AbC123",
+            "links": [
+              {
+                "shortUrl": "https://t.co/AbC123",
+                "url": "https://example.com/tide",
+                "display": "example.com/tide"
+              }
+            ],
+            "postedAt": "2026-01-02T03:04:05Z",
+            "media": [
+              {
+                "xMediaId": "1800000000000000201",
+                "kind": "photo",
+                "url": "https://pbs.twimg.com/media/a.jpg",
+                "altText": "码头",
+                "width": 1200,
+                "height": 800
+              },
+              {
+                "xMediaId": null,
+                "kind": "video",
+                "url": "https://video.twimg.com/v/a.mp4",
+                "altText": null,
+                "width": null,
+                "height": null
+              }
+            ],
+            "direct": true,
+            "payload": "{\"id\": 1800000000000000101}"
+          },
+          {
+            "id": "1800000000000000102",
+            "authorId": "900",
+            "replyToId": "1800000000000000090",
+            "replyToUserId": "12",
+            "quotedId": null,
+            "text": "",
+            "links": [],
+            "postedAt": "2026-01-02T03:04:05Z",
+            "media": [],
+            "direct": false,
+            "payload": "{\"id\": 1800000000000000101}"
+          }
+        ],
+        "profiles": [
+          {
+            "id": "900",
+            "username": "me",
+            "displayName": "Me",
+            "avatarUrl": "https://pbs.twimg.com/profile_images/1/me_normal.jpg",
+            "protected": false,
+            "description": "写代码的。博客 https://t.co/AbC123，欢迎 @someone",
+            "descriptionLinks": [
+              {
+                "shortUrl": "https://t.co/AbC123",
+                "url": "https://example.com/blog",
+                "display": "example.com/blog"
+              }
+            ],
+            "verified": "blue",
+            "bannerUrl": "https://pbs.twimg.com/profile_banners/900/1700000000",
+            "location": "Tokyo",
+            "joinedAt": "2014-03-05T08:09:10Z",
+            "followersCount": 3,
+            "followingCount": 1,
+            "postsCount": 1234
+          }
+        ],
+        "unavailable": [
+          "1800000000000000080"
+        ],
+        "failed": [
+          {
+            "id": "1800000000000000081",
+            "message": "X 的响应里没有这条帖子的内容。"
+          }
+        ],
+        "deferred": [
+          "1800000000000000082"
+        ],
+        "retryAt": "2026-01-02T03:19:05"
+      }
+    }
+  ]
+}

@@ -1,11 +1,12 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { FiCalendar, FiExternalLink, FiMapPin, FiUsers, FiX } from "react-icons/fi";
 import { Link } from "wouter";
-import type { AccountSummary, HandleObservation, FollowBaseline, FollowEvent, PersonEventPage, PersonSummary, UserProfile } from "../../shared/api";
+import type { AccountSummary, FeedFilter, HandleObservation, FollowBaseline, FollowEvent, PersonEventPage, PersonSummary, UserProfile } from "../../shared/api";
 import { useApi } from "../api";
 import { Empty, ErrorBox, Header, Loading, Pager, personUrl, xUserUrl } from "../components";
 import { formatCount, formatTime, formatWindow } from "../format";
 import { offsetParam, queryOffset, useQuery } from "../history";
+import { Feed } from "../posts";
 import { ProfileBio, ProfileMarks, profileName, UserAvatar, useProfile } from "../profiles";
 import { dateFormat } from "../timeZone";
 
@@ -13,12 +14,12 @@ const PAGE_SIZE = 100;
 
 /**
  * 一个人的详情页，照 X 的个人主页（布局搬自 ArchiveX 的 account-page.tsx）：横幅、头像、资料，下面按标签列出和这个人有关的数据，
- * 现在只有事件。库里有任何数据的人都有，不限于被追踪的账号；设计见 docs/modules.md「详情页」。
+ * 有什么显示什么。库里有任何数据的人都有，不限于被追踪的账号；设计见 docs/modules.md「详情页」。
  */
-export function PersonPage({ userId }: { userId: string }) {
+export function PersonPage({ userId, tab }: { userId: string; tab?: PersonTab }) {
   const person = useApi<PersonSummary>(`/users/${userId}`);
   // 确认库里有这个人再要资料：资料缺了会去查 X，不能随便打开一个地址就发请求。
-  if (person.status === "ok") return <Person person={person.data} />;
+  if (person.status === "ok") return <Person person={person.data} tab={tab} />;
   return (
     <>
       <Header title="用户" subtitle={userId} back="/" />
@@ -27,11 +28,24 @@ export function PersonPage({ userId }: { userId: string }) {
   );
 }
 
-function Person({ person }: { person: PersonSummary }) {
+type PersonTab = FeedFilter | "events";
+const TAB_LABEL: Record<PersonTab, string> = { posts: "帖子", replies: "回复", media: "媒体", events: "事件" };
+
+/** 有数据的标签；开着帖子同步的账号，还没有也显示。事件总是有：什么都没有的人也要有一页说明。 */
+function tabsOf({ account, posts }: PersonSummary): PersonTab[] {
+  const syncing = account?.posts.enabled ?? false;
+  return [...(["posts", "replies", "media"] as const).filter((t) => syncing || posts[t] > 0), "events"];
+}
+
+function Person({ person, tab }: { person: PersonSummary; tab?: PersonTab }) {
   const { userId, account } = person;
   const [query] = useQuery();
   const withId = query.get("with") ?? undefined;
   const profile = useProfile(userId, true);
+  const tabs = tabsOf(person);
+  // 没指明时显示第一个有的；带着 with 的旧地址是看事件。
+  const active = tab ?? (withId ? "events" : tabs[0]!);
+  const tabUrl = (t: PersonTab) => (t === tabs[0] && !withId ? `/users/${userId}` : t === "events" ? (withId ? personUrl(userId, withId) : `/users/${userId}/events`) : `/users/${userId}${t === "posts" ? "" : `/${t}`}`);
   const name = profileName(profile) ?? (account?.displayName || null);
   const username = profile?.username ?? account?.username;
 
@@ -85,11 +99,13 @@ function Person({ person }: { person: PersonSummary }) {
         )}
       </section>
       <nav className="x-tabs" aria-label="这个人的数据">
-        <Link href={personUrl(userId, withId)} className="is-active" aria-current="page" replace>
-          <span>事件</span>
-        </Link>
+        {(tabs.includes(active) ? tabs : [active, ...tabs]).map((t) => (
+          <Link key={t} href={tabUrl(t)} className={t === active ? "is-active" : undefined} aria-current={t === active ? "page" : undefined} replace>
+            <span>{TAB_LABEL[t]}</span>
+          </Link>
+        ))}
       </nav>
-      <Events person={person} withId={withId} />
+      {active === "events" ? <Events person={person} withId={withId} /> : <PersonPosts key={active} person={person} filter={active} />}
     </>
   );
 }
@@ -150,6 +166,31 @@ function Counts({ profile, account }: { profile: UserProfile | undefined; accoun
         {known && profile.seenAt ? `${formatTime(profile.seenAt)} 在 X 上看到的数字` : listed?.lastTakenAt && `${formatTime(listed.lastTakenAt)} 快照里的人数`}
         {profile?.status === "unavailable" && ` · ${formatTime(profile.checkedAt)} 查过，X 上没有这个人`}
       </p>
+    </>
+  );
+}
+
+function PersonPosts({ person: { userId, account, posts }, filter }: { person: PersonSummary; filter: FeedFilter }) {
+  return (
+    <>
+      {!account && posts[filter] > 0 && (
+        <div className="x-filters">
+          <span className="x-filter-count">没有追踪 Ta，只有碰巧被引用、转发时存下的 {formatCount(posts[filter])} 条，不是全部</span>
+        </div>
+      )}
+      <Feed
+        path={`/users/${userId}/posts`}
+        filter={filter}
+        empty={
+          account?.posts.enabled ? (
+            <>
+              还没有存下{TAB_LABEL[filter]}。同步的进度在<Link href="/tasks">任务</Link>里看，要存哪几类在<Link href="/settings">设置</Link>里选。
+            </>
+          ) : (
+            `没有存下 Ta 的${TAB_LABEL[filter]}。`
+          )
+        }
+      />
     </>
   );
 }

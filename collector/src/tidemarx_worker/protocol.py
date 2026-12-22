@@ -12,8 +12,10 @@ from typing import Annotated, Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, NonNegativeInt, StringConstraints
 from pydantic.alias_generators import to_camel
 
+# 帖子 ID 和用户 ID 一样是 Snowflake，超过 2^53，全程按字符串处理。
 # X 用户 ID 超过 2^53，全程按字符串处理（同 src/shared/userId.ts）。
 UserId = Annotated[str, StringConstraints(pattern=r"^[1-9][0-9]{0,19}$")]
+PostId = UserId
 # handle 不带 @（同 src/shared/collector.ts 的 handleSchema）。
 Handle = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_]{1,15}$")]
 NonEmpty = Annotated[str, StringConstraints(min_length=1)]
@@ -36,9 +38,10 @@ class Health(Model):
 
 
 class ErrorBody(Model):
-    """4xx/5xx 的响应体。message 是给用户看的中文。"""
+    """4xx/5xx 的响应体。message 是给用户看的中文；code 只有 Node 要特别处理的才有（protected：对方锁推，小号看不到）。"""
 
     message: NonEmpty
+    code: Literal["protected"] | None
 
 
 class Login(Model):
@@ -154,6 +157,101 @@ class CollectJobFailed(Model):
 CollectJob = Annotated[CollectJobRunning | CollectJobDone | CollectJobFailed, Field(discriminator="status")]
 
 
+class PostMedia(Model):
+    """帖子自己的一个图片、视频或 GIF。url 是要下载的那个版本的地址：视频取码率最高的，图片是原地址（下载时加 name=orig）。"""
+
+    x_media_id: str | None
+    kind: Literal["photo", "video", "gif"]
+    url: NonEmpty
+    alt_text: str | None
+    width: NonNegativeInt | None
+    height: NonNegativeInt | None
+
+
+class Post(Model):
+    """一条有自己内容的帖子（转发不算，它是 TimelineItem）。
+
+    - 是不是回复、引用看 reply_to_* 和 quoted_id：一条帖子可以既是回复又带引用。
+    - links：正文里 t.co 短链对应的原地址，同简介。
+    - direct：直接作为条目拿到的；False 是嵌在别人的转发、引用里带出来的，可能缺字段，不覆盖直接拿到的。
+    - payload：twscrape 解析后的完整数据，JSON 字符串（里面的 ID 是数字，超过 2^53，Node 直接解析会丢精度，所以原样存）。
+      嵌套的被转发、被引用的帖子已经去掉，它们自己是一条 Post。
+    """
+
+    id: PostId
+    author_id: UserId
+    reply_to_id: PostId | None
+    reply_to_user_id: UserId | None
+    quoted_id: PostId | None
+    text: str
+    links: list[BioLink]
+    posted_at: AwareDatetime
+    media: list[PostMedia]
+    direct: bool
+    payload: NonEmpty
+
+
+class TimelineItem(Model):
+    """被追踪账号时间线上的一条。转发也是一条：id 是转发自己的 ID，post_id 是原帖。
+    pinned：只因为置顶才出现在这一页（X 每页都带着置顶），判断增量停在哪时不能看它。"""
+
+    id: PostId
+    kind: Literal["post", "repost"]
+    post_id: PostId
+    at: AwareDatetime
+    pinned: bool
+
+
+class MissingPost(Model):
+    """这一页提到、但没有拿到内容的帖子。collapsed：折叠的会话只给了 ID；parse：条目在但解析不出来；repost：转发的原帖没有内容。"""
+
+    id: PostId
+    reason: Literal["collapsed", "parse", "repost"]
+
+
+class TimelinePage(Model):
+    items: list[TimelineItem]
+    # 时间线上自己的帖子，和它们转发、引用的原帖。
+    posts: list[Post]
+    # 这些帖子的作者。
+    profiles: list[Profile]
+    missing: list[MissingPost]
+
+
+class TimelineResult(Model):
+    """POST /posts/timeline 的响应。
+
+    - page：拉到的一页；没有新的内容了，或者小号都被限流时为 None。
+    - cursor：下一页从哪开始；None 是翻到头了，或者没拉成（看 retry_at）。
+    - retry_at：没拉成，小号都在限流中，最早什么时候能再试。
+    """
+
+    page: TimelinePage | None
+    cursor: NonEmpty | None
+    retry_at: AwareDatetime | None
+
+
+class FailedPost(Model):
+    id: PostId
+    message: NonEmpty
+
+
+class PostDetailsResult(Model):
+    """POST /posts/details 的响应。
+
+    - posts：查到的，和它们引用的帖子（direct 为 False 的是引用的）。
+    - unavailable：X 明确说看不到（删了、作者锁推等）；别的查不到都算 failed，不当作删了。
+    - deferred：小号都被限流，这次没查，最早 retry_at 再试。
+    """
+
+    posts: list[Post]
+    profiles: list[Profile]
+    unavailable: list[PostId]
+    failed: list[FailedPost]
+    deferred: list[PostId]
+    retry_at: AwareDatetime | None
+
+
 # ---- 请求（Node → worker）----
 
 
@@ -229,3 +327,19 @@ class UserByHandleResult(Model):
     profile: Profile
     followers_count: NonNegativeInt
     friends_count: NonNegativeInt
+
+
+class TimelineRequest(Model):
+    """POST /posts/timeline：拉 account_id 时间线的一页（帖子、回复、转发）。cursor 是上一页给的，None 从最新的开始。"""
+
+    account_id: UserId
+    via: Literal["alt", "self"]
+    cursor: NonEmpty | None
+
+
+class PostDetailsRequest(Model):
+    """POST /posts/details：逐个查这些帖子。via 为 self 时用 account_id 自己的登录。"""
+
+    account_id: UserId
+    via: Literal["alt", "self"]
+    ids: Annotated[list[PostId], Field(min_length=1, max_length=10)]

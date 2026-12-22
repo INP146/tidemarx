@@ -38,7 +38,7 @@
     uv-<版本>-<平台>/            固定版本的 uv
     python/                    uv 下载的固定版本 Python（UV_PYTHON_INSTALL_DIR）
   cache/                       uv 的缓存（UV_CACHE_DIR），卸载时一起删，不留在 ~/.cache
-  data/                        tidemarx.sqlite、worker/（采集账号的 cookie 库）、backups/（升级数据前的备份）
+  data/                        tidemarx.sqlite、worker/（采集账号的 cookie 库）、media/（下载的图片和视频）、backups/（升级数据前的备份，不含 media/）
   run/server.sock              服务的控制 socket（单实例锁、status 用）
   run/worker.sock              worker 的 socket
   logs/                        服务日志

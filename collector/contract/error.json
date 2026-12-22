@@ -1,8 +1,35 @@
 {
-  "$comment": "出错时的响应体（worker → Node，4xx/5xx）。message 是给用户看的中文。",
-  "valid": [{ "message": "X 上找不到 @spare" }],
+  "$comment": "出错时的响应体（worker → Node，4xx/5xx）。message 是给用户看的中文。code 只有 Node 要特别处理的才有。",
+  "valid": [
+    {
+      "message": "X 上找不到 @spare",
+      "code": null
+    },
+    {
+      "message": "@locked 是锁推账号，小号看不到它的帖子。",
+      "code": "protected"
+    }
+  ],
   "invalid": [
-    { "why": "message 为空", "value": { "message": "" } },
-    { "why": "缺 message", "value": { "detail": "Not Found" } }
+    {
+      "why": "message 为空",
+      "value": {
+        "message": "",
+        "code": null
+      }
+    },
+    {
+      "why": "缺 message",
+      "value": {
+        "code": null
+      }
+    },
+    {
+      "why": "不认识的 code",
+      "value": {
+        "message": "x",
+        "code": "other"
+      }
+    }
   ]
 }

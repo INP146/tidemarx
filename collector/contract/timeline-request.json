@@ -1,0 +1,41 @@
+{
+  "$comment": "POST /posts/timeline 的请求体（Node → worker）：拉一页，cursor 是上一页给的，null 从最新的开始。",
+  "valid": [
+    {
+      "accountId": "900",
+      "via": "alt",
+      "cursor": null
+    },
+    {
+      "accountId": "900",
+      "via": "self",
+      "cursor": "DAABCgABF"
+    }
+  ],
+  "invalid": [
+    {
+      "why": "游标是空字符串",
+      "value": {
+        "accountId": "900",
+        "via": "alt",
+        "cursor": ""
+      }
+    },
+    {
+      "why": "缺 cursor",
+      "value": {
+        "accountId": "900",
+        "via": "alt"
+      }
+    },
+    {
+      "why": "多余的字段",
+      "value": {
+        "accountId": "900",
+        "via": "alt",
+        "cursor": null,
+        "limit": 5
+      }
+    }
+  ]
+}

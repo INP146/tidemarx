@@ -95,10 +95,10 @@ def test_does_not_overwrite_a_regular_file(short_dir):
     assert path.read_text() == "not a socket"
 
 
-def test_serves_requests_over_the_socket(short_dir, logins, jobs, lookup_service):
+def test_serves_requests_over_the_socket(short_dir, logins, jobs, lookup_service, posts_service):
     path = short_dir / "run" / "worker.sock"
     prepare_socket(path)
-    server = uvicorn.Server(uvicorn.Config(create_app(logins, jobs, lookup_service), uds=str(path), log_level="warning"))
+    server = uvicorn.Server(uvicorn.Config(create_app(logins, jobs, lookup_service, posts_service), uds=str(path), log_level="warning"))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
     try:

@@ -5,7 +5,7 @@ import type { Opts } from "linkifyjs";
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import { FiLock, FiUser } from "react-icons/fi";
 import { MdVerified } from "react-icons/md";
-import type { ProfilesBody, ProfilesResponse, UserProfile } from "../shared/api";
+import type { BioLink, ProfilesBody, ProfilesResponse, UserProfile } from "../shared/api";
 import { sendJson } from "./api";
 
 // 资料（名字、头像、简介）的前端缓存。页面上每个 UserCell 用 useProfile 要自己的资料，
@@ -85,7 +85,7 @@ export const profileName = (p: UserProfile | undefined) => p?.displayName || p?.
  * 头像：有资料用 X 的头像；加载失败（对方换了头像，旧地址 404）或没有头像时显示名字首字母；连名字都没有时显示灰色人形。
  * fallbackName：资料还没到时用来显示首字母的名字（被追踪的账号、采集账号的名字本来就知道）。
  */
-export function UserAvatar({ profile, size, fallbackName }: { profile: UserProfile | undefined; size: 32 | 40 | 48 | "large"; fallbackName?: string }) {
+export function UserAvatar({ profile, size, fallbackName }: { profile: UserProfile | undefined; size: 20 | 32 | 40 | 48 | "large"; fallbackName?: string }) {
   const [broken, setBroken] = useState(false);
   // X 给的是 48px 的小图（…_normal.jpg），大头像换成 400px 的。
   const url = size === "large" ? profile?.avatarUrl?.replace(/_normal(\.\w+)$/, "_400x400$1") : profile?.avatarUrl;
@@ -149,7 +149,7 @@ export function ProfileMarks({ profile }: { profile: UserProfile | undefined }) 
   );
 }
 
-// 简介里的 @提及和 #话题用 linkifyjs 识别；网址不让它认：它会把紧跟在网址后面的中文标点和文字也算进去。
+// 简介和帖子里的 @提及和 #话题用 linkifyjs 识别；网址不让它认：它会把紧跟在网址后面的中文标点和文字也算进去。
 const BIO_TAGS: Opts = {
   target: "_blank",
   rel: "noreferrer",
@@ -161,16 +161,22 @@ const BIO_TAGS: Opts = {
   },
 };
 
-/** X 的短链格式是固定的；简介里的网址都被 X 换成了它。 */
+/** X 的短链格式是固定的；里面的网址都被 X 换成了它。 */
 const SHORT_URL = /https?:\/\/t\.co\/[A-Za-z0-9]+/g;
 
+/** 简介：保留换行。 */
+export const ProfileBio = ({ profile }: { profile: UserProfile }) => (
+  <p className="x-bio">
+    <RichText text={profile.description ?? ""} links={profile.descriptionLinks} />
+  </p>
+);
+
 /**
- * 简介：保留换行。网址以 X 给的为准：简介原文里是 t.co 短链，按 descriptionLinks 换成显示文字（X 截断好的），链接到原地址；
+ * X 上的一段文字（简介、帖子正文）。网址以 X 给的为准：原文里是 t.co 短链，按 links 换成显示文字（X 截断好的），链接到原地址；
  * 对不上的短链原样显示、链接到短链本身。其余文字里的 @提及和 #话题变成到 X 的链接。
  */
-export function ProfileBio({ profile }: { profile: UserProfile }) {
-  const text = profile.description ?? "";
-  const links = new Map(profile.descriptionLinks.map((l) => [l.shortUrl, l]));
+export function RichText({ text, links }: { text: string; links: BioLink[] }) {
+  const known = new Map(links.map((l) => [l.shortUrl, l]));
   const parts: ReactNode[] = [];
   let last = 0;
   const plain = (end: number) => {
@@ -178,7 +184,7 @@ export function ProfileBio({ profile }: { profile: UserProfile }) {
   };
   for (const m of text.matchAll(SHORT_URL)) {
     plain(m.index);
-    const link = links.get(m[0]);
+    const link = known.get(m[0]);
     parts.push(
       <a key={`u${m.index}`} className="x-bio-link" href={link?.url ?? m[0]} target="_blank" rel="noreferrer" title={link?.url}>
         {link?.display ?? m[0]}
@@ -187,5 +193,5 @@ export function ProfileBio({ profile }: { profile: UserProfile }) {
     last = m.index + m[0].length;
   }
   plain(text.length);
-  return <p className="x-bio">{parts}</p>;
+  return <>{parts}</>;
 }
