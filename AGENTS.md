@@ -32,6 +32,7 @@
     - `collect.ts`：关注的自动采集：试跑、确认、定时采集、人数核对。`routes.ts`：导入、快照、列表的接口。
     - `timeline.ts`：一个人在全站的关注、取关：两个被追踪账号各记了一次的，读取时合成一条（规则见 `docs/architecture.md`“读取接口”）。
     - `diff.ts`：比对算法，纯函数（规则见 `docs/architecture.md`“比对算法”）。
+  - `posts/`：帖子这一类数据（`docs/posts.md`），还没有页面。`store.ts`：入库（时间线的一页、补档的结果）；`collect.ts`：一页一页地同步、什么时候停、限流和出错怎么接着来、补档。
   - `auth.ts`：登录：密码哈希（scrypt）、会话、登录失败限速、`/api/auth/*` 路由和其余接口前的检查（见 `docs/architecture.md`“登录”）。
   - `profiles.ts`：资料：存采集顺带拿到的资料（按新旧和完整程度合并），缺的排队交给 worker 逐个查（去重、限制重查）。
   - `settings.ts`：全站设置（现在只有时区，没设过跟着服务器），见 `docs/architecture.md`“时区”。

@@ -2,7 +2,7 @@
 -- 第一版发布前没有迁移链：直接改这个文件，开发用的数据库删掉重建（db.ts 会拒绝打开结构对不上的库）。
 -- 第一版发布后按 docs/data-versioning.md：发布的版本冻结一份结构，相邻版本之间写迁移步骤。
 
--- 被追踪的账号，各类数据（关注，以后有帖子）共用：导入归档时写入，或者按 handle 添加（这时哪一类都还没有数据）。
+-- 被追踪的账号，各类数据（关注、帖子）共用：导入归档时写入，或者按 handle 添加（这时哪一类都还没有数据）。
 CREATE TABLE accounts (
   account_id TEXT PRIMARY KEY,              -- X 的用户 ID，超过 2^53，按字符串存。他叫什么在 profiles 和 handle_observations，这里不另存
   added_at   TEXT,                          -- 开始追踪的时间；0.1.2 以前没记，取最早的导入或采集，都没有为空
@@ -50,7 +50,7 @@ CREATE TABLE site_settings (
 -- 某个账号的某一类数据怎么自动采集。没有这一行 = 关闭，间隔、浮动和用哪个池取默认值。
 CREATE TABLE auto_collect (
   account_id     TEXT NOT NULL REFERENCES accounts(account_id),
-  kind           TEXT NOT NULL,                                        -- 哪一类数据：'follows'，以后有 'posts'。取值由代码管，加一类不用重建表
+  kind           TEXT NOT NULL,                                        -- 哪一类数据：'follows' 或 'posts'。取值由代码管，加一类不用重建表
   via            TEXT NOT NULL CHECK (via IN ('alt', 'self')),         -- 用哪个池拉：alt 小号池（只能拉公开账号），self 这个账号自己的登录
   interval_hours INTEGER NOT NULL,
   jitter_percent INTEGER NOT NULL,                                     -- 下次采集时间在间隔上下随机浮动的百分比，0 = 不浮动
@@ -60,7 +60,7 @@ CREATE TABLE auto_collect (
   PRIMARY KEY (account_id, kind)
 );
 
--- 每次采集记一行，各类数据都在这里，任务中心按它列。某一类专用的部分另有一张表，用同一个 run_id（关注是 follow_runs）。
+-- 每次采集记一行，各类数据都在这里，任务中心按它列。某一类专用的部分另有一张表，用同一个 run_id（关注是 follow_runs，帖子是 post_runs）。
 CREATE TABLE collect_runs (
   run_id      INTEGER PRIMARY KEY AUTOINCREMENT,
   account_id  TEXT NOT NULL REFERENCES accounts(account_id),
@@ -81,6 +81,108 @@ CREATE TABLE follow_runs (
   result      TEXT,                                          -- 和上次快照的比对结果（TrialResult 的 JSON）
   snapshot    TEXT,                                          -- 试跑拉到的完整快照（JSON），确认时原样写入；写入或作废后清空
   snapshot_id INTEGER REFERENCES follow_snapshots(snapshot_id) -- 写入了哪次快照；没写入为空
+);
+
+-- ---- 帖子：被追踪账号的时间线、内容和媒体，设计见 docs/posts.md ----
+-- 帖子 ID 和用户 ID 一样超过 2^53，按字符串存；比大小在代码里用 BigInt。
+
+-- 帖子专用的设置和进度。开关和间隔在 auto_collect。关掉某一类只是以后不存，已有的留着。
+CREATE TABLE post_settings (
+  account_id   TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,
+  originals    INTEGER NOT NULL CHECK (originals IN (0, 1)), -- 含引用
+  replies      INTEGER NOT NULL CHECK (replies IN (0, 1)),
+  reposts      INTEGER NOT NULL CHECK (reposts IN (0, 1)),
+  media        INTEGER NOT NULL CHECK (media IN (0, 1)),
+  caught_up_to TEXT                                          -- 上一次跑完的同步里最新的条目 ID；空 = 还没跑完过一次。增量同步翻到它为止
+);
+
+-- 一次同步里帖子专用的部分，和 collect_runs 里 kind = 'posts' 的行一一对应。没跑完的重启后从 cursor 接着跑。
+CREATE TABLE post_runs (
+  run_id     INTEGER PRIMARY KEY REFERENCES collect_runs(run_id) ON DELETE CASCADE,
+  stop_at    TEXT,                                           -- 开始时的 caught_up_to；空 = 没有停止点（首次、全量扫描）
+  page_limit INTEGER,                                        -- 拉够几页就算跑完（首次同步）；空 = 不限
+  cursor     TEXT,                                           -- 下一页从哪拉；空 = 从最新的开始
+  pages      INTEGER NOT NULL DEFAULT 0,                     -- 从头算起拉了几页
+  newest_id  TEXT,                                           -- 这次见到的最新条目，跑完后写进 caught_up_to
+  next_at    TEXT,                                           -- 等限流或出错重试时，下一页最早什么时候拉
+  failures   INTEGER NOT NULL DEFAULT 0,                     -- 连续出错几次，拉成一页就清零
+  items_seen INTEGER NOT NULL DEFAULT 0,                     -- 看到的条目数（含设置里不要的）
+  items_new  INTEGER NOT NULL DEFAULT 0                      -- 其中新存下的
+);
+
+-- 有自己内容的帖子，谁写的都可以（被引用、被转发的原帖也在这里）。转发不在这里，见 post_timeline。
+CREATE TABLE posts (
+  post_id          TEXT PRIMARY KEY,
+  author_id        TEXT NOT NULL,                            -- 资料在 profiles
+  reply_to_id      TEXT,                                     -- 回复哪条、引用哪条，可以都有；不是外键，那条的内容可能没存
+  reply_to_user_id TEXT,                                     -- 回复谁；有它而没有 reply_to_id：原帖已经看不到了
+  quoted_id        TEXT,
+  text             TEXT NOT NULL,                            -- 原文，链接是 t.co 短链
+  links            TEXT,                                     -- 短链对应的原地址和显示文字，格式同 profiles.description_links
+  posted_at        TEXT NOT NULL,
+  direct           INTEGER NOT NULL CHECK (direct IN (0, 1)), -- 0：只见过嵌在别的帖子里的版本，可能缺字段；直接拿到的会换掉它
+  first_seen_at    TEXT NOT NULL,
+  seen_at          TEXT NOT NULL                             -- 现在这份内容是什么时候看到的
+);
+
+CREATE INDEX posts_by_author ON posts (author_id, posted_at DESC);
+-- 一条帖子下面存了哪些回复和引用。
+CREATE INDEX posts_by_reply ON posts (reply_to_id) WHERE reply_to_id IS NOT NULL;
+CREATE INDEX posts_by_quote ON posts (quoted_id) WHERE quoted_id IS NOT NULL;
+
+-- 帖子的完整数据，互动数、投票、卡片等从这里读。是源数据，不能重算。
+CREATE TABLE post_payloads (
+  post_id TEXT PRIMARY KEY REFERENCES posts(post_id) ON DELETE CASCADE,
+  format  TEXT NOT NULL,                                     -- 'twscrape+gzip'：twscrape 解析后的 JSON，gzip 压缩。里面的 ID 是超过 2^53 的数字
+  body    BLOB NOT NULL
+);
+
+-- 被追踪账号时间线上的一条。转发也是一条：item_id 是转发自己的 ID，post_id 是原帖。
+CREATE TABLE post_timeline (
+  account_id    TEXT NOT NULL REFERENCES accounts(account_id),
+  item_id       TEXT NOT NULL,
+  kind          TEXT NOT NULL CHECK (kind IN ('post', 'repost')),
+  post_id       TEXT NOT NULL,                               -- 不是外键：转发的原帖可能还没拿到
+  at            TEXT NOT NULL,
+  first_seen_at TEXT NOT NULL,
+  PRIMARY KEY (account_id, item_id)
+);
+
+CREATE INDEX post_timeline_by_time ON post_timeline (account_id, at DESC, item_id DESC);
+CREATE INDEX post_timeline_by_post ON post_timeline (post_id);
+
+-- 时间线提到、但没给内容的帖子，之后逐个去查。查到就删掉这一行。
+CREATE TABLE post_gaps (
+  account_id    TEXT NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,
+  post_id       TEXT NOT NULL,
+  reason        TEXT NOT NULL CHECK (reason IN ('collapsed', 'parse', 'repost')), -- 折叠的会话只给了 ID、解析不出来、转发的原帖没有内容
+  status        TEXT NOT NULL CHECK (status IN ('pending', 'unavailable', 'gave_up', 'ignored')), -- unavailable：X 明确说看不到；ignored：查到了，是会话里别人的
+  attempts      INTEGER NOT NULL DEFAULT 0,
+  next_at       TEXT,                                        -- status = 'pending' 时最早什么时候查
+  last_error    TEXT,
+  first_seen_at TEXT NOT NULL,
+  PRIMARY KEY (account_id, post_id)
+);
+
+-- 图片、视频、GIF，属于有它的那条帖子；转发不另存。
+CREATE TABLE post_media (
+  media_id   INTEGER PRIMARY KEY AUTOINCREMENT,
+  post_id    TEXT NOT NULL REFERENCES posts(post_id) ON DELETE CASCADE,
+  position   INTEGER NOT NULL,
+  x_media_id TEXT,                                           -- X 的媒体 ID；从 ArchiveX 导入的可能没有
+  kind       TEXT NOT NULL CHECK (kind IN ('photo', 'video', 'gif')),
+  source_url TEXT NOT NULL,                                  -- 图片是原地址，下载时加 name=orig；视频是码率最高的版本
+  alt_text   TEXT,
+  width      INTEGER,
+  height     INTEGER,
+  status     TEXT NOT NULL CHECK (status IN ('skipped', 'pending', 'done', 'failed')), -- skipped：设置里没开下载
+  file       TEXT,                                           -- 下载后的文件，相对 data/media/
+  sha256     TEXT,
+  bytes      INTEGER,
+  attempts   INTEGER NOT NULL DEFAULT 0,
+  next_at    TEXT,
+  error      TEXT,
+  UNIQUE (post_id, position)
 );
 
 -- 谁在什么时候被看到用哪个 handle。人和 handle 是多对多的：会改名，放弃的 handle 会被别人拿走，所以 handle 从不当作身份。

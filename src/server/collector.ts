@@ -6,6 +6,7 @@ import { CollectorError, type CollectorOptions, createCollecting, DATA_KINDS, ty
 import type { DB } from "./db";
 import { createFollowCollector } from "./follows/collect";
 import { currentHandle } from "./handles";
+import { createPostCollector } from "./posts/collect";
 import { getProfile, profileByHandle, saveProfiles } from "./profiles";
 import { type UserByHandleResult, type WorkerClient, type WorkerLogin, WorkerRejected, WorkerUnreachable } from "./worker/worker";
 
@@ -28,7 +29,8 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
   const base = createCollecting(db, worker, options);
   const { now } = base;
   const follows = createFollowCollector(db, worker, base);
-  const kinds: Record<DataKind, KindCollector> = { follows };
+  const posts = createPostCollector(db, worker, base);
+  const kinds: Record<DataKind, KindCollector> = { follows, posts };
 
   return {
     /** 服务启动时调用：上次没跑完的采集由各类自己处理。 */
@@ -47,7 +49,8 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
         if (!(e instanceof WorkerUnreachable || e instanceof WorkerRejected)) throw e;
         worker_ = { status: "unreachable", message: e.message };
       }
-      return { worker: worker_, logins, autoCollect: allAccounts(db).map((a) => follows.autoCollect(a.id)) };
+      const accounts = allAccounts(db);
+      return { worker: worker_, logins, autoCollect: accounts.map((a) => follows.autoCollect(a.id)), posts: accounts.map((a) => posts.state(a.id)) };
     },
 
     /**
@@ -91,7 +94,7 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
       if (DATA_KINDS.some((kind) => kinds[kind].hasData(accountId))) throw new CollectorError(409, "has-data", "这个账号已经有存下来的数据了，不能在这里删");
       if (base.running(accountId)) throw new CollectorError(409, "busy", "这个账号正在采集，等它结束再删");
       db.transaction(() => {
-        // 各类专用的记录（follow_runs）随外键一起删。
+        // 各类专用的记录和设置（follow_runs、post_runs、post_settings 等）随外键一起删。
         db.prepare("DELETE FROM collect_runs WHERE account_id = ?").run(accountId);
         db.prepare("DELETE FROM auto_collect WHERE account_id = ?").run(accountId);
         deleteAccountRow(db, accountId);
@@ -166,18 +169,22 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
     retrial: follows.retrial,
     confirmTrial: follows.confirmTrial,
 
-    /** 任务中心：最近的采集，从新到旧。 */
+    /** 帖子的设置、立即同步。 */
+    setPosts: posts.set,
+    syncPosts: posts.sync,
+
+    /** 任务中心：最近的采集，从新到旧。现在只列关注的，帖子的和页面一起做（docs/posts.md「分步」）。 */
     runs(limit: number): CollectRun[] {
       const rows = db
         .prepare(
-          `SELECT r.*, ${currentHandle("r.account_id")} AS username FROM collect_runs r ORDER BY r.run_id DESC LIMIT ?`,
+          `SELECT r.*, ${currentHandle("r.account_id")} AS username FROM collect_runs r WHERE r.kind = 'follows' ORDER BY r.run_id DESC LIMIT ?`,
         )
         .all(limit) as (RunRow & { username: string })[];
       return rows.map((r) => ({
         runId: r.run_id,
         accountId: r.account_id,
         username: r.username,
-        purpose: r.purpose,
+        purpose: r.purpose === "trial" ? "trial" : "scheduled",
         via: r.via,
         startedAt: r.started_at,
         state: follows.runState(r),
@@ -194,6 +201,7 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
         db.prepare("UPDATE auto_collect SET next_run_at = ? WHERE account_id = ? AND kind = ?").run(base.nextRun(now(), d), d.account_id, d.kind);
         kinds[d.kind].startScheduled(d.account_id, d.via);
       }
+      for (const kind of DATA_KINDS) kinds[kind].tick?.();
     },
 
     /** 等后台的采集都结束（测试和退出时用）。 */

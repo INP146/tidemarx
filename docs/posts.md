@@ -1,6 +1,6 @@
 # 帖子（合并 ArchiveX）
 
-> **状态：设计稿，还没有实现。** 实现时按“分步”一节推进，每做完一步，把已经成真的部分改写成现状；和 `docs/architecture.md` 重复的内容以那边为准。
+> **状态：抓取和入库已经实现（“分步”的第 1、2 步），还没有页面、媒体下载、搜索和导入。** 讲协议、调度、增量停止、补档、数据模型的几节写的是现状，其余是设计。每做完一步，把已经成真的部分改写成现状；和 `docs/architecture.md` 重复的内容以那边为准。
 
 **帖子和关注是并列的两类数据**，共用账号、采集账号、调度和任务记录；这些共用的部分、导航和归档 zip 怎么分类读，见 `docs/modules.md`。本文只写帖子自己的部分。
 
@@ -35,43 +35,49 @@
 
 解析放在 worker，因为它依赖 twscrape 的 `Tweet` 模型；入库规则放在 Node，因为表结构只由 Node 管。
 
-### 一次只拉几页
+### 一次只拉一页
 
-时间线不照关注列表那样“一个任务拉到底”，而是 Node 每次要几页，拿到就入库并记下游标，再要下一批：
+时间线不照关注列表那样“一个任务拉到底”，而是 Node 每次要一页，拿到就入库并记下游标，再要下一页：
 
 - 关注列表必须完整才能比对，半份没有用；帖子每一页单独都有用，不该因为后面失败而丢掉。
-- 全量扫描可能要几个小时。分批以后，关注列表的采集和用户手动点的操作可以插在两批之间。
+- 全量扫描要拉一百多页。关注列表的采集和用户手动点的操作可以插在两页之间。
 - 服务重启后从记下的游标接着拉。
 
-twscrape 的公开参数就支持：`user_tweets_and_replies_raw(uid, limit=1, kv={"cursor": …})` 从给定游标开始只拉一页（已用假的 `QueueClient` 离线确认 0.21.1 如此；真实游标换进程能接着用，失效时从头翻，见“实测结果”）。请求仍由 twscrape 拼，不违反“不自己拼 X 的请求”。
+请求仍由 twscrape 拼：`user_tweets_and_replies_raw(uid, limit=1, kv={"cursor": …})` 从给定游标开始只拉一页。因为提前停下，要用 `aclosing` 关掉生成器，否则小号一直锁着。
 
-注意：twscrape 的“翻页卡住”检查只在一次调用内有效。Node 要自己检查：返回的游标和传入的一样就停，并记为失败，不当作翻到了头。
+twscrape 的“翻页卡住”检查只在一次调用内有效，所以 worker 自己检查：返回的游标和传入的一样就报错，不当作翻到了头。
 
 ### 协议
 
-加到 `src/server/worker/worker.ts`、`protocol.py`，先改 `collector/contract/` 的样例。
+在 `src/server/worker/worker.ts`、`protocol.py`，样例在 `collector/contract/`。都是普通的请求和响应，**没有后台任务**：一次最多一页或 10 条，被限流也不等，立刻返回 `retryAt`（池子以 `wait_timeout=0` 创建），不占着小号干等。关注列表的采集不变，它中途停下就得从头再来，所以仍然等。
 
-- `POST /posts/timeline { accountId, via, cursor, maxPages }` → 任务 ID，和 `/follows/collect` 一样轮询。结果：
-  - `pages[]`：每页的 `items`（自己的条目，嵌套的原帖放在条目里）、`missing`（这页提到、但没拿到内容的帖子 ID 和原因）、`cursor`。
-  - `end`：翻到头了。
-  - `retryAt`：小号都被限流，最早什么时候能再试；已经拉到的页照常返回。
-- `POST /posts/details { ids, via }`（一批最多 10 个，逐个查，同 `/users/lookup`）→ `posts`、`unavailable`、`failed`（带原因）、`deferred` 和 `retryAt`。
+- `POST /posts/timeline { accountId, via, cursor }` → `{ page, cursor, retryAt }`。
+  - `page.items`：这个账号自己的条目（原创、引用、回复、转发），带着是不是置顶。`page.posts`：这些条目和它们转发、引用的原帖的内容；`page.profiles`：作者的资料；`page.missing`：提到但没拿到内容的帖子 ID 和原因。
+  - `cursor` 为空：翻到头了。`page` 为空：没有东西；`retryAt` 有值时是被限流，其余都是空的。
+  - 从头拉（`cursor` 为空）时先查一次资料：锁推账号的时间线对小号是空的，和“没有帖子”分不开。锁推报 `code = "protected"`，同关注。
+- `POST /posts/details { accountId, via, ids }`（一批最多 10 个，逐个查）→ `posts`、`profiles`、`unavailable`、`failed`（带原因）、`deferred`（被限流没轮到的）和 `retryAt`。
 
-池子以 `wait_timeout=0` 创建：限流时立刻返回 `retryAt`，不占着小号池干等 20 分钟。关注列表的采集不变，它中途停下就得从头再来，所以仍然等。
+worker 自己读页面里的条目，不只看 twscrape 的 `parse_tweets` 给了什么：缺的先从转发、引用附带的内容里找，都没有才算 `missing`（原因见“实测结果”第 5 条）。帖子的完整数据以 JSON 字符串传递，Node 不解析它：里面的 ID 是超过 2^53 的数字。
 
 ## 调度
 
-和其他类共用小号池，先后规则见 `docs/modules.md`“调度”：增量同步和关注的定时采集同级，补档在后，全量扫描最后。每批只拉几页，做完一批就重新排。
+代码在 `src/server/posts/collect.ts`。和其他类共用小号池，先后规则见 `docs/modules.md`“调度”。每拉一页就重新排。
 
-twscrape 的限流按“账号 + 接口”分开记，时间线、单帖和关注列表互不占用窗口，理论上可以并行。先不并行：小号的总请求量是风险所在，等单线程跑稳、有实际数据再说。
+twscrape 的限流按“账号 + 接口”分开记，时间线、单帖和关注列表互不占用窗口，理论上可以并行。先不并行：小号的总请求量是风险所在。
 
-锁推账号同样只能用它自己的号（`via = self`），规则和关注列表一样，默认用小号。
+锁推账号同样只能用它自己的号（`via = self`），规则和关注列表一样，默认用小号；用小号碰到锁推，这次记为 `skipped`。
+
+- **打开就开始第一次同步**，没有试跑：帖子只增不减，拉错了也不会记出假的变化。手动同步和全量扫描要先打开。
+- **关掉或停止追踪**：没跑完的同步马上停下，记为 `skipped`，已经存下的留着。
+- **被限流**：记下 `next_at`，到点从同一个游标接着拉。
+- **出错**：X 报错、超时、连不上 worker，隔 1、5、15、30、60 分钟各再试一次，都不行才算失败，等下一次定时同步。要用户处理的（cookie 失效、没有小号、账号没了）直接失败。
+- **放久了的游标不全信**：超过 30 分钟、或者服务重启过，用它拿不到东西或报错时，从头翻一遍，不当作翻到了头。已经存下的不受影响，只多花请求。
 
 ### 状态就是队列
 
-**不引入通用的任务队列。** 要做什么，直接从业务表里查：没跑完的 `collect_runs`、到点的 `post_gaps`、待下载的 `media`。`tick` 按 `next_at` 取，做完在同一个事务里改状态。
+**不引入通用的任务队列。** 要做什么，直接从业务表里查：没跑完的 `post_runs`、到点的 `post_gaps`，以后还有待下载的 `post_media`。每分钟的 `tick` 按 `next_at` 取，做完在同一个事务里改状态。
 
-ArchiveX 的队列审查列出 11 个问题（永久失败不释放去重锁、任务中心和 Redis 状态对不上、消息没人接管、重复的 worker……），根源都是同一件事的状态存了几份：Redis Stream、去重锁、重试计划、任务表、业务表。这里只有一个 Node 进程写、一份状态，这些问题就不存在：主键就是去重，`next_at` 就是重试计划，重启后重新查一遍就是恢复。`docs/architecture.md`“不引入队列系统”里写的“出现必须跨重启保留的任务时再考虑”，答案是保留状态，而不是加队列。
+ArchiveX 的队列审查列出 11 个问题（永久失败不释放去重锁、任务中心和 Redis 状态对不上、消息没人接管、重复的 worker……），根源都是同一件事的状态存了几份：Redis Stream、去重锁、重试计划、任务表、业务表。这里只有一个 Node 进程写、一份状态，这些问题就不存在：主键就是去重，`next_at` 就是重试计划，重启后重新查一遍就是恢复。
 
 ## 增量同步什么时候停
 
@@ -85,7 +91,9 @@ ArchiveX 遇到连续 20 条已知的帖子就停，这有一个漏洞：增量�
 - ID 是 Snowflake，按大小就是按时间；转发用转发本身的 ID。超过 2^53，用 `BigInt` 比较。
 - 被设置排除的类型也参与判断，否则关掉回复的账号会一直往前翻。
 
-首次打开时只拉最近几页（见“已定的”）：拉够就算跑完，照常更新 `caught_up_to`，更早的部分是有意不要的，不算缺口，想要就做全量扫描。
+首次打开时只拉最近 5 页，约 100 条（`FIRST_PAGES`，见“已定的”）：拉够就算跑完，照常更新 `caught_up_to`，更早的部分是有意不要的，不算缺口，想要就做全量扫描。
+
+关掉又重新打开某一类（如回复），中间的那些要靠全量扫描补：增量同步只看上次之后的。
 
 全量扫描就是没有停止点的同步，翻到 X 不再返回为止。网页时间线据说只给最近约 3200 条，更早的拿不到；以后可以从官方归档补（见“以后”）。
 
@@ -94,131 +102,47 @@ ArchiveX 遇到连续 20 条已知的帖子就停，这有一个漏洞：增量�
 有三种情况：
 
 - **折叠的会话**：时间线的会话模块列出了整串的 ID（`conversationMetadata.allTweetIds`），但只给其中几条的内容。ArchiveX 起初没读这些 ID，漏了整串回复，同步却显示成功。
-- **解析失败**：twscrape 的 `parse_tweets` 解析不了某条时只写日志、把内容转储到 `/tmp/twscrape/`，然后跳过。ArchiveX 没处理这种情况。worker 要拿页面里的 `tweet-<ID>` 条目和解析出的 ID 比对，少了的列进 `missing`。
+- **解析失败**：twscrape 的 `parse_tweets` 解析不了某条时只写日志、把内容转储到 `/tmp/twscrape/`，然后跳过。ArchiveX 没处理这种情况。worker 拿页面里的条目和解析出的比对，少了的列进 `missing`。
 - **转发的原帖没有内容**，只有 ID。
 
 它们记进 `post_gaps`，和这一页的帖子在同一个事务里写入，中断也不丢，之后由补档逐个查：
 
-- 查到了就入库，删掉这一行；作者不是被追踪账号的标成 `ignored`。
+- 查到了就入库，删掉这一行；会话里别人写的不存，标成 `ignored`。
 - 明确看不到的（错误 144、这条帖子自己的 tombstone、完整结束的会话里它的位置是空的）标成 `unavailable`，不再自动查。
-- 其余失败按退避重试，到上限后标成 `gave_up`，页面上可以手动再试。
-- **每个账号每次同步最多补固定条数**。一次全量扫描可能冒出上千条，每条都是一次 `TweetDetail` 请求。上限等实测后定。
+- 其余失败隔 1、6、24、72 小时各再试一次，还不行标成 `gave_up`，以后在页面上可以手动再试。被限流、cookie 失效这类整批没查成的，不算在这些帖子头上。
+- **每 5 分钟补一批，最多 10 条，全站一起算**，不跟着哪次同步走。一次全量扫描可能冒出上千条，每条都是一次 `TweetDetail` 请求，慢慢来。
+- 发现以后关掉了那一类的，先留着不查，重新打开再接着查。
 
 有未补的帖子时，这次同步显示“部分完成”，不显示成功。
 
 ## 数据模型
 
-放进 `tidemarx.sqlite`，和关注并列，共用 `accounts`、`profiles`、`auto_collect`（开关、间隔、用哪个号）和 `collect_runs`（开始、结束、结果），见 `schema.sql`。下面是帖子专用的表，草案，定稿以 `schema.sql` 为准。
+放进 `tidemarx.sqlite`，和关注并列，共用 `accounts`、`profiles`、`auto_collect`（开关、间隔、用哪个号）和 `collect_runs`（开始、结束、结果）。帖子专用的表都以 `post` 开头，字段见 `schema.sql`，入库规则在 `src/server/posts/store.ts`：
 
-```sql
--- 帖子专用的设置和进度。开关和间隔在 auto_collect。
-CREATE TABLE post_settings (
-  account_id   TEXT PRIMARY KEY REFERENCES accounts(account_id),
-  originals    INTEGER NOT NULL CHECK (originals IN (0, 1)),  -- 含引用
-  replies      INTEGER NOT NULL CHECK (replies IN (0, 1)),
-  reposts      INTEGER NOT NULL CHECK (reposts IN (0, 1)),
-  media        INTEGER NOT NULL CHECK (media IN (0, 1)),
-  caught_up_to TEXT          -- 上一次跑完的同步里最新的条目 ID
-);
-
--- 一次同步里帖子专用的部分，和 collect_runs 一一对应；没跑完的重启后从 cursor 接着跑。
-CREATE TABLE post_runs (
-  run_id     INTEGER PRIMARY KEY REFERENCES collect_runs(run_id) ON DELETE CASCADE,
-  stop_at    TEXT,           -- 开始时的 caught_up_to；空 = 没有停止点
-  page_limit INTEGER,        -- 拉够几页就算跑完（首次同步）；空 = 不限
-  cursor     TEXT,
-  newest_id  TEXT,           -- 这次见到的最新条目，跑完后写进 caught_up_to
-  next_at    TEXT,           -- 等限流时，下一批什么时候拉
-  items_seen INTEGER NOT NULL DEFAULT 0,
-  items_new  INTEGER NOT NULL DEFAULT 0
-);
-
--- 有自己内容的帖子，谁写的都可以（被引用、被转发的原帖也在这里）。
-CREATE TABLE posts (
-  post_id          TEXT PRIMARY KEY,
-  author_id        TEXT NOT NULL,   -- 资料在 profiles
-  kind             TEXT NOT NULL CHECK (kind IN ('original', 'quote', 'reply')),
-  ref_id           TEXT,            -- 引用或回复的帖子；不是外键，内容可能没存
-  reply_to_user_id TEXT,
-  text             TEXT NOT NULL,
-  links            TEXT,            -- t.co 对应的原地址，格式同 profiles.description_links
-  posted_at        TEXT NOT NULL,
-  first_seen_at    TEXT NOT NULL,
-  seen_at          TEXT NOT NULL
-);
-
--- 没被追踪的人的详情页按作者找帖子。
-CREATE INDEX posts_by_author ON posts (author_id, posted_at DESC);
--- 一条帖子下面存了哪些回复和引用。
-CREATE INDEX posts_by_ref ON posts (ref_id) WHERE ref_id IS NOT NULL;
-
--- 帖子的完整数据（twscrape 解析后的 JSON，压缩），互动数、投票、卡片等从这里读。
-CREATE TABLE post_payloads (
-  post_id TEXT PRIMARY KEY REFERENCES posts(post_id) ON DELETE CASCADE,
-  format  TEXT NOT NULL,            -- 哪个版本的 twscrape 写的
-  body    BLOB NOT NULL
-);
-
--- 被追踪账号时间线上的一条。转发也是一条：item_id 是转发自己的 ID，post_id 是原帖。
-CREATE TABLE timeline_items (
-  account_id    TEXT NOT NULL REFERENCES accounts(account_id),
-  item_id       TEXT NOT NULL,
-  kind          TEXT NOT NULL CHECK (kind IN ('post', 'repost')),
-  post_id       TEXT NOT NULL,      -- 不是外键：转发的原帖可能还没拿到
-  at            TEXT NOT NULL,
-  first_seen_at TEXT NOT NULL,
-  PRIMARY KEY (account_id, item_id)
-);
-CREATE INDEX timeline_items_by_time ON timeline_items (account_id, at DESC, item_id DESC);
-CREATE INDEX timeline_items_by_post ON timeline_items (post_id);
-
-CREATE TABLE post_gaps (
-  account_id    TEXT NOT NULL REFERENCES accounts(account_id),
-  post_id       TEXT NOT NULL,
-  reason        TEXT NOT NULL CHECK (reason IN ('collapsed', 'parse', 'repost')),
-  status        TEXT NOT NULL CHECK (status IN ('pending', 'unavailable', 'gave_up', 'ignored')),
-  attempts      INTEGER NOT NULL DEFAULT 0,
-  next_at       TEXT,
-  last_error    TEXT,
-  first_seen_at TEXT NOT NULL,
-  PRIMARY KEY (account_id, post_id)
-);
-
--- 媒体属于发它的那条帖子；转发不另存。
-CREATE TABLE media (
-  media_id   INTEGER PRIMARY KEY AUTOINCREMENT,
-  post_id    TEXT NOT NULL REFERENCES posts(post_id) ON DELETE CASCADE,
-  x_media_id TEXT,                  -- X 的媒体 ID；从 ArchiveX 导入的可能没有
-  position   INTEGER NOT NULL,
-  kind       TEXT NOT NULL CHECK (kind IN ('photo', 'video', 'gif')),
-  source_url TEXT NOT NULL,
-  alt_text   TEXT,
-  width      INTEGER,
-  height     INTEGER,
-  status     TEXT NOT NULL CHECK (status IN ('pending', 'done', 'failed')),
-  file       TEXT,                  -- 相对 data/media/
-  sha256     TEXT,
-  bytes      INTEGER,
-  attempts   INTEGER NOT NULL DEFAULT 0,
-  next_at    TEXT,
-  error      TEXT,
-  UNIQUE (post_id, position)
-);
-```
+| 表 | 存什么 |
+|---|---|
+| `post_settings` | 每个账号存哪几类、下不下载媒体，和 `caught_up_to` |
+| `post_runs` | 一次同步的进度：停止点、游标、下一页什么时候拉、连续出错几次、条数。和 `collect_runs` 一一对应 |
+| `posts` | 有自己内容的帖子，谁写的都可以（被引用、被转发的原帖也在这里） |
+| `post_payloads` | 帖子的完整数据，压缩的 JSON。互动数、投票、卡片等从这里读 |
+| `post_timeline` | 被追踪账号时间线上的一条。转发也是一条：`item_id` 是转发自己的 ID，`post_id` 是原帖 |
+| `post_gaps` | 时间线提到、但没给内容的帖子 |
+| `post_media` | 图片、视频、GIF，属于有它的那条帖子；转发不另存。现在只记地址和 `pending`，还不下载 |
 
 沿用 ArchiveX 模型里被证明对的部分：转发是独立的事件；“谁写的”和“在谁的时间线上看到的”分开；媒体归内容的主人。和它不同的地方：
 
 - **不建占位帖子。** ArchiveX 给每个只知道 ID 的回复对象、引用对象建一行空帖子，只为了满足外键。在本机的一份库里，6844 行帖子有 2971 行（43%）是这种空行，还带来了 `unknown` 作者和一套“新内容能不能覆盖旧内容”的分级。这里引用只存 ID，对不上就显示“原帖没有存下来”。
-  - 回复不靠原帖也能显示成回复：`kind = 'reply'`，`reply_to_user_id` 给出“回复 @谁”，`ref_id` 给出 X 上的链接。
-  - 原帖后来存下了（对方也被追踪，或被人引用、转发），读取时按 `ref_id` 自然对上，不用回头改回复。
+  - 回复不靠原帖也能显示成回复：`reply_to_user_id` 给出“回复 @谁”，`reply_to_id` 给出 X 上的链接。
+  - 回复和引用分开存（`reply_to_id`、`quoted_id`），不归成一种“类型”：一条帖子可以既回复又引用。
+  - 原帖后来存下了（对方也被追踪，或被人引用、转发），读取时按 ID 自然对上，不用回头改回复。
   - 被回复的原帖不主动去抓：每条回复可能多一次请求。
-- **没有单独的 `reposts` 表。** 只收被追踪账号自己的条目，所以转发的人一定是时间线的主人（本机那份库里 53 条转发无一例外），转发就是 `timeline_items` 的一行。两张观察关系表也随之合成一张。
+- **没有单独的 `reposts` 表。** 只收被追踪账号自己的条目，所以转发的人一定是时间线的主人（本机那份库里 53 条转发无一例外），转发就是 `post_timeline` 的一行。两张观察关系表也随之合成一张。
 - **原始数据进库**，不写成一堆 JSON 文件：和帖子在同一个事务里，备份和升级不用管两处。那份库的 JSON 平均每条约 2.7 KB，压缩后更小。它是源数据，不能重算。
 - **翻页用 `(at, item_id)` 定位**，不用 offset：看的时候有新帖入库，offset 会重复或漏掉。
 
-重复看到同一条帖子时更新内容和互动数，但嵌套在别人帖子里的版本字段更少时，不覆盖直接拿到的完整版本。作者、转发的原帖和已存的不一致时报错，不覆盖。
+重复看到同一条帖子时更新内容和互动数，但嵌在别的帖子里的版本可能缺字段，不覆盖直接拿到的（`posts.direct`）。作者和已存的不一致时报错，这一页都不存。
 
-作者资料写进共用的 `profiles`。只有 handle 和名字的（被提及、被回复的人）用 `observePerson` 记，不盖掉完整的资料；handle 都进观察记录（`docs/architecture.md`“handle 是观察记录”）。
+作者的完整资料写进共用的 `profiles`，handle 进观察记录。**被提及、被回复的人不记**：帖子里带的是发帖当时的 handle，可能早就换了主人，当成“现在看到”会弄乱观察记录。页面要显示时按 ID 照常查资料。
 
 **搜索**先用 `LIKE`，和 ArchiveX 一样。better-sqlite3 带的 SQLite 有 FTS5 的 trigram 分词，但它要至少 3 个字，中文两个字的词搜不了，还是得退回 `LIKE`。慢了再加，索引是派生数据，随时可以重建。
 
@@ -240,7 +164,7 @@ CREATE TABLE media (
 导航、详情页、设置和任务中心的整体安排见 `docs/modules.md`“前端”。帖子这一类要做的：
 
 - **首页**：全部被追踪账号的时间线。
-- **详情页的帖子、回复、媒体三个标签**：被追踪的账号读 `timeline_items`（含转发）；其他人读 `posts` 里作者是他的，只有碰巧存下的那些，页面上写明。
+- **详情页的帖子、回复、媒体三个标签**：被追踪的账号读 `post_timeline`（含转发）；其他人读 `posts` 里作者是他的，只有碰巧存下的那些，页面上写明。
 - **单帖页**（`/posts/:id`）：显示引用和回复的上下文，作者链接到详情页。
 - **搜索页**加上搜帖子。
 - 帖子专用的设置：存哪些类型、是否下载媒体、占用空间。
@@ -271,7 +195,7 @@ CREATE TABLE media (
 | 一条补档失败拖垮整页或整次同步 | 每条单独记状态，页面照常入库 |
 | 查单帖被限流，时间线也跟着停 | 两个接口的锁是分开的，各自按 `retryAt` 等 |
 | 提前停止翻页时没关掉生成器，小号一直锁着 | worker 里凡是可能提前退出的都用 `aclosing` |
-| 关掉某类内容后，它还占着首次条数、影响停止判断 | 见“增量同步什么时候停”；已存的不删，重新打开后 `ignored` 的重新待补 |
+| 关掉某类内容后，它还占着首次条数、影响停止判断 | 见“增量同步什么时候停”；已存的不删，没补完的留着，重新打开接着补 |
 | 引用成环、自己引用自己、嵌套过深 | worker 解析时限制深度并检查祖先，出错的那条进 `missing` |
 | 转发、引用里嵌套的媒体算到外层帖子头上 | 只取这条帖子自己的媒体 |
 | 视频版本地址为空，或码率缺失、为 0、不是数字 | 先去掉没有地址的，再比码率，0 是有效值。twscrape 已经丢掉没有码率的版本，剩下的仍要检查 |
@@ -307,7 +231,7 @@ CREATE TABLE media (
 5. **twscrape 的 `parse_tweets` 会少列条目，不是解析失败**：同一页里既是条目、又被转发的帖子，它只附在那条转发的 `retweetedTweet` 里，不单独给出（被引用的也可能这样）。8 页里有 14 条，其中 1 条是账号自己的。所以 worker 要按页面条目的 ID 核对，先从附带的内容里取，都没有才算 `missing`，免得漏掉，也免得为页面上已有的内容再发一次 `TweetDetail`。
 6. **图片必须加 `name=orig`**：原地址多半是缩小版，抽查 8 张有 5 张不同（如 915×1200 和 3124×4096）。ArchiveX 存原地址却拿到了大图，应当是 gallery-dl 下载时自己换的；这边不用 gallery-dl，要自己加。
 
-折叠会话的待补量在这 8 页里只有 1 条，换别的账号可能多得多，补档上限等跑起来再定。
+折叠会话的待补量在这 8 页里只有 1 条，换别的账号可能多得多，补档的节奏跑起来再调。
 
 ## 分步
 
@@ -316,7 +240,7 @@ CREATE TABLE media (
 每一步都跑完整测试。表结构一旦随正式版发布就要一直带迁移，所以**第 1～4 步在一个分支上做，读写都跑通了再合进 `main`**；期间 `main` 照常修 bug、发版。
 
 1. **实测**（已完成，见上一节）。
-2. **抓取和入库**：协议和契约样例、worker 的两个接口、表结构和迁移步骤、调度、增量停止、补档。完成标准：“仍要处理”表里和抓取有关的各项都有测试；同步到一半杀掉进程，重启后没有缺口。
+2. **抓取和入库**（已完成）：协议和契约样例、worker 的两个接口、表结构和迁移步骤、调度、增量停止、补档。“仍要处理”表里和抓取有关的各项都有测试，包括同步到一半进程被杀、重启后没有缺口。还没有用真实小号从头到尾跑过。
 3. **页面**：设置、任务中心、首页时间线、详情页的帖子和回复、单帖。
 4. **媒体**：下载、访问接口、媒体页、占用空间。做完合进 `main`，先发预发布版。
 5. **搜索**帖子。

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProfilesResponse } from "../shared/api";
 import { createApi } from "./app";
 import { createAuth } from "./auth";
@@ -249,6 +249,22 @@ describe("collector routes", () => {
     expect((await send("PUT", "/collector/accounts/100/auto", { enabled: true, via: "alt", intervalHours: 5, jitterPercent: 15, alignToDay: false })).status).toBe(400);
     expect((await send("PUT", "/collector/accounts/100/auto", { enabled: true, via: "alt", intervalHours: 6, jitterPercent: 20, alignToDay: false })).status).toBe(400);
     expect((await send("PUT", "/collector/accounts/100/auto", { enabled: true, via: "alt", intervalHours: 6 })).status).toBe(400);
+  });
+
+  it("switches posts on with the kinds to store, and syncs on demand", async () => {
+    const what = { via: "alt", intervalHours: 6, jitterPercent: 15, alignToDay: false, originals: true, replies: false, reposts: true, media: true };
+    await post({ source: "archive", snapshot });
+    expect((await send("PUT", "/collector/accounts/100/posts", { ...what, enabled: true, replies: undefined })).status).toBe(400);
+    expect((await send("PUT", "/collector/accounts/abc/posts", { ...what, enabled: true })).status).toBe(400);
+    expect((await send("PUT", "/collector/accounts/999/posts", { ...what, enabled: true })).status).toBe(404);
+    expect((await send("PUT", "/collector/accounts/100/posts", { ...what, enabled: true })).status).toBe(409); // 没有小号
+    expect((await send("POST", "/collector/accounts/100/posts/sync", { full: false })).status).toBe(409); // 没打开
+    expect((await send("POST", "/collector/accounts/100/posts/sync", {})).status).toBe(400);
+    worker.logins = [{ ...selfLogin("900", "spare"), pool: "alt" }];
+    expect(await (await send("PUT", "/collector/accounts/100/posts", { ...what, enabled: true })).json()).toMatchObject({ enabled: true, replies: false, running: { full: false } });
+    await vi.waitFor(async () => expect(await (await api.request("/collector")).json()).toMatchObject({ posts: [{ accountId: "100", running: null, lastRun: { status: "ok" } }] }));
+    expect(await (await send("POST", "/collector/accounts/100/posts/sync", { full: true })).json()).toMatchObject({ running: { full: true } });
+    await vi.waitFor(async () => expect(await (await api.request("/collector")).json()).toMatchObject({ posts: [{ running: null }] }));
   });
 
   it("maps collector errors to status codes and messages", async () => {

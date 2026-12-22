@@ -21,7 +21,7 @@ import { currentList, importSnapshot, listSnapshots } from "../../follows/store"
 import { createProfiles, getProfile, saveProfiles } from "../../profiles";
 import { getSettings, setTimeZone } from "../../settings";
 import { altLogin, FakeWorker } from "../../worker/testing/fakeWorker";
-import type { CollectResult, WorkerProfile } from "../../worker/worker";
+import type { CollectResult, WorkerPost, WorkerProfile } from "../../worker/worker";
 
 export const FIXTURES_DIR = path.join(import.meta.dirname, "..", "fixtures");
 export const FIXTURE_DB = "tidemarx.sqlite";
@@ -127,6 +127,30 @@ export async function writeFixture(dataDir: string): Promise<void> {
     collector.tick();
     await collector.settled();
 
+    // 帖子：一次跑完的同步（帖子、引用、转发、图片，还有一条没拿到内容的）。
+    const post = (n: number, extra: Partial<WorkerPost> = {}): WorkerPost => ({
+      id: u(n), authorId: PUBLIC, replyToId: null, replyToUserId: null, quotedId: null, text: `fixture post ${n}`, links: [],
+      postedAt: "2026-03-01T12:00:00Z", media: [], direct: true, payload: JSON.stringify({ id_str: u(n) }), ...extra,
+    });
+    const item = (n: number, kind: "post" | "repost", postId = n) => ({ id: u(n), kind, postId: u(postId), at: "2026-03-01T12:00:00Z", pinned: false });
+    worker.timelineFor.set(PUBLIC, () => ({
+      page: {
+        items: [item(703, "post"), item(702, "repost", 602), item(701, "post")],
+        posts: [
+          post(703, { quotedId: u(601), links: [{ shortUrl: "https://t.co/fixture", url: "https://example.com/fixture", display: "example.com/fixture" }] }),
+          post(701, { replyToId: u(603), replyToUserId: u(301), media: [{ xMediaId: u(801), kind: "photo", url: "https://pbs.twimg.com/media/fixture.jpg", altText: "fixture", width: 4, height: 3 }] }),
+          post(601, { authorId: u(301), direct: false }),
+          post(602, { authorId: u(301), direct: false }),
+        ],
+        profiles: [profile(PUBLIC, "fixture_public"), profile(u(301), "fixture_follower", { protected: true })],
+        missing: [{ id: u(700), reason: "collapsed" }],
+      },
+      cursor: null,
+      retryAt: null,
+    }));
+    await collector.setPosts(PUBLIC, { enabled: true, via: "alt", intervalHours: 12, jitterPercent: 15, alignToDay: false, originals: true, replies: true, reposts: true, media: true });
+    await collector.settled();
+
     fs.writeFileSync(path.join(dataDir, FACTS_FILE), `${JSON.stringify(await readFacts(db), null, 2)}\n`);
   } finally {
     db.close();
@@ -173,6 +197,23 @@ export async function readFacts(db: DB) {
       lastRun: a.lastRun?.status ?? null,
     })),
     runs: collector.runs(20).map((r) => ({ accountId: r.accountId, purpose: r.purpose, via: r.via, status: r.state.status })),
+    posts: overview.posts
+      .filter((p) => p.enabled || p.lastRun)
+      .map((p) => ({
+        accountId: p.accountId,
+        via: p.via,
+        intervalHours: p.intervalHours,
+        store: { originals: p.originals, replies: p.replies, reposts: p.reposts, media: p.media },
+        lastRun: p.lastRun?.status ?? null,
+        gaps: p.pendingGaps,
+        timeline: db
+          .prepare(
+            `SELECT t.item_id AS id, t.kind, t.post_id AS postId, p.author_id AS authorId, p.text, p.quoted_id AS quotedId, p.reply_to_id AS replyToId,
+               (SELECT COUNT(*) FROM post_media m WHERE m.post_id = t.post_id) AS media
+             FROM post_timeline t LEFT JOIN posts p USING (post_id) WHERE t.account_id = ? ORDER BY t.item_id`,
+          )
+          .all(p.accountId),
+      })),
     profiles: [PUBLIC, u(301), u(101)].map((id) => {
       const p = getProfile(db, id);
       return p && { userId: p.userId, username: p.username, protected: p.protected, verified: p.verified, links: p.descriptionLinks.length, status: p.status };
@@ -191,6 +232,8 @@ const LAST_ORDER_BASED = "0.1.0";
  * 名单的顺序这时只比人，不比先后。返回的两份读数直接比较。
  */
 export function comparableFacts(version: string, frozen: Facts, actual: Facts): [expected: Facts, actual: Facts] {
+  // 帖子是 0.2.0-rc1 以后才有的，之前的 facts.json 没有这一项：升级上来应该一条都没有。
+  frozen = { ...frozen, posts: frozen.posts ?? [] };
   if (compareDataVersions(version, LAST_ORDER_BASED) > 0) return [frozen, actual];
   const unordered = (f: Facts): Facts => ({
     ...f,

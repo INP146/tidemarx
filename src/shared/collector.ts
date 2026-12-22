@@ -189,6 +189,18 @@ export const autoCollectBodySchema = z.object({
 });
 export type AutoCollectBody = z.infer<typeof autoCollectBodySchema>;
 
+/**
+ * PUT /api/collector/accounts/:accountId/posts：帖子的自动同步。没有试跑：帖子一页一页地收，不用和以前的比对，打开就开始第一次同步。
+ * 四个开关是存哪些；关掉的以后不存，已经存下的留着。
+ */
+export const postCollectBodySchema = autoCollectBodySchema
+  .extend({ originals: z.boolean(), replies: z.boolean(), reposts: z.boolean(), media: z.boolean() })
+  .refine((b) => !b.enabled || b.originals || b.replies || b.reposts, "至少选一种要存的帖子");
+export type PostCollectBody = z.infer<typeof postCollectBodySchema>;
+
+/** POST /api/collector/accounts/:accountId/posts/sync：现在就同步一次。full：全量扫描，翻到 X 不再给为止。 */
+export const postSyncBodySchema = z.object({ full: z.boolean() });
+
 // POST /api/collector/accounts/:accountId/trial          重新试跑
 // POST /api/collector/accounts/:accountId/trial/confirm  确认试跑结果：写入这次快照，开始定时采集
 // DELETE /api/collector/logins/:userId                    删除采集账号（worker 里的 cookie 一起删掉）
@@ -270,6 +282,28 @@ export interface AutoCollect {
   lastRun: { at: string; status: "ok" | "failed" | "skipped"; message: string | null } | null;
 }
 
+/** 一个被追踪账号的帖子同步。 */
+export interface PostCollect {
+  accountId: string;
+  via: CollectVia;
+  intervalHours: AutoCollect["intervalHours"];
+  jitterPercent: AutoCollect["jitterPercent"];
+  alignToDay: boolean;
+  originals: boolean;
+  replies: boolean;
+  reposts: boolean;
+  media: boolean;
+  /** 关着为空。 */
+  nextRunAt: string | null;
+  enabled: boolean;
+  /** 正在进行的一次。waitingUntil：小号被限流或出错后等着重试，到这个时间再继续。 */
+  running: { startedAt: string; full: boolean; pages: number; itemsNew: number; waitingUntil: string | null } | null;
+  /** partial：同步完了，但有些帖子还没拿到内容，之后慢慢补。 */
+  lastRun: { at: string; status: "ok" | "partial" | "failed" | "skipped"; message: string | null; itemsNew: number } | null;
+  /** 还在等着补的帖子数。 */
+  pendingGaps: number;
+}
+
 /**
  * 任务中心里的一次采集（GET /api/collector/runs，从新到旧）。试跑和定时采集都算，数据来自 collect_runs，
  * 进行中的进度来自内存（服务重启后没跑完的记为中断）。
@@ -311,4 +345,6 @@ export interface CollectorOverview {
   logins: CollectorLogin[];
   /** 每个被追踪的账号一项，顺序同 /api/accounts。 */
   autoCollect: AutoCollect[];
+  /** 帖子的同步，同样每个账号一项。 */
+  posts: PostCollect[];
 }

@@ -64,6 +64,9 @@ function trialResult(changes: SnapshotChanges, r: CollectResult, previous: Trial
   };
 }
 
+/** 关注没有“部分完成”：列表不全就整次不写入。 */
+const outcomeOf = (r: RunRow) => (r.outcome === "ok" || r.outcome === "skipped" ? r.outcome : "failed");
+
 const isComplete = (t: TrialResult) => t.follower.complete && t.following.complete;
 
 export function createFollowCollector(db: DB, worker: WorkerClient, base: Collecting) {
@@ -115,7 +118,7 @@ export function createFollowCollector(db: DB, worker: WorkerClient, base: Collec
    * 向 worker 要一次列表（后台进行）。试跑只比对不写入；定时采集人数对得上才写入。
    * 走小号池时对方锁推了（worker 报 code=protected）：这次记为跳过，不算失败，排期照旧。
    */
-  function startRun(accountId: string, purpose: RunRow["purpose"], via: CollectVia) {
+  function startRun(accountId: string, purpose: "trial" | "scheduled", via: CollectVia) {
     const runId = db.transaction(() => {
       const id = base.insertRun(accountId, KIND, purpose, via);
       db.prepare("INSERT INTO follow_runs (run_id) VALUES (?)").run(id);
@@ -178,7 +181,7 @@ export function createFollowCollector(db: DB, worker: WorkerClient, base: Collec
           : s.phase === "on"
             ? { kind: "on", nextRunAt: s.next_run_at ?? now() }
             : { kind: "off" },
-      lastRun: last ? { at: last.finished_at!, status: last.outcome ?? "failed", message: last.message } : null,
+      lastRun: last ? { at: last.finished_at!, status: outcomeOf(last), message: last.message } : null,
     };
   }
 
@@ -203,7 +206,7 @@ export function createFollowCollector(db: DB, worker: WorkerClient, base: Collec
         snapshot_id: number | null;
       };
       return {
-        status: run.outcome ?? "failed",
+        status: outcomeOf(run),
         finishedAt: run.finished_at,
         message: run.message,
         result: own.result ? (JSON.parse(own.result) as TrialResult) : null,
