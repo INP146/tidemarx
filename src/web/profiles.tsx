@@ -110,14 +110,29 @@ const VERIFIED_LABEL: Record<NonNullable<UserProfile["verified"]>, string> = {
   government: "政府或多边组织账号",
 };
 
+/** 认证标记（蓝、金、灰，同 X）；没认证或资料还没到时不显示。 */
+function VerifiedMark({ profile }: { profile: UserProfile | undefined }) {
+  if (!profile?.verified) return null;
+  const label = VERIFIED_LABEL[profile.verified];
+  return <MdVerified className={`x-verified is-${profile.verified}`} aria-label={label} title={label} />;
+}
+
+/** 按用户 ID 显示已知的名字和认证标记（被追踪的账号、采集账号）；名字太长时截断名字，标记留全。 */
+export function AccountName({ userId, name }: { userId: string; name: string }) {
+  return (
+    <strong className="x-account-name">
+      <span>{name}</span>
+      <VerifiedMark profile={useProfile(userId)} />
+    </strong>
+  );
+}
+
 /** 名字后面的小标记：认证、锁推、X 上已经查不到。顺序同 X。 */
 export function ProfileMarks({ profile }: { profile: UserProfile | undefined }) {
   if (!profile) return null;
   return (
     <>
-      {profile.verified && (
-        <MdVerified className={`x-verified is-${profile.verified}`} aria-label={VERIFIED_LABEL[profile.verified]} title={VERIFIED_LABEL[profile.verified]} />
-      )}
+      <VerifiedMark profile={profile} />
       {profile.protected && <FiLock className="x-profile-lock" aria-label="锁推" title="锁推" />}
       {profile.status === "unavailable" && (
         <span className="x-badge" title="X 上查不到这个人：注销、被封或不存在">

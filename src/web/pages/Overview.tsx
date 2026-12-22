@@ -13,6 +13,7 @@ import { ChangeList, Deltas, Empty, ErrorBox, FilterPills, Header, KIND_LABEL, L
 import { formatCount, formatDate, formatSigned, formatTime, formatWindow } from "../format";
 import { DateRangePicker } from "../dateRangePicker";
 import { intervalsInRange, presetRange, rangeBounds, snapshotDay, type DateRange } from "../overviewData";
+import { AccountName } from "../profiles";
 import { lastPerBucket, pickUnit, segmentIntervals } from "../segments";
 import { browserTimeZone, currentTimeZone, timeZoneLabel } from "../timeZone";
 
@@ -51,7 +52,7 @@ export function OverviewPage({ account }: { account: AccountSummary }) {
 export function AccountHeader({ account, section, back }: { account: AccountSummary; section?: string; back?: string }) {
   return (
     <Header
-      title={section ?? (account.displayName || account.username)}
+      title={section ?? <AccountName userId={account.id} name={account.displayName || account.username} />}
       subtitle={
         <>
           @{account.username}

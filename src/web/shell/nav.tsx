@@ -4,7 +4,7 @@ import { Link, useLocation } from "wouter";
 import type { AccountSummary } from "../../shared/api";
 import { errorMessage, logout } from "../api";
 import { Logo } from "../logo";
-import { AccountAvatar } from "../profiles";
+import { AccountAvatar, AccountName } from "../profiles";
 import { formatCount } from "../format";
 import { RELATION_LISTS } from "../pages/Relations";
 
@@ -92,7 +92,7 @@ export function Sidebar({ accounts, current, importing, onTrack }: NavProps) {
             <button type="button" className="x-account" onClick={() => setMenuOpen((o) => !o)} aria-expanded={menuOpen}>
               <AccountAvatar userId={current.id} name={displayName(current)} />
               <span className="x-account-copy">
-                <strong>{displayName(current)}</strong>
+                <AccountName userId={current.id} name={displayName(current)} />
                 <span>@{current.username}</span>
               </span>
               <FiMoreHorizontal className="x-account-more" />
@@ -112,7 +112,7 @@ function AccountMenu({ accounts, current, onTrack }: { accounts: AccountSummary[
         <Link key={a.id} href={`/accounts/${a.id}`} className="x-menu-item">
           <AccountAvatar userId={a.id} name={displayName(a)} />
           <span className="x-account-copy">
-            <strong>{displayName(a)}</strong>
+            <AccountName userId={a.id} name={displayName(a)} />
             <span>@{a.username}</span>
           </span>
           {a.id === current?.id ? <FiCheck /> : <span />}
@@ -187,7 +187,7 @@ export function MobileBars({ accounts, current, importing, onTrack, topbar }: Na
             </div>
             {current && (
               <div className="x-drawer-identity">
-                <strong>{displayName(current)}</strong>
+                <AccountName userId={current.id} name={displayName(current)} />
                 <span>@{current.username}</span>
                 <small>
                   <Link href={`/accounts/${current.id}/following`}>
@@ -226,7 +226,7 @@ export function MobileBars({ accounts, current, importing, onTrack, topbar }: Na
                   <Link key={a.id} href={`/accounts/${a.id}`} className="x-menu-item">
                     <AccountAvatar userId={a.id} name={displayName(a)} />
                     <span className="x-account-copy">
-                      <strong>{displayName(a)}</strong>
+                      <AccountName userId={a.id} name={displayName(a)} />
                       <span>@{a.username}</span>
                     </span>
                     {a.id === current?.id ? <FiCheck /> : <span />}

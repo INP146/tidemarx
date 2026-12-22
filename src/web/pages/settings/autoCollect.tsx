@@ -16,7 +16,7 @@ import {
 import { errorMessage, sendJson } from "../../api";
 import { Deltas, KIND_LABEL } from "../../components";
 import { formatCount, formatDate, formatTime } from "../../format";
-import { AccountAvatar } from "../../profiles";
+import { AccountAvatar, AccountName } from "../../profiles";
 import { timeZoneLabel } from "../../timeZone";
 import { DeleteAccountDialog } from "./deleteAccountDialog";
 import { ChoiceSelect, Notice } from "./parts";
@@ -91,7 +91,7 @@ export function AutoCollectRow(props: {
       <div className="x-auto-row">
         <AccountAvatar userId={account.id} name={account.displayName || account.username} />
         <div className="x-auto-copy">
-          <strong>{account.displayName || account.username}</strong>
+          <AccountName userId={account.id} name={account.displayName || account.username} />
           <span className="muted">@{account.username}</span>
           <span className="x-auto-status">{autoStatus(auto, enabled ? null : blocker, account.snapshots === 0)}</span>
         </div>

@@ -10,6 +10,7 @@ import { TasksPage } from "../pages/Tasks";
 import { UserPage } from "../pages/User";
 import { SettingsPage } from "../pages/settings/Settings";
 import { WelcomePage } from "../pages/Welcome";
+import { AccountName } from "../profiles";
 
 /** 账号列表：外壳和各页面共用一份。 */
 export const Accounts = createContext<Loaded<AccountSummary[]>>({ status: "loading" });
@@ -76,7 +77,7 @@ function AccountRoutes({ accountId, section }: { accountId: string; section?: st
 function PendingAccount({ account }: { account: AccountSummary }) {
   return (
     <>
-      <Header title={account.displayName || account.username} subtitle={`@${account.username}`} />
+      <Header title={<AccountName userId={account.id} name={account.displayName || account.username} />} subtitle={`@${account.username}`} />
       <Empty>
         还没有快照。在<Link href="/settings">设置</Link>里打开它的自动采集，第一次采集确认后就是追踪的起点；也可以用“追踪账号”导入它的归档。
       </Empty>

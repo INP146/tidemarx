@@ -3,7 +3,7 @@ import { useState } from "react";
 import { FiMoreHorizontal } from "react-icons/fi";
 import type { AccountSummary } from "../../../shared/api";
 import type { AutoCollect, CollectorLogin, CollectorRole } from "../../../shared/collector";
-import { AccountAvatar } from "../../profiles";
+import { AccountAvatar, AccountName } from "../../profiles";
 import { formatTime } from "../../format";
 import { ProxyDialog, ReplaceCookiesDialog, DeleteLoginDialog } from "./loginDialogs";
 
@@ -53,7 +53,7 @@ export function LoginRow(props: { login: CollectorLogin; accounts: AccountSummar
       <AccountAvatar userId={login.userId} name={name} />
       <div className="x-login-copy">
         <div className="x-login-name">
-          <strong>{name}</strong>
+          <AccountName userId={login.userId} name={name} />
           <span className="muted">@{login.username}</span>
         </div>
         <div className="x-login-tags">

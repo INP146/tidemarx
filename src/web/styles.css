@@ -526,14 +526,14 @@ p {
   line-height: 20px;
 }
 
-.x-account-copy strong,
-.x-account-copy span {
+.x-account-copy > strong,
+.x-account-copy > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.x-account-copy span {
+.x-account-copy > span {
   color: var(--muted);
 }
 
@@ -2132,6 +2132,24 @@ p {
 
 .x-bio-link:hover {
   text-decoration: underline;
+}
+
+/* 账号名加认证标记（AccountName）：名字太长时截断名字，标记留全。 */
+.x-account-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.x-account-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.x-header h1 .x-account-name {
+  font-weight: inherit;
 }
 
 .x-verified {

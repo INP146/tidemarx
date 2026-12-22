@@ -5,7 +5,7 @@ import type { CollectProgress, CollectRun, TrialKind, TrialResult } from "../../
 import { useApi } from "../api";
 import { Deltas, Empty, ErrorBox, Header, KIND_LABEL, Loading, Section } from "../components";
 import { formatCount, formatDuration, formatTime } from "../format";
-import { AccountAvatar } from "../profiles";
+import { AccountAvatar, AccountName } from "../profiles";
 
 // 任务中心：自动采集的每一次运行（试跑和定时采集），进行中的显示进度。数据见 GET /api/collector/runs。
 
@@ -82,7 +82,7 @@ function TaskHead({ run, icon, status }: { run: CollectRun; icon: ReactNode; sta
         <span className="x-task-icon">{icon}</span>
       </span>
       <div className="x-task-copy">
-        <strong>@{run.username}</strong>
+        <AccountName userId={run.accountId} name={`@${run.username}`} />
         <span className="muted">
           {PURPOSE_LABEL[run.purpose]} · {VIA_LABEL[run.via]}
         </span>
