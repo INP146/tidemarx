@@ -1,6 +1,6 @@
 # 帖子（合并 ArchiveX）
 
-> **状态：抓取、入库、页面、媒体下载和搜索已经实现（“分步”的第 1～5 步），还没有导入。** 讲协议、调度、增量停止、补档、数据模型、读取、搜索、媒体、前端的几节写的是现状，其余是设计。每做完一步，把已经成真的部分改写成现状；和 `docs/architecture.md` 重复的内容以那边为准。
+> **状态：抓取、入库、页面、媒体下载和搜索已经实现（“分步”的第 1～5 步），从 ArchiveX 导入的脚本也写好了，还没有正式导入过。** 讲协议、调度、增量停止、补档、数据模型、读取、搜索、媒体、前端、导入的几节写的是现状，其余是设计。每做完一步，把已经成真的部分改写成现状；和 `docs/architecture.md` 重复的内容以那边为准。
 
 **帖子和关注是并列的两类数据**，共用账号、采集账号、调度和任务记录；这些共用的部分、导航和归档 zip 怎么分类读，见 `docs/modules.md`。本文只写帖子自己的部分。
 
@@ -206,29 +206,40 @@ ArchiveX 遇到连续 20 条已知的帖子就停，这有一个漏洞：增量�
 
 ## 从 ArchiveX 导入
 
-`tidemarx import-archivex <ArchiveX 的 data 目录>`，服务停着时执行。
+一次性的事，所以是两个脚本，不是 `tidemarx` 的命令：`scripts/archivexPosts.ts` 导入账号和帖子，`scripts/archivexMedia.ts` 整理图片和视频。两个都默认只报告，加 `--apply` 才动，都可以重复执行。先后不限：导入时按整理后的位置记下文件，还没整理的，整理完就能看到。
 
-- 只读源目录，只认 `user_version = 3` 的库；更旧的提示先用 ArchiveX 自己升级。`user_version = 3` 不代表列都齐：归档类型的三列是后加的，没改版本号，所以要按实际的列判断，没有就当作全部开启。
-- ArchiveX 必须先停。Docker 部署的库在命名卷 `state_data` 里，不在 `./data`，要先复制出来；文档里给出命令。
-- 导入账号和设置、帖子、转发、原始 JSON、媒体和待补记录。**不导入 cookie**，小号在设置页重新添加；导入的账号先保持关闭，由用户逐个打开。
-- 占位的空帖子不导入，只留引用 ID。
-- 图片和视频不复制：先用下面的脚本整理好，导入时按 `<帖子ID>/<序号>` 找文件，sha256 用 ArchiveX 库里记的。`x_media_id` 从原始 JSON 里找，找不到就留空；之后同步到同一条帖子时，先按媒体 ID、再按地址里的文件名对上，免得重复下载。
-- `caught_up_to` 留空，导入的账号第一次同步不限页数（不走首次只拉几页的默认值），顺便补上 ArchiveX 可能漏掉的缺口。已有的帖子不会重复。
-- 可以重复执行：已经有的跳过。结束时列出每类的源数量、导入数量和跳过原因，对不上就退出码非 0。
+ArchiveX 和 tidemarx 都要先停。ArchiveX 用 Docker 部署时，数据库在命名卷 `state_data` 里，不在 `./data`，要先从容器里复制出来：`docker cp <容器>:/data/archive.sqlite3 .`（没有正常停的话，`-wal` 也要一起复制）。只认 `user_version = 3` 的库，更旧的先用 ArchiveX 自己升级。
+
+### 导入帖子
+
+```sh
+npx tsx scripts/archivexPosts.ts --db <数据库的副本> --from <data/archive> --home <tidemarx 的家目录>            # 只报告
+npx tsx scripts/archivexPosts.ts --db … --from … --home … --apply   # 先备份 tidemarx 的数据库，再导入
+```
+
+- **导入**：账号、存哪几类、曾用的 handle、作者资料、帖子、转发、原始 JSON、没补上的记录。**不导入 cookie**，小号在设置页重新添加；自动同步都不打开，由用户逐个开。同步记录不导入。
+- **内容从原始 JSON 读**，不用 ArchiveX 自己的列，规则和 worker 的 `to_post`、`to_profile` 一样。JSON 里的数字 ID 超过 2^53，普通的 `JSON.parse` 会改掉末几位，要原样留着。引用的是哪条，JSON 里没有时才用 ArchiveX 记的。
+- **占位的空帖子不导入**，只留引用 ID。
+- **已经在 tidemarx 里的更新的内容不会被盖掉**；设过的 `post_settings` 也不动。
+- **读不了的帖子**（JSON 坏了、是别的帖子的）列出来，记进 `post_gaps`，打开同步以后重新去查。
+- **`caught_up_to` 取 ArchiveX 最后一次成功的同步以前看到的最新一条**：之后没跑完的那几次，中间可能有漏，不能算。第一次同步从那里接上。不从头翻：一份有 248 个账号，全部重翻请求太多，怀疑哪个账号有缺口，就单独做一次全量扫描。
+- 图片和视频记成已下载，用 ArchiveX 算好的 sha256；没有文件的记成待下载。`x_media_id` 旧的 JSON 里没有，留空。
+- **全部在一个事务里**。最后核对帖子、时间线的数量和外键，对不上就全部回滚，退出码非 0。
+
+用真实的一份试过（248 个账号、7.95 万条帖子、1.2 万条转发）：约一分半钟，数据库 189 MB；正文、作者、时间和 ArchiveX 的列逐条比对，没有不同；1 条的 JSON 是坏的。
 
 ### 整理图片和视频
 
 实际的一份有 147 GB，放在 exFAT 的外接盘上：内置盘放不下，exFAT 也没有硬链接，所以只能在原来的盘上改名。这件事由单独的脚本 `scripts/archivexMedia.ts` 做，tidemarx 自己只认一种目录结构，用 `config.env` 的 `MEDIA_DIR` 指过去。
 
 ```sh
-# 先停掉 ArchiveX，再把数据库从容器里复制出来（没有正常停的话，-wal 也要一起复制）
 npx tsx scripts/archivexMedia.ts --db <数据库的副本> --from <data/archive> --to <同一块盘上的新目录> --report <文件>  # 只报告
 npx tsx scripts/archivexMedia.ts --db … --from … --to … --apply    # 改名；断了就再跑一遍
 npx tsx scripts/archivexMedia.ts --undo --from … --to …            # 改回去
 ```
 
-- 改名成 `<帖子ID>/<序号>.<扩展名>`。序号从帖子的原始 JSON 算，规则和 worker 的 `to_media` 一样：图片、视频、GIF 依次排。
-- 定不了序号的（JSON 里没有这个文件、读不到 JSON）、新位置已经有文件的，留在原处并报告，不猜，不覆盖。
+- 改名成 `<帖子ID>/<序号>.<扩展名>`。序号从帖子的原始 JSON 算，规则和 worker 的 `to_media` 一样：图片、视频、GIF 依次排；JSON 里没列出的（X 后来不给了）接在后面。导入帖子用的是同一个函数（`placeMedia`）。
+- 重复下载的（和同一条帖子里的另一个文件内容一样）、读不到 JSON 的、新位置已经有文件的，留在原处并报告，不猜，不覆盖。
 - 动第一个文件之前，先把全部新旧位置写进新目录里的 `.archivex-moves.jsonl`，`--undo` 靠它改回去。
 - 只动图片和视频，ArchiveX 的 JSON、数据库都不动。改名以后 ArchiveX 找不到这些文件，不能再用；改回去才行。
 

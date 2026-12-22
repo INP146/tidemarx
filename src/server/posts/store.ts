@@ -20,8 +20,8 @@ export type GapReason = "collapsed" | "parse" | "repost";
 const isReply = (p: WorkerPost) => p.replyToId !== null || p.replyToUserId !== null;
 const iso = (t: string) => new Date(t).toISOString();
 
-/** 存一条帖子的内容和媒体（没有事务，由调用方包）。 */
-function postSaver(db: DB) {
+/** 存一条帖子的内容和媒体（没有事务，由调用方包）。从 ArchiveX 导入的脚本也用它（scripts/archivexPosts.ts）。 */
+export function postSaver(db: DB) {
   const select = db.prepare("SELECT author_id, direct FROM posts WHERE post_id = ?");
   const upsert = db.prepare(
     `INSERT INTO posts (post_id, author_id, reply_to_id, reply_to_user_id, quoted_id, text, links, posted_at, direct, first_seen_at, seen_at)

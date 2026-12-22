@@ -26,24 +26,23 @@ export interface Plan {
   left: { from: string; reason: string }[];
 }
 
-interface Row {
+/** ArchiveX 下载好的一个文件。 */
+export interface MediaFile {
   post_id: string;
+  media_type: string;
   source_url: string;
   local_path: string;
-  raw: string | null;
+  sha256: string | null;
 }
-interface RawPost {
-  id_str?: string;
-  media?: {
-    photos?: { url: string }[];
-    videos?: { variants?: { url: string }[] }[];
-    animated?: { videoUrl: string }[];
-  };
+/** ArchiveX 存的帖子 JSON（twscrape 的 Tweet）里媒体的部分。 */
+export interface RawMedia {
+  photos?: { url: string }[] | null;
+  videos?: { variants?: { url: string }[] | null }[] | null;
+  animated?: { videoUrl: string }[] | null;
 }
 
 /** 一条帖子的媒体地址，按 tidemarx 的序号：图片、视频、GIF（collector 的 posts.py `to_media`）。视频的几个版本都算同一个。 */
-export function mediaUrls(post: RawPost): string[][] {
-  const m = post.media;
+export function mediaUrls(m: RawMedia | null | undefined): string[][] {
   return [
     ...(m?.photos ?? []).map((p) => [p.url]),
     ...(m?.videos ?? []).map((v) => (v.variants ?? []).map((x) => x.url)),
@@ -52,7 +51,59 @@ export function mediaUrls(post: RawPost): string[][] {
 }
 
 /** 同一个文件，X 前后给的地址参数会变（视频的 ?tag=）。 */
-const withoutQuery = (url: string) => url.split("?")[0];
+export const withoutQuery = (url: string) => url.split("?")[0];
+
+/**
+ * 一条帖子下载好的文件各排第几，两个脚本都按这个来。JSON 里列出的按它的顺序；没列出的（X 后来不给了）按下载的先后接在后面。
+ * 和已经排上的内容一样的是重复下载，不排。扩展名不认识的也不排。
+ */
+export function placeMedia(media: RawMedia | null | undefined, files: MediaFile[]): { placed: Map<MediaFile, { position: number; file: string }>; left: Map<MediaFile, string> } {
+  const urls = mediaUrls(media);
+  const positions = new Map<number, MediaFile>();
+  const rest: MediaFile[] = [];
+  for (const f of files) {
+    const position = urls.findIndex((u, i) => !positions.has(i) && u.some((x) => withoutQuery(x) === withoutQuery(f.source_url)));
+    if (position < 0) rest.push(f);
+    else positions.set(position, f);
+  }
+  const left = new Map<MediaFile, string>();
+  const contents = new Set([...positions.values()].map((f) => f.sha256));
+  let next = urls.length;
+  for (const f of rest) {
+    if (f.sha256 !== null && contents.has(f.sha256)) left.set(f, "和同一条帖子里的另一个文件内容一样");
+    else {
+      positions.set(next++, f);
+      contents.add(f.sha256);
+    }
+  }
+  const placed = new Map<MediaFile, { position: number; file: string }>();
+  for (const [position, f] of positions) {
+    const ext = EXTENSION[path.extname(f.local_path).toLowerCase()];
+    if (ext) placed.set(f, { position, file: path.join(f.post_id, `${position}.${ext}`) });
+    else left.set(f, "不认识的扩展名");
+  }
+  return { placed, left };
+}
+
+/** 只读打开 ArchiveX 的数据库。 */
+export function openArchive(file: string): Database.Database {
+  const db = new Database(file, { readonly: true, fileMustExist: true });
+  const version = db.pragma("user_version", { simple: true });
+  if (version === 3) return db;
+  db.close();
+  throw new Error(`只认 user_version = 3 的 ArchiveX 数据库，这份是 ${String(version)}。先用 ArchiveX 自己升级。`);
+}
+
+/** 下载好的文件，按帖子分组，每组里先下载的在前。 */
+export const downloadedMedia = (db: Database.Database): Map<string, MediaFile[]> =>
+  groupBy(
+    db
+      .prepare(
+        "SELECT owner_tweet_id AS post_id, media_type, source_url, local_path, sha256 FROM media WHERE download_status = 'completed' AND local_path IS NOT NULL ORDER BY created_at, id",
+      )
+      .all() as MediaFile[],
+    (f) => f.post_id,
+  );
 
 function groupBy<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
   const groups = new Map<string, T[]>();
@@ -64,61 +115,45 @@ function groupBy<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
   return groups;
 }
 
-const size = (file: string) => fs.promises.stat(file).then((s) => s.size, (e: NodeJS.ErrnoException) => (e.code === "ENOENT" || e.code === "ENOTDIR" ? undefined : Promise.reject(e)));
+/** 文件大小；没有这个文件为 undefined。 */
+export const fileSize = (file: string) => fs.promises.stat(file).then((s) => s.size, (e: NodeJS.ErrnoException) => (e.code === "ENOENT" || e.code === "ENOTDIR" ? undefined : Promise.reject(e)));
 
 /** 算出每个文件该去哪。只读。 */
 export async function planMoves(dbFile: string, from: string, to: string, onProgress?: (done: number, total: number) => void): Promise<Plan> {
-  const db = new Database(dbFile, { readonly: true, fileMustExist: true });
-  let rows: Row[];
+  const db = openArchive(dbFile);
+  let posts: [string, MediaFile[]][];
+  let raws: Map<string, string | null>;
   try {
-    const version = db.pragma("user_version", { simple: true });
-    if (version !== 3) throw new Error(`只认 user_version = 3 的 ArchiveX 数据库，这份是 ${String(version)}。先用 ArchiveX 自己升级。`);
-    rows = db
-      .prepare(
-        `SELECT m.owner_tweet_id AS post_id, m.source_url, m.local_path, p.raw_json_path AS raw FROM media m LEFT JOIN posts p ON p.tweet_id = m.owner_tweet_id
-         WHERE m.download_status = 'completed' AND m.local_path IS NOT NULL ORDER BY m.id`,
-      )
-      .all() as Row[];
+    posts = [...downloadedMedia(db)];
+    raws = new Map(db.prepare("SELECT tweet_id, raw_json_path FROM posts").raw().all() as [string, string | null][]);
   } finally {
     db.close();
   }
-  const posts = [...groupBy(rows, (r) => r.post_id).values()];
   const plan: Plan = { moves: [], done: 0, bytes: 0, left: [] };
 
-  async function one(files: Row[]): Promise<void> {
-    const { post_id: id, raw } = files[0]!;
-    const leave = (r: Row, reason: string) => plan.left.push({ from: r.local_path, reason });
-    if (!/^\d+$/.test(id)) return files.forEach((r) => leave(r, "帖子 ID 不对"));
-    let urls: string[][];
+  async function one([id, files]: [string, MediaFile[]]): Promise<void> {
+    const leave = (f: MediaFile, reason: string) => plan.left.push({ from: f.local_path, reason });
+    if (!/^\d+$/.test(id)) return files.forEach((f) => leave(f, "帖子 ID 不对"));
+    const raw = raws.get(id);
+    let media: RawMedia | null | undefined;
     try {
-      if (raw === null) throw new Error();
-      const post = JSON.parse(await fs.promises.readFile(inside(from, raw), "utf8")) as RawPost;
+      if (!raw) throw new Error();
+      const post = JSON.parse(await fs.promises.readFile(inside(from, raw), "utf8")) as { id_str?: string; media?: RawMedia | null };
       if (post.id_str !== id) throw new Error();
-      urls = mediaUrls(post);
+      media = post.media;
     } catch {
-      return files.forEach((r) => leave(r, "读不到帖子的原始 JSON，定不了序号"));
+      return files.forEach((f) => leave(f, "读不到帖子的原始 JSON，定不了序号"));
     }
-    const taken = new Set<number>();
-    for (const r of files) {
-      const position = urls.findIndex((u, i) => !taken.has(i) && u.some((x) => withoutQuery(x) === withoutQuery(r.source_url)));
-      if (position < 0) {
-        leave(r, "帖子的原始 JSON 里没有这个文件");
-        continue;
-      }
-      taken.add(position);
-      const ext = EXTENSION[path.extname(r.local_path).toLowerCase()];
-      if (!ext) {
-        leave(r, "不认识的扩展名");
-        continue;
-      }
-      const target = path.join(id, `${position}.${ext}`);
-      const [source, existing] = await Promise.all([size(inside(from, r.local_path)), size(path.join(to, target))]);
+    const { placed, left } = placeMedia(media, files);
+    for (const [f, reason] of left) leave(f, reason);
+    for (const [f, { file: target }] of placed) {
+      const [source, existing] = await Promise.all([fileSize(inside(from, f.local_path)), fileSize(path.join(to, target))]);
       if (source === undefined && existing !== undefined) plan.done++;
-      else if (source === undefined) leave(r, "数据库里有，文件不在");
-      else if (source === 0) leave(r, "空文件");
-      else if (existing !== undefined) leave(r, "新位置已经有文件");
+      else if (source === undefined) leave(f, "数据库里有，文件不在");
+      else if (source === 0) leave(f, "空文件");
+      else if (existing !== undefined) leave(f, "新位置已经有文件");
       else {
-        plan.moves.push({ from: r.local_path, to: target });
+        plan.moves.push({ from: f.local_path, to: target });
         plan.bytes += source;
       }
     }
@@ -179,7 +214,7 @@ function rename(source: string, target: string): void {
 }
 
 /** 数据库、对照表里的相对路径不能指到目录外面。 */
-function inside(root: string, relative: string): string {
+export function inside(root: string, relative: string): string {
   const full = path.resolve(root, relative);
   if (!full.startsWith(path.resolve(root) + path.sep)) throw new Error(`路径指到了目录外面：${relative}`);
   return full;
