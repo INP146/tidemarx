@@ -5,7 +5,7 @@ import type { CollectorOverview } from "../../../shared/collector";
 import { errorMessage, logout, sendJson, useApi, useDataChanged, useSettings, useStartTracking } from "../../api";
 import { browserTimeZone, timeZoneLabel } from "../../timeZone";
 import { Empty, ErrorBox, Header, Loading, Section } from "../../components";
-import { AutoCollectRow } from "./autoCollect";
+import { AccountRow } from "./accountRow";
 import { LoginRow } from "./logins";
 import { AddLoginDialog } from "./addLoginDialog";
 import { ChoiceSelect, Notice } from "./parts";
@@ -19,9 +19,10 @@ export function SettingsPage({ accounts }: { accounts: AccountSummary[] }) {
   const reload = () => setNonce((n) => n + 1);
   const overview = useApi<CollectorOverview>("/collector", nonce);
 
-  // 有试跑在进行时，定时刷新，直到出结果。
+  // 有采集在进行时，定时刷新，直到出结果。
   const running =
-    overview.status === "ok" && overview.data.autoCollect.some((a) => a.phase.kind === "trial" && a.phase.trial.status === "running");
+    overview.status === "ok" &&
+    (overview.data.autoCollect.some((a) => a.running) || overview.data.posts.some((p) => p.running !== null));
   useEffect(() => {
     if (!running) return;
     const timer = setInterval(() => setNonce((n) => n + 1), POLL_MS);
@@ -141,9 +142,12 @@ function SettingsBody({ accounts, overview, reload }: { accounts: AccountSummary
         }
       >
         <p className="x-settings-intro">
-          打开后定时拉这个账号的关注者和正在关注列表，和上一次快照比对。第一次会先试跑、只比对不写入，你确认结果后才开始。
-          默认用小号拉，被追踪的账号自己不发任何请求；小号看不到锁推账号的列表，锁推账号要改成用它自己的号（遇到锁推时这次会跳过）。
-          公开账号（包括你自己的）用“追踪账号”按 handle 添加，第一次采集就是起点。关闭时只能靠手动导入归档，两份之间隔得久，中间关注了又取关的人看不到。默认关闭。
+          每个账号的关注和帖子各开各的，默认都关闭。公开账号（包括你自己的）用“追踪账号”按 handle 添加。
+          默认用小号拉，被追踪的账号自己不发任何请求；小号看不到锁推账号，锁推账号要改成用它自己的号（遇到锁推时这次会跳过）。
+        </p>
+        <p className="x-settings-intro">
+          <strong>关注</strong>：定时拉关注者和正在关注列表，和上一次快照比对。第一次先试跑、只比对不写入，你确认结果后才开始。关闭时只能靠手动导入归档，两份之间关注了又取关的人看不到。
+          <strong>帖子</strong>：定时存下新的帖子，被引用、转发的原帖也存。图片和视频现在只记下地址，还不会下载到本地。
         </p>
         {tracked.length === 0 ? (
           <Empty>还没有被追踪的账号。用“追踪账号”按 handle 添加一个公开账号，或者导入自己的归档。</Empty>
@@ -151,8 +155,9 @@ function SettingsBody({ accounts, overview, reload }: { accounts: AccountSummary
           <div className="x-list">
             {tracked.map((a) => {
               const auto = overview.autoCollect.find((x) => x.accountId === a.id);
-              return auto ? (
-                <AutoCollectRow key={a.id} account={a} auto={auto} login={selfLoginOf(a.id)} alts={alts} workerUp={workerUp} reload={reloadAll} />
+              const posts = overview.posts.find((x) => x.accountId === a.id);
+              return auto && posts ? (
+                <AccountRow key={a.id} account={a} auto={auto} posts={posts} login={selfLoginOf(a.id)} alts={alts} workerUp={workerUp} reload={reloadAll} />
               ) : null;
             })}
           </div>
@@ -169,7 +174,7 @@ function SettingsBody({ accounts, overview, reload }: { accounts: AccountSummary
         }
       >
         <p className="x-settings-intro">
-          小号用来查名字和头像，以及拉公开账号的列表；被追踪账号自己的登录只用来拉它自己的列表（锁推账号需要）。cookie 只保存在采集服务里，添加后页面上不会再显示。
+          小号用来查名字和头像，以及拉公开账号的列表和帖子；被追踪账号自己的登录只用来拉它自己的（锁推账号需要）。cookie 只保存在采集服务里，添加后页面上不会再显示。
         </p>
         {!workerUp ? (
           <Empty>采集服务没有运行，看不到采集账号。</Empty>

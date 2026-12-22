@@ -1,4 +1,4 @@
-import { type AutoCollect, COLLECT_INTERVALS, COLLECT_JITTERS, type CollectVia } from "../shared/collector";
+import { type AutoCollect, COLLECT_INTERVALS, COLLECT_JITTERS, type CollectVia, type DataKind } from "../shared/collector";
 import { accountExists, isTracked } from "./accounts";
 import type { DB } from "./db";
 import { createPoolQueue } from "./poolQueue";
@@ -8,10 +8,6 @@ import { type WorkerClient, type WorkerLogin, WorkerRejected, WorkerUnreachable 
 
 // 各类数据的自动采集共用的部分：开关和间隔（auto_collect）、采集记录（collect_runs）、小号池的排队。
 // 不知道任何一类的内容；某一类怎么采、怎么写入在它自己的目录里（follows/collect.ts），由 collector.ts 拼起来。
-
-/** 有哪几类数据（docs/modules.md）。加一类就加在这里，collector.ts 会要求给出它的采集器。 */
-export const DATA_KINDS = ["follows", "posts"] as const;
-export type DataKind = (typeof DATA_KINDS)[number];
 
 export const DEFAULT_VIA: CollectVia = "alt";
 export const DEFAULT_INTERVAL: AutoCollect["intervalHours"] = 6;

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "wouter";
 import type { AccountSummary } from "../../shared/api";
-import type { AutoCollect, CollectorOverview, TrackingBody } from "../../shared/collector";
+import type { AutoCollect, CollectorOverview, PostCollect, TrackingBody } from "../../shared/collector";
 import { errorMessage, sendJson, useApi, useDataChanged, useStartTracking } from "../api";
 import { Empty, ErrorBox, Header, Section, UserCell } from "../components";
 import { formatCount, formatTime } from "../format";
@@ -37,7 +37,9 @@ export function AccountsPage({ accounts }: { accounts: AccountSummary[] }) {
               meta={
                 <>
                   <Counts account={a} />
-                  {overview.status === "ok" && <CollectStatus auto={overview.data.autoCollect.find((x) => x.accountId === a.id)} />}
+                  {overview.status === "ok" && (
+                    <CollectStatus auto={overview.data.autoCollect.find((x) => x.accountId === a.id)} posts={overview.data.posts.find((x) => x.accountId === a.id)} />
+                  )}
                 </>
               }
             />
@@ -61,8 +63,9 @@ function Counts({ account: a }: { account: AccountSummary }) {
   return (
     <div className="num">
       {a.snapshots === 0
-        ? "还没有快照"
+        ? a.posts.stored === 0 && "还没有数据"
         : `${formatCount(a.followers)} 关注者 · ${formatCount(a.following)} 正在关注 · ${formatCount(a.snapshots)} 次快照，最近 ${formatTime(a.lastTakenAt!)}`}
+      {a.posts.stored > 0 && `${a.snapshots > 0 ? " · " : ""}${formatCount(a.posts.stored)} 条帖子`}
     </div>
   );
 }
@@ -104,33 +107,30 @@ function StoppedAccount({ account }: { account: AccountSummary }) {
   );
 }
 
-/** 一行采集状态，点进设置页改。 */
-function CollectStatus({ auto }: { auto: AutoCollect | undefined }) {
-  if (!auto) return null;
-  const { phase, lastRun } = auto;
-  const failed = phase.kind === "on" && lastRun?.status === "failed";
-  const text =
-    phase.kind === "off"
-      ? "没开自动采集"
-      : phase.kind === "on"
-        ? `关注：每 ${auto.intervalHours} 小时采集，下次 ${formatTime(phase.nextRunAt)}`
-        : phase.trial.status === "running"
-          ? "关注：正在试跑"
-          : phase.trial.status === "ready"
-            ? "关注：试跑完了，等你确认"
-            : "关注：试跑失败";
-  return (
-    <div>
+/** 每一类开着的采集一行状态，点进设置页改；都没开时说一声。 */
+function CollectStatus({ auto, posts }: { auto: AutoCollect | undefined; posts: PostCollect | undefined }) {
+  const rows = [auto && auto.phase.kind !== "off" && { text: followText(auto), last: auto.lastRun }, posts?.enabled && { text: postText(posts), last: posts.lastRun }].filter((r) => !!r);
+  if (rows.length === 0) rows.push({ text: "没开自动采集", last: null });
+  return rows.map(({ text, last }) => (
+    <div key={text}>
       <Link href="/settings" className="x-link num">
         {text}
       </Link>
-      {failed && (
+      {last?.status === "failed" && (
         <span className="x-text-danger">
           {" "}
-          · 上次（{formatTime(lastRun.at)}）失败{lastRun.message && `：${lastRun.message}`}
+          · 上次（{formatTime(last.at)}）失败{last.message && `：${last.message}`}
         </span>
       )}
-      {phase.kind === "on" && lastRun?.status === "skipped" && ` · 上次跳过${lastRun.message ? `：${lastRun.message}` : ""}`}
+      {last?.status === "skipped" && ` · 上次跳过${last.message ? `：${last.message}` : ""}`}
     </div>
-  );
+  ));
 }
+
+function followText({ phase, intervalHours }: AutoCollect): string {
+  if (phase.kind === "trial") return phase.trial.status === "running" ? "关注：正在试跑" : phase.trial.status === "ready" ? "关注：试跑完了，等你确认" : "关注：试跑失败";
+  return phase.kind === "on" ? `关注：每 ${intervalHours} 小时采集，下次 ${formatTime(phase.nextRunAt)}` : "";
+}
+
+const postText = ({ running, intervalHours, nextRunAt }: PostCollect) =>
+  running ? `帖子：${running.full ? "正在全量扫描" : "正在同步"}` : `帖子：每 ${intervalHours} 小时同步${nextRunAt ? `，下次 ${formatTime(nextRunAt)}` : ""}`;

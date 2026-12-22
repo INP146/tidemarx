@@ -1,4 +1,4 @@
-import type { CollectVia, PostCollect, PostCollectBody } from "../../shared/collector";
+import type { CollectVia, PostCollect, PostCollectBody, PostRun } from "../../shared/collector";
 import { asInterval, asJitter, type Collecting, CollectorError, type KindCollector, type RunRow } from "../collecting";
 import type { DB } from "../db";
 import { PRIORITY } from "../poolQueue";
@@ -53,6 +53,8 @@ export function createPostCollector(db: DB, worker: WorkerClient, base: Collecti
   const active = new Set<number>();
   /** 每次同步最近一次拿到游标的时间。只在内存里：重启后没有，就当作放了很久。 */
   const cursorAt = new Map<number, number>();
+  /** 在排小号池的队、还没轮到的。 */
+  const queued = new Set<number>();
   let gapsBusy = false;
   let gapsAt = 0;
 
@@ -108,7 +110,13 @@ export function createPostCollector(db: DB, worker: WorkerClient, base: Collecti
     const priority = run.purpose === "manual" ? PRIORITY.user : run.purpose === "full" ? PRIORITY.full : PRIORITY.scheduled;
     let r: TimelineResult;
     try {
-      r = await (run.via === "alt" ? base.inAltQueue(priority, call) : call());
+      if (run.via === "alt") {
+        queued.add(runId);
+        r = await base.inAltQueue(priority, () => {
+          queued.delete(runId);
+          return call();
+        });
+      } else r = await call();
     } catch (e) {
       if (!(e instanceof WorkerRejected || e instanceof WorkerUnreachable)) throw e;
       return onError(run, e, stale);
@@ -246,6 +254,23 @@ export function createPostCollector(db: DB, worker: WorkerClient, base: Collecti
       fillGaps();
     },
     turnOff,
+
+    /** 任务中心里的一次同步。 */
+    run(r: RunRow): PostRun {
+      const p = getRun(r.run_id);
+      return {
+        kind: KIND,
+        purpose: r.purpose === "full" || r.purpose === "manual" ? r.purpose : "scheduled",
+        pages: p.pages,
+        itemsSeen: p.items_seen,
+        itemsNew: p.items_new,
+        state:
+          r.finished_at === null
+            ? { status: "running", queued: queued.has(r.run_id), waitingUntil: p.next_at, failures: p.failures }
+            : { status: r.outcome ?? "failed", finishedAt: r.finished_at, message: r.message },
+      };
+    },
+
     hasData: (accountId: string) => hasPosts(db, accountId),
     state,
 

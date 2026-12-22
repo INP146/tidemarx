@@ -200,7 +200,7 @@ describe("read queries", () => {
     importSnapshot(db, snap("2026-01-01T00:00:00Z", ["2", "1"], ["9"]), "archive");
     importSnapshot(db, snap("2026-02-01T00:00:00Z", ["1"], ["9"]), "archive");
     importSnapshot(db, { ...snap("2026-01-15T00:00:00Z", ["5"]), account: { id: "200", username: "alt", displayName: "Alt" } }, "archive");
-    const dates = { addedAt: expect.any(String), stoppedAt: null };
+    const dates = { addedAt: expect.any(String), stoppedAt: null, posts: { stored: 0, enabled: false } };
     expect(listAccounts(db)).toEqual([
       { id: "200", username: "alt", displayName: "Alt", ...dates, snapshots: 1, lastTakenAt: "2026-01-15T00:00:00.000Z", followers: 1, following: 0 },
       { id: "100", username: "me", displayName: "Me", ...dates, snapshots: 2, lastTakenAt: "2026-02-01T00:00:00.000Z", followers: 1, following: 1 },

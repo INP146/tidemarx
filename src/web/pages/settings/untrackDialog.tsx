@@ -5,10 +5,10 @@ import type { TrackingBody } from "../../../shared/collector";
 import { errorMessage, sendJson } from "../../api";
 
 /**
- * 停止追踪一个账号。还没有快照的（加错了 handle）直接删掉；有快照的只是不再采集，数据留着，在“账号”页能恢复。
+ * 停止追踪一个账号。什么数据都还没有的（加错了 handle）直接删掉；有的只是不再采集，数据留着，在“账号”页能恢复。
  */
 export function UntrackDialog(props: { account: AccountSummary; open: boolean; onOpenChange: (open: boolean) => void; onDone: () => void }) {
-  const empty = props.account.snapshots === 0;
+  const empty = props.account.snapshots === 0 && props.account.posts.stored === 0;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -37,8 +37,8 @@ export function UntrackDialog(props: { account: AccountSummary; open: boolean; o
           <AlertDialog.Title className="x-dialog-title">停止追踪 @{props.account.username}？</AlertDialog.Title>
           <AlertDialog.Description className="muted">
             {empty
-              ? "它还没有快照，会直接删掉，自动采集设置和采集记录一起清掉。以后想追踪可以再添加。"
-              : "自动采集会关掉，已经存下的快照和变化都留着，照样能看。以后可以在“账号”里恢复追踪；导入它的新归档也会恢复。"}
+              ? "它还没有存下任何数据，会直接删掉，自动采集设置和采集记录一起清掉。以后想追踪可以再添加。"
+              : "自动采集会关掉，已经存下的快照、变化和帖子都留着，照样能看。以后可以在“账号”里恢复追踪；导入它的新归档也会恢复。"}
           </AlertDialog.Description>
           {error && <p className="x-form-error">{error}</p>}
           <div className="x-dialog-actions">

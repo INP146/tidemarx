@@ -116,7 +116,7 @@ it("verifies a fixture written by this code", async () => {
   const me = facts.accounts.find((a) => a.username === "fixture_me")!;
   expect(me.snapshots.some((s) => s.follower.refollowed.length > 0)).toBe(true);
   expect(new Set(facts.accounts.flatMap((a) => a.snapshots.map((s) => s.source)))).toEqual(new Set(["archive", "graphql"]));
-  expect(facts.runs.map((r) => `${r.purpose}:${r.status}`).sort()).toEqual(["scheduled:failed", "scheduled:ok", "trial:ok"]);
+  expect(facts.runs.map((r) => `${r.purpose}:${r.status}`).sort()).toEqual(["scheduled:failed", "scheduled:ok", "scheduled:partial", "trial:ok"]);
   expect(facts.autoCollect.map((a) => `${a.phase}:${a.lastRun}`).sort()).toEqual(["off:null", "on:failed"]);
   expect(facts.profiles.every(Boolean)).toBe(true);
   // 每张表都有数据，以后的迁移步骤才能在真实形状的数据上跑到。

@@ -7,6 +7,7 @@ import type { DB } from "./db";
 import { followTimeline, hasFollowEvents } from "./follows/timeline";
 import { handleHistory, handleTakenOver } from "./handles";
 import { fail, pageQuerySchema } from "./http";
+import { countPersonPosts } from "./posts/read";
 import { getProfile, searchPeople } from "./profiles";
 
 // 一个人在全站的数据：各类数据在这里拼到一起，给详情页用（docs/modules.md「详情页」）。不限于被追踪的账号。
@@ -15,8 +16,9 @@ import { getProfile, searchPeople } from "./profiles";
 export function personSummary(db: DB, userId: string): PersonSummary | undefined {
   const account = accountSummary(db, userId) ?? null;
   const hasEvents = hasFollowEvents(db, userId);
-  if (!account && !hasEvents && !getProfile(db, userId)) return undefined;
-  return { userId, account, hasEvents, handles: handleHistory(db, userId), handleTakenOver: handleTakenOver(db, userId) };
+  const posts = countPersonPosts(db, userId);
+  if (!account && !hasEvents && posts.posts + posts.replies === 0 && !getProfile(db, userId)) return undefined;
+  return { userId, account, hasEvents, posts, handles: handleHistory(db, userId), handleTakenOver: handleTakenOver(db, userId) };
 }
 
 const eventsQuerySchema = pageQuerySchema.extend({

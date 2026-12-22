@@ -96,7 +96,7 @@ describe("read endpoints", () => {
 
   it("lists accounts with counts from the latest snapshot", async () => {
     expect((await get("/accounts")).body).toEqual([
-      { id: "100", username: "me", displayName: "Me", addedAt: expect.any(String), stoppedAt: null, snapshots: 2, lastTakenAt: "2026-02-01T00:00:00.000Z", followers: 2, following: 1 },
+      { id: "100", username: "me", displayName: "Me", addedAt: expect.any(String), stoppedAt: null, snapshots: 2, lastTakenAt: "2026-02-01T00:00:00.000Z", followers: 2, following: 1, posts: { stored: 0, enabled: false } },
     ]);
   });
 
@@ -202,7 +202,7 @@ describe("collector routes", () => {
   it("serves anyone the database knows about, without asking X about the rest", async () => {
     await post({ source: "archive", snapshot });
     const someone = snapshot.followers[0]!;
-    expect(await (await api.request(`/users/${someone}`)).json()).toEqual({ userId: someone, account: null, hasEvents: true, handles: [], handleTakenOver: false });
+    expect(await (await api.request(`/users/${someone}`)).json()).toEqual({ userId: someone, account: null, hasEvents: true, posts: { posts: 0, replies: 0 }, handles: [], handleTakenOver: false });
     expect(await (await api.request("/users/100")).json()).toMatchObject({ account: { id: "100", snapshots: 1 }, hasEvents: true, handles: [{ username: snapshot.account.username }] });
     expect((await api.request("/users/999")).status).toBe(404);
     expect((await api.request("/users/abc")).status).toBe(400);
@@ -236,7 +236,8 @@ describe("collector routes", () => {
   });
 
   it("lists collection runs for the task center", async () => {
-    expect(await (await api.request("/collector/runs")).json()).toEqual([]);
+    expect(await (await api.request("/collector/runs")).json()).toEqual({ total: 0, offset: 0, items: [] });
+    expect((await api.request("/collector/runs?kind=likes")).status).toBe(400);
     expect((await api.request("/collector/runs?limit=0")).status).toBe(400);
     expect((await api.request("/collector/runs?limit=abc")).status).toBe(400);
   });

@@ -200,6 +200,7 @@ export type PostCollectBody = z.infer<typeof postCollectBodySchema>;
 
 /** POST /api/collector/accounts/:accountId/posts/sync：现在就同步一次。full：全量扫描，翻到 X 不再给为止。 */
 export const postSyncBodySchema = z.object({ full: z.boolean() });
+export type PostSyncBody = z.infer<typeof postSyncBodySchema>;
 
 // POST /api/collector/accounts/:accountId/trial          重新试跑
 // POST /api/collector/accounts/:accountId/trial/confirm  确认试跑结果：写入这次快照，开始定时采集
@@ -271,6 +272,8 @@ export type TrialState =
 /** 一个被追踪账号的自动采集状态。 */
 export interface AutoCollect {
   accountId: string;
+  /** 有一次采集（含试跑）正在进行或排队。 */
+  running: boolean;
   via: CollectVia;
   intervalHours: (typeof COLLECT_INTERVALS)[number];
   jitterPercent: (typeof COLLECT_JITTERS)[number];
@@ -304,18 +307,48 @@ export interface PostCollect {
   pendingGaps: number;
 }
 
-/**
- * 任务中心里的一次采集（GET /api/collector/runs，从新到旧）。试跑和定时采集都算，数据来自 collect_runs，
- * 进行中的进度来自内存（服务重启后没跑完的记为中断）。
- */
-export interface CollectRun {
+/** 有哪几类数据（docs/modules.md）。加一类就加在这里。 */
+export const DATA_KINDS = ["follows", "posts"] as const;
+export type DataKind = (typeof DATA_KINDS)[number];
+
+/** GET /api/collector/runs?kind=&failed=1&offset=&limit=，从新到旧。 */
+export interface CollectRunPage {
+  total: number;
+  offset: number;
+  items: CollectRun[];
+}
+
+/** 任务中心里的一次采集，数据来自 collect_runs。 */
+export type CollectRun = {
   runId: number;
   accountId: string;
   username: string;
-  purpose: "trial" | "scheduled";
   /** 这次用哪个池拉的。 */
   via: CollectVia;
   startedAt: string;
+  /** 是这个账号这一类最近的一次：只有它失败了才值得重试。 */
+  latest: boolean;
+} & (FollowRun | PostRun);
+
+/** 帖子的一次同步。full：全量扫描。进度都在库里，重启后接着跑。 */
+export interface PostRun {
+  kind: "posts";
+  purpose: "scheduled" | "manual" | "full";
+  /** 从头算起翻了几页、看到多少条（含设置里不存的）、其中新存下多少。 */
+  pages: number;
+  itemsSeen: number;
+  itemsNew: number;
+  state:
+    /** waitingUntil：小号被限流或出错后等着，到这个时间再继续。failures：连续出错几次。 */
+    | { status: "running"; queued: boolean; waitingUntil: string | null; failures: number }
+    /** partial：同步完了，但有些帖子还没拿到内容，之后慢慢补。 */
+    | { status: "ok" | "partial" | "failed" | "skipped"; finishedAt: string; message: string | null };
+}
+
+/** 关注的一次采集。进行中的进度来自内存（服务重启后没跑完的记为中断）。 */
+export interface FollowRun {
+  kind: "follows";
+  purpose: "trial" | "scheduled";
   state:
     | {
         status: "running";

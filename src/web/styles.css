@@ -3176,24 +3176,17 @@ p {
   }
 }
 
-/* 自动采集：一个被追踪账号一行，试跑结果展开在行下面。 */
+/* 自动采集：一个被追踪账号一组，下面关注、帖子各一行，和名字左对齐；试跑结果展开在行下面。 */
 .x-auto {
   border-top: 1px solid var(--line);
 }
 
 .x-auto-row {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) auto auto;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
-  padding: 12px var(--content-gutter);
-}
-
-/* 开关和“⋯”菜单放在一格里，窄屏换行时一起走。 */
-.x-auto-end {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+  padding: 12px var(--content-gutter) 4px;
 }
 
 .x-auto-copy {
@@ -3228,27 +3221,74 @@ p {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 0 var(--content-gutter) 16px 68px;
+}
+
+.x-kind {
+  display: grid;
+  gap: 8px;
+  margin-left: calc(var(--content-gutter) + 52px);
+  padding: 10px var(--content-gutter) 10px 0;
+}
+
+.x-kind + .x-kind {
+  border-top: 1px solid var(--line);
+}
+
+.x-kind:last-of-type {
+  padding-bottom: 16px;
+}
+
+.x-kind-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.x-kind-head > div {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.x-kind-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.x-kind .x-form-error {
+  margin: 0;
+}
+
+.x-kind .x-pill,
+.x-track-kinds legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.x-track-kinds {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.x-track-kinds legend {
+  padding: 0;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .x-trial {
   display: grid;
   gap: 12px;
-  padding: 0 0 0 52px;
   font-size: 14px;
-}
-
-.x-trial > p,
-.x-trial-grid {
-  padding-inline: var(--content-gutter);
 }
 
 .x-trial .x-notice {
   margin-top: 0;
-}
-
-.x-trial .x-auto-actions {
-  padding-left: var(--content-gutter);
 }
 
 .x-trial-grid {
@@ -3640,23 +3680,9 @@ p {
   font-size: 12px;
 }
 
-/* 自动采集那一行：四个下拉连同名字和开关一行要 870px 左右，内容区窄于 900px 时下拉挪到名字下面（按内容区自己的宽度）。 */
-@container content (max-width: 900px) {
-  .x-auto-row {
-    grid-template-columns: 40px minmax(0, 1fr) auto;
-  }
-
-  .x-auto-schedule {
-    grid-column: 2 / -1;
-    grid-row: 2;
-    justify-self: start;
-  }
-}
-
 @media (max-width: 700px) {
-  .x-auto-actions,
-  .x-trial {
-    padding-left: 0;
+  .x-kind {
+    margin-left: var(--content-gutter);
   }
 
   .x-trial-grid {
@@ -3687,6 +3713,11 @@ p {
 
 .x-task:last-child {
   border-bottom: 0;
+}
+
+.x-task-filters {
+  flex-wrap: wrap;
+  padding-block: 8px;
 }
 
 .x-task-head {

@@ -409,7 +409,10 @@ describe("settings", () => {
     await enable();
     expect(await state()).toMatchObject({ enabled: true, nextRunAt: "2026-02-01T06:00:00.000Z" });
     expect((await collector.overview()).autoCollect[0]).toMatchObject({ phase: { kind: "off" } });
-    expect(collector.runs(10)).toEqual([]);
+    expect(collector.runs(10)).toEqual([
+      { runId: 1, accountId: ME, username: `u${ME.slice(-3)}`, via: "alt", startedAt: "2026-02-01T00:00:00.000Z", latest: true, kind: "posts", purpose: "scheduled", pages: 1, itemsSeen: 1, itemsNew: 1, state: { status: "ok", finishedAt: "2026-02-01T00:00:00.000Z", message: null } },
+    ]);
+    expect(collector.runs(10, 0, { kind: "follows" })).toEqual([]);
     await tick(6 * HOUR);
     expect(worker.timelineCalls).toHaveLength(2);
     expect(worker.collectCalls).toEqual([]);

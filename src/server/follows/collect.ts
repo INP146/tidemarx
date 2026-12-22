@@ -1,5 +1,5 @@
 import type { SnapshotChanges } from "../../shared/api";
-import type { AutoCollect, AutoCollectBody, CollectProgress, CollectRun, CollectVia, TrialKind, TrialResult, TrialState } from "../../shared/collector";
+import type { AutoCollect, AutoCollectBody, CollectProgress, CollectVia, FollowRun, TrialKind, TrialResult, TrialState } from "../../shared/collector";
 import { type Snapshot, snapshotSchema } from "../../shared/snapshot";
 import { asInterval, asJitter, type Collecting, CollectorError, type KindCollector, type RunRow, type SettingRow } from "../collecting";
 import type { DB } from "../db";
@@ -171,6 +171,7 @@ export function createFollowCollector(db: DB, worker: WorkerClient, base: Collec
     const last = latestRun(accountId, "finished_at IS NOT NULL AND (purpose = 'scheduled' OR snapshot_id IS NOT NULL)");
     return {
       accountId,
+      running: base.running(accountId, KIND),
       via: s.via,
       intervalHours: asInterval(s.interval_hours),
       jitterPercent: asJitter(s.jitter_percent),
@@ -197,21 +198,25 @@ export function createFollowCollector(db: DB, worker: WorkerClient, base: Collec
 
     autoCollect,
 
-    /** 任务中心里一次采集的状态。 */
-    runState(run: RunRow): CollectRun["state"] {
-      if (run.finished_at === null) return { status: "running", queued: queued.has(run.run_id), progress: progress.get(run.run_id) ?? null };
+    /** 任务中心里的一次采集。 */
+    run(run: RunRow): FollowRun {
+      const about = { kind: KIND, purpose: run.purpose === "trial" ? "trial" : "scheduled" } as const;
+      if (run.finished_at === null) return { ...about, state: { status: "running", queued: queued.has(run.run_id), progress: progress.get(run.run_id) ?? null } };
       const own = db.prepare("SELECT result, snapshot IS NOT NULL AS awaiting, snapshot_id FROM follow_runs WHERE run_id = ?").get(run.run_id) as {
         result: string | null;
         awaiting: 0 | 1;
         snapshot_id: number | null;
       };
       return {
-        status: outcomeOf(run),
-        finishedAt: run.finished_at,
-        message: run.message,
-        result: own.result ? (JSON.parse(own.result) as TrialResult) : null,
-        written: own.snapshot_id !== null,
-        awaitingConfirm: own.awaiting === 1,
+        ...about,
+        state: {
+          status: outcomeOf(run),
+          finishedAt: run.finished_at,
+          message: run.message,
+          result: own.result ? (JSON.parse(own.result) as TrialResult) : null,
+          written: own.snapshot_id !== null,
+          awaitingConfirm: own.awaiting === 1,
+        },
       };
     },
 

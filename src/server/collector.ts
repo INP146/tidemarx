@@ -1,8 +1,8 @@
 import type { AccountSummary } from "../shared/api";
-import type { AccountPreview, AddLoginBody, CollectorLogin, CollectorOverview, CollectRun, XCookies } from "../shared/collector";
+import { type AccountPreview, type AddLoginBody, type AutoCollect, type CollectorLogin, type CollectorOverview, type CollectRun, DATA_KINDS, type DataKind, type XCookies } from "../shared/collector";
 import { accountExists, allAccounts, deleteAccountRow, isTracked, saveAccount, setStoppedAt } from "./accounts";
 import { accountSummary } from "./accountSummary";
-import { CollectorError, type CollectorOptions, createCollecting, DATA_KINDS, type DataKind, fromWorker, type KindCollector, type RunRow, type SettingRow } from "./collecting";
+import { CollectorError, type CollectorOptions, createCollecting, fromWorker, type KindCollector, type RunRow, type SettingRow } from "./collecting";
 import type { DB } from "./db";
 import { createFollowCollector } from "./follows/collect";
 import { currentHandle } from "./handles";
@@ -31,6 +31,16 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
   const follows = createFollowCollector(db, worker, base);
   const posts = createPostCollector(db, worker, base);
   const kinds: Record<DataKind, KindCollector> = { follows, posts };
+
+  /** 开始一次定时采集，并排好下一次。 */
+  function runScheduled(s: SettingRow & { account_id: string; kind: DataKind }) {
+    db.prepare("UPDATE auto_collect SET next_run_at = ? WHERE account_id = ? AND kind = ?").run(base.nextRun(now(), s), s.account_id, s.kind);
+    kinds[s.kind].startScheduled(s.account_id, s.via);
+  }
+
+  /** 任务中心的筛选。只看失败的：不含跳过的。 */
+  const runWhere = "(@kind IS NULL OR r.kind = @kind) AND (@failed = 0 OR r.outcome = 'failed')";
+  const runParams = (f: RunFilter) => ({ kind: f.kind ?? null, failed: f.failed ? 1 : 0 });
 
   return {
     /** 服务启动时调用：上次没跑完的采集由各类自己处理。 */
@@ -166,6 +176,16 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
 
     /** 关注的开关、重新试跑、确认。 */
     setAuto: follows.setAuto,
+
+    /** 不等到点，现在就采集一次关注：就是把下一次定时采集提前，之后的排期从现在算。 */
+    collectNow(accountId: string): AutoCollect {
+      base.requireAccount(accountId);
+      const s = base.getSetting(accountId, "follows");
+      if (s.phase !== "on") throw new CollectorError(409, "off", "先打开这个账号的关注采集，并确认试跑的结果");
+      if (base.running(accountId, "follows")) throw new CollectorError(409, "busy", "这个账号正在采集，等它结束");
+      runScheduled({ ...s, account_id: accountId, kind: "follows" });
+      return follows.autoCollect(accountId);
+    },
     retrial: follows.retrial,
     confirmTrial: follows.confirmTrial,
 
@@ -173,23 +193,26 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
     setPosts: posts.set,
     syncPosts: posts.sync,
 
-    /** 任务中心：最近的采集，从新到旧。现在只列关注的，帖子的和页面一起做（docs/posts.md「分步」）。 */
-    runs(limit: number): CollectRun[] {
+    /** 任务中心：每次采集，从新到旧。 */
+    runs(limit: number, offset = 0, filter: RunFilter = {}): CollectRun[] {
       const rows = db
         .prepare(
-          `SELECT r.*, ${currentHandle("r.account_id")} AS username FROM collect_runs r WHERE r.kind = 'follows' ORDER BY r.run_id DESC LIMIT ?`,
+          `SELECT r.*, ${currentHandle("r.account_id")} AS username,
+             NOT EXISTS (SELECT 1 FROM collect_runs l WHERE l.account_id = r.account_id AND l.kind = r.kind AND l.run_id > r.run_id) AS latest
+           FROM collect_runs r WHERE ${runWhere} ORDER BY r.run_id DESC LIMIT @limit OFFSET @offset`,
         )
-        .all(limit) as (RunRow & { username: string })[];
+        .all({ ...runParams(filter), limit, offset }) as (RunRow & { username: string; latest: 0 | 1 })[];
       return rows.map((r) => ({
         runId: r.run_id,
         accountId: r.account_id,
         username: r.username,
-        purpose: r.purpose === "trial" ? "trial" : "scheduled",
         via: r.via,
         startedAt: r.started_at,
-        state: follows.runState(r),
+        latest: r.latest === 1,
+        ...(r.kind === "posts" ? posts.run(r) : follows.run(r)),
       }));
     },
+    countRuns: (filter: RunFilter = {}) => db.prepare(`SELECT COUNT(*) FROM collect_runs r WHERE ${runWhere}`).pluck().get(runParams(filter)) as number,
 
     /** 定时器每次调用：到点的各采集一次，不分是哪一类，先到点的先开始（同一个账号的同一类同时只有一次）。 */
     tick() {
@@ -198,8 +221,7 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
         .all(now()) as (SettingRow & { account_id: string; kind: DataKind })[];
       for (const d of due) {
         if (base.running(d.account_id, d.kind)) continue;
-        db.prepare("UPDATE auto_collect SET next_run_at = ? WHERE account_id = ? AND kind = ?").run(base.nextRun(now(), d), d.account_id, d.kind);
-        kinds[d.kind].startScheduled(d.account_id, d.via);
+        runScheduled(d);
       }
       for (const kind of DATA_KINDS) kinds[kind].tick?.();
     },
@@ -207,6 +229,11 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
     /** 等后台的采集都结束（测试和退出时用）。 */
     settled: base.settled,
   };
+}
+
+export interface RunFilter {
+  kind?: DataKind;
+  failed?: boolean;
 }
 
 export type Collector = ReturnType<typeof createCollector>;

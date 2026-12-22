@@ -1,7 +1,8 @@
 import { type Context, Hono } from "hono";
 import { csrf } from "hono/csrf";
+import { z } from "zod";
 import { profilesBodySchema, timeZoneBodySchema } from "../shared/api";
-import { addAccountBodySchema, addLoginBodySchema, previewAccountBodySchema, autoCollectBodySchema, postCollectBodySchema, postSyncBodySchema, replaceCookiesBodySchema, setProxyBodySchema, trackingBodySchema } from "../shared/collector";
+import { addAccountBodySchema, addLoginBodySchema, autoCollectBodySchema, type CollectRunPage, DATA_KINDS, previewAccountBodySchema, postCollectBodySchema, postSyncBodySchema, replaceCookiesBodySchema, setProxyBodySchema, trackingBodySchema } from "../shared/collector";
 import { installUpdateBodySchema } from "../shared/update";
 import { userIdSchema } from "../shared/userId";
 import { accountExists } from "./accounts";
@@ -12,8 +13,9 @@ import type { Collector } from "./collector";
 import type { DB } from "./db";
 import { addFollowAccountRoutes, addFollowImportRoute } from "./follows/routes";
 import { countSnapshots } from "./follows/store";
-import { fail, parseBody } from "./http";
+import { fail, pageQuerySchema, parseBody } from "./http";
 import { addPeopleRoutes } from "./people";
+import { addPostRoutes } from "./posts/routes";
 import type { Profiles } from "./profiles";
 import { getSettings, setTimeZone } from "./settings";
 import { addSiteRoutes } from "./site";
@@ -51,6 +53,7 @@ export function createApi(db: DB, collector: Collector, profiles: Profiles, auth
   });
 
   addPeopleRoutes(api, db);
+  addPostRoutes(api, db);
   addSiteRoutes(api, db);
 
   // 下面的路由都属于某个账号：先校验 ID、确认账号存在。
@@ -89,6 +92,8 @@ function updateRoutes(updater: Updater) {
   return r;
 }
 
+const runsQuerySchema = pageQuerySchema.extend({ kind: z.enum(DATA_KINDS).optional(), failed: z.literal("1").optional() });
+
 /** 自动采集和采集账号（设计见 docs/architecture.md「以后的数据源」）。 */
 function collectorRoutes(collector: Collector) {
   const r = new Hono();
@@ -107,9 +112,11 @@ function collectorRoutes(collector: Collector) {
 
   r.get("/", (c) => handle(c, () => collector.overview()));
   r.get("/runs", (c) => {
-    const limit = Number(c.req.query("limit") ?? 50);
-    if (!Number.isInteger(limit) || limit < 1 || limit > 200) return fail(c, 400, "bad-request", "limit 应是 1–200 的整数");
-    return c.json(collector.runs(limit));
+    const query = runsQuerySchema.safeParse(c.req.query());
+    if (!query.success) return fail(c, 400, "bad-request", z.prettifyError(query.error));
+    const { offset, limit, kind, failed } = query.data;
+    const filter = { kind, failed: failed === "1" };
+    return c.json({ total: collector.countRuns(filter), offset, items: collector.runs(limit, offset, filter) } satisfies CollectRunPage);
   });
 
   r.post("/logins", async (c) => {
@@ -156,6 +163,10 @@ function collectorRoutes(collector: Collector) {
     if (!id) return fail(c, 400, "bad-request", "账号 ID 格式不对");
     const body = await parseBody(c, autoCollectBodySchema);
     return body.ok ? handle(c, () => collector.setAuto(id, body.data)) : body.res;
+  });
+  r.post("/accounts/:accountId/auto/now", async (c) => {
+    const id = idParam(c, "accountId");
+    return id ? handle(c, () => collector.collectNow(id)) : fail(c, 400, "bad-request", "账号 ID 格式不对");
   });
   r.put("/accounts/:accountId/posts", async (c) => {
     const id = idParam(c, "accountId");

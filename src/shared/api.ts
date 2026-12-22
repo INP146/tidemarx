@@ -107,6 +107,8 @@ export interface AccountSummary {
   lastTakenAt: string | null;
   followers: number;
   following: number;
+  /** 帖子：时间线存下了多少条，有没有开着同步。 */
+  posts: { stored: number; enabled: boolean };
 }
 
 /**
@@ -146,6 +148,8 @@ export interface PersonSummary {
   account: AccountSummary | null;
   /** 有没有和他有关的事件（含基线）。 */
   hasEvents: boolean;
+  /** 存下了他的多少帖子（含他转发的）和回复。没被追踪的人只有碰巧被引用、转发时带出来的。 */
+  posts: { posts: number; replies: number };
   /** 看到过他用的 handle，从新到旧，第一个是现在的。改名发生在前后两段之间。 */
   handles: HandleObservation[];
   /** 他现在的 handle 后来又被看到在别人那里：多半已经改名，只是还没再看到他。 */
@@ -195,6 +199,75 @@ export interface PeopleSearchPage {
   items: { userId: string; formerHandle: string | null }[];
 }
 
+// ---- 帖子（设计见 docs/posts.md） ----
+
+/** posts：原创、引用、转发；replies：回复。 */
+export const feedFilterSchema = z.enum(["posts", "replies"]);
+export type FeedFilter = z.infer<typeof feedFilterSchema>;
+
+export interface PostMedia {
+  kind: "photo" | "video" | "gif";
+  /** X 上的地址。 */
+  url: string;
+  altText: string | null;
+  width: number | null;
+  height: number | null;
+}
+
+/** 互动数，看到这条帖子时的；X 没给为空。 */
+export interface PostStats {
+  replies: number | null;
+  reposts: number | null;
+  quotes: number | null;
+  likes: number | null;
+  views: number | null;
+}
+
+/** 存下的一条帖子。作者的资料另外用 POST /api/profiles 要。 */
+export interface Post {
+  id: string;
+  authorId: string;
+  /** 原文，链接是 t.co 短链。回复的开头可能带着 @对方，末尾可能带着媒体或引用的短链。 */
+  text: string;
+  links: BioLink[];
+  postedAt: string;
+  /** 内容和互动数是什么时候看到的。 */
+  seenAt: string;
+  /** 是回复时，回复哪条、回复谁。postId 为空：原帖已经看不到了；username：本地知道他的 handle 才有。 */
+  replyTo: { postId: string | null; userId: string | null; username: string | null } | null;
+  /** 引用了哪条；quoted 是它的内容，没存下（或者已经是被引用的那层）为空。 */
+  quotedId: string | null;
+  quoted: Post | null;
+  media: PostMedia[];
+  stats: PostStats;
+}
+
+/** 时间线上的一条：by 发的帖子，或者 by 转发了 post。 */
+export interface FeedItem {
+  /** 转发是转发自己的 ID，其余就是帖子的 ID。 */
+  id: string;
+  kind: "post" | "repost";
+  by: string;
+  at: string;
+  postId: string;
+  post: Post | null;
+  /** 转发的原帖没有内容（post 为空）时：还在等着补，还是拿不到。 */
+  missing: "pending" | "unavailable" | null;
+}
+
+/** GET /api/posts、/api/users/:id/posts?filter=&before=&limit=，从新到旧。next 放进下一次的 before；为空就是到底了。 */
+export interface FeedPage {
+  items: FeedItem[];
+  next: string | null;
+}
+
+/** GET /api/posts/:id。above：它回复的一串，从最早的开始；replies：对它的回复，从旧到新。都只有存下来的。 */
+export interface PostThread {
+  post: Post;
+  above: Post[];
+  replies: Post[];
+}
+
 // ---- 整站的统计和通知（设计见 docs/modules.md「统计、通知」） ----
 
 /** GET /api/stats 的响应。 */
@@ -205,6 +278,11 @@ export interface SiteStats {
   profiles: { total: number; unavailable: number };
   /** 关注这一类：有快照的账号、快照、在名单里出现过的人、记下的关注和取关（不含基线）。 */
   follows: { accounts: number; snapshots: number; people: number; followed: number; unfollowed: number };
+  /**
+   * 帖子这一类：存了时间线的账号、它们自己写的和转发的、存下内容的帖子（含被引用、被转发的原帖）、
+   * 图片和视频、时间线提到但还没拿到内容的。
+   */
+  posts: { accounts: number; own: number; reposts: number; stored: number; media: number; gaps: number };
 }
 
 /** 一个账号的一次有变化的快照。gained 含取关后又关注的。 */
