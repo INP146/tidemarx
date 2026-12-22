@@ -202,7 +202,7 @@ describe("collector routes", () => {
   it("serves anyone the database knows about, without asking X about the rest", async () => {
     await post({ source: "archive", snapshot });
     const someone = snapshot.followers[0]!;
-    expect(await (await api.request(`/users/${someone}`)).json()).toEqual({ userId: someone, account: null, hasEvents: true, posts: { posts: 0, replies: 0 }, handles: [], handleTakenOver: false });
+    expect(await (await api.request(`/users/${someone}`)).json()).toEqual({ userId: someone, account: null, hasEvents: true, posts: { posts: 0, replies: 0, media: 0 }, handles: [], handleTakenOver: false });
     expect(await (await api.request("/users/100")).json()).toMatchObject({ account: { id: "100", snapshots: 1 }, hasEvents: true, handles: [{ username: snapshot.account.username }] });
     expect((await api.request("/users/999")).status).toBe(404);
     expect((await api.request("/users/abc")).status).toBe(400);

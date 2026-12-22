@@ -21,7 +21,7 @@ export function PostSync({ posts, sources, reload }: { posts: PostCollect; sourc
   const save = (part: Partial<PostCollectBody>) =>
     run(() => sendJson("PUT", url, { enabled: posts.enabled, ...scheduleOf(posts), originals, replies, reposts, media, ...part } satisfies PostCollectBody));
   const sync = (full: boolean) => run(() => sendJson("POST", `${url}/sync`, { full } satisfies PostSyncBody));
-  // 开着时至少留一种。
+  // 开着时至少留一种；图片和视频不算，它们跟着帖子。
   const only = WHAT.filter((w) => posts[w.key]).length === 1;
 
   return (
@@ -42,6 +42,9 @@ export function PostSync({ posts, sources, reload }: { posts: PostCollect; sourc
                 {w.label}
               </Toggle>
             ))}
+            <Toggle on={media} disabled={busy} onClick={() => save({ media: !media })}>
+              下载图片和视频
+            </Toggle>
           </div>
           <button type="button" className="x-outline-button" disabled={busy || posts.running !== null} onClick={() => sync(false)}>
             现在同步

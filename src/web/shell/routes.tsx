@@ -49,6 +49,7 @@ export function Routes() {
       {/* 每个人的详情页；被追踪的账号另有概览、变化和名单，也在他的地址下面。 */}
       <Route path="/users/:id">{(p) => <PersonPage key={p.id} userId={p.id} />}</Route>
       <Route path="/users/:id/replies">{(p) => <PersonPage key={p.id} userId={p.id} tab="replies" />}</Route>
+      <Route path="/users/:id/media">{(p) => <PersonPage key={p.id} userId={p.id} tab="media" />}</Route>
       <Route path="/users/:id/events">{(p) => <PersonPage key={p.id} userId={p.id} tab="events" />}</Route>
       <Route path="/users/:id/:section">{(p) => <AccountRoutes accountId={p.id} section={p.section} />}</Route>
       {/* 以前的地址。 */}

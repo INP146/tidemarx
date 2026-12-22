@@ -28,13 +28,13 @@ export function PersonPage({ userId, tab }: { userId: string; tab?: PersonTab })
   );
 }
 
-type PersonTab = "posts" | "replies" | "events";
-const TAB_LABEL: Record<PersonTab, string> = { posts: "帖子", replies: "回复", events: "事件" };
+type PersonTab = FeedFilter | "events";
+const TAB_LABEL: Record<PersonTab, string> = { posts: "帖子", replies: "回复", media: "媒体", events: "事件" };
 
 /** 有数据的标签；开着帖子同步的账号，还没有也显示。事件总是有：什么都没有的人也要有一页说明。 */
 function tabsOf({ account, posts }: PersonSummary): PersonTab[] {
   const syncing = account?.posts.enabled ?? false;
-  return [...(syncing || posts.posts > 0 ? (["posts"] as const) : []), ...(syncing || posts.replies > 0 ? (["replies"] as const) : []), "events"];
+  return [...(["posts", "replies", "media"] as const).filter((t) => syncing || posts[t] > 0), "events"];
 }
 
 function Person({ person, tab }: { person: PersonSummary; tab?: PersonTab }) {

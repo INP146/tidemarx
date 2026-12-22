@@ -3,6 +3,7 @@ import { asInterval, asJitter, type Collecting, CollectorError, type KindCollect
 import type { DB } from "../db";
 import { PRIORITY } from "../poolQueue";
 import { DETAILS_BATCH, type TimelinePage, type TimelineResult, type WorkerClient, WorkerRejected, WorkerUnreachable } from "../worker/worker";
+import { setMediaWanted } from "./media";
 import { accountWithDueGaps, countGaps, dueGaps, hasPosts, pendingGaps, type PostSettings, saveDetails, savePage } from "./store";
 
 // 帖子这一类的自动同步：一页一页地拉，拉到就入库并记下游标；什么时候停；出错和限流时怎么接着来；补档。
@@ -281,10 +282,12 @@ export function createPostCollector(db: DB, worker: WorkerClient, base: Collecti
       if (body.enabled) base.requireTracked(accountId);
       if (body.enabled && (s.phase !== "on" || body.via !== s.via)) await base.requireSource(accountId, body.via);
       const schedule = { via: body.via, interval_hours: body.intervalHours, jitter_percent: body.jitterPercent, align_to_day: body.alignToDay ? 1 : 0 } as const;
+      const hadMedia = settings(accountId).media;
       db.prepare(
         `INSERT INTO post_settings (account_id, originals, replies, reposts, media) VALUES (?, ?, ?, ?, ?)
          ON CONFLICT (account_id) DO UPDATE SET originals = excluded.originals, replies = excluded.replies, reposts = excluded.reposts, media = excluded.media`,
       ).run(accountId, ...[body.originals, body.replies, body.reposts, body.media].map(Number));
+      if (body.media !== hadMedia) setMediaWanted(db, accountId, body.media);
       if (!body.enabled) {
         base.putSetting(accountId, KIND, { ...schedule, phase: "off", next_run_at: null });
         turnOff(accountId);

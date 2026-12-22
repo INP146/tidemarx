@@ -8,6 +8,7 @@ import { Empty, ErrorBox, Header, Loading, Section } from "../../components";
 import { AccountRow } from "./accountRow";
 import { LoginRow } from "./logins";
 import { AddLoginDialog } from "./addLoginDialog";
+import { MediaSection } from "./mediaStorage";
 import { ChoiceSelect, Notice } from "./parts";
 import { UpdateSection } from "./update";
 
@@ -35,6 +36,7 @@ export function SettingsPage({ accounts }: { accounts: AccountSummary[] }) {
       {overview.status === "loading" && <Loading />}
       {overview.status === "error" && <ErrorBox message={overview.message} />}
       {overview.status === "ok" && <SettingsBody accounts={accounts} overview={overview.data} reload={reload} />}
+      <MediaSection />
       <TimeZoneSection />
       <UpdateSection />
       <LoginSection />
@@ -147,7 +149,7 @@ function SettingsBody({ accounts, overview, reload }: { accounts: AccountSummary
         </p>
         <p className="x-settings-intro">
           <strong>关注</strong>：定时拉关注者和正在关注列表，和上一次快照比对。第一次先试跑、只比对不写入，你确认结果后才开始。关闭时只能靠手动导入归档，两份之间关注了又取关的人看不到。
-          <strong>帖子</strong>：定时存下新的帖子，被引用、转发的原帖也存。图片和视频现在只记下地址，还不会下载到本地。
+          <strong>帖子</strong>：定时存下新的帖子，被引用、转发的原帖也存。图片和视频默认下载到这台机器上，X 上删了也还在；视频很占空间，不想要可以关掉。
         </p>
         {tracked.length === 0 ? (
           <Empty>还没有被追踪的账号。用“追踪账号”按 handle 添加一个公开账号，或者导入自己的归档。</Empty>

@@ -12,6 +12,7 @@ import { type Config, ConfigError, readConfig } from "./config";
 import { AlreadyRunning, ControlError, type ControlServer, listenControl } from "./control";
 import { CODE_ROOT, type Paths, WEB_DIR, WORKER_PYTHON } from "../paths";
 import { readReleaseInfo } from "./releaseInfo";
+import { createMedia } from "../posts/media";
 import { httpWorker } from "../worker/worker";
 import { superviseWorker } from "../worker/workerProcess";
 import { createUpdater, githubNewestRelease, RESTART_EXIT_CODE, runInstaller } from "../updates";
@@ -80,9 +81,12 @@ export async function start(paths: Paths): Promise<number> {
   const collector = createCollector(db, worker);
   const profiles = createProfiles(db, worker);
   collector.recoverInterrupted();
+  const media = createMedia(db, paths.media);
+  media.recover();
   // 每分钟看一次有没有到点要采集的账号。worker 没就绪（刚启动、正在重启）时跳过，免得白白用掉一次排期。
   const ticker = setInterval(() => {
     if (supervised.ready) collector.tick();
+    media.tick(); // 不经过 worker
   }, TICK_MS);
   // 生产环境经 HTTPS 访问（Cloudflare Tunnel 或反向代理）时登录 cookie 带 Secure，本机直接打开时不带；开发时都不带。
   const auth = createAuth(db, { secureCookie: process.env.NODE_ENV === "production" ? "unless-loopback" : "never" });
@@ -100,7 +104,7 @@ export async function start(paths: Paths): Promise<number> {
   });
   const stopChecking = updater.startChecking();
   const app = new Hono();
-  app.route("/api", createApi(db, collector, profiles, auth, updater));
+  app.route("/api", createApi(db, collector, profiles, auth, { updater, media }));
 
   // 生产模式下由同一个进程提供前端；开发时前端由 Vite 提供。
   if (process.env.NODE_ENV === "production") {
@@ -122,9 +126,9 @@ export async function start(paths: Paths): Promise<number> {
     shuttingDown = true;
     clearInterval(ticker);
     stopChecking();
-    // 进行中的采集不等：下次启动时会记为中断。
+    // 进行中的采集不等：下次启动时会记为中断。没下载完的图片和视频下次重新下载。
     server.close();
-    void Promise.allSettled([supervised.stop(), control.close()]).finally(() => {
+    void Promise.allSettled([supervised.stop(), control.close(), media.stop()]).finally(() => {
       db.close();
       process.exit(code);
     });

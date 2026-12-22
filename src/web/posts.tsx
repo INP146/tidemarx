@@ -1,5 +1,5 @@
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import { FiBarChart2, FiExternalLink, FiHeart, FiMessageCircle, FiRepeat } from "react-icons/fi";
+import { FiBarChart2, FiExternalLink, FiHeart, FiMessageCircle, FiPlay, FiRepeat } from "react-icons/fi";
 import { Link, useLocation } from "wouter";
 import type { FeedFilter, FeedItem, Post, PostMedia } from "../shared/api";
 import { Empty, ErrorBox, Loading, personUrl } from "./components";
@@ -32,9 +32,11 @@ export function Feed({ path, filter, empty }: { path: string; filter: FeedFilter
   if (feed.items.length === 0) return <Empty>{empty}</Empty>;
   return (
     <>
-      {feed.items.map((i) => (
-        <FeedRow key={`${i.by}/${i.id}`} item={i} />
-      ))}
+      {filter === "media" ? (
+        <div className="x-gallery">{feed.items.flatMap((i) => i.post?.media.map((m) => <Thumbnail key={m.id} post={i.post!} media={m} />) ?? [])}</div>
+      ) : (
+        feed.items.map((i) => <FeedRow key={`${i.by}/${i.id}`} item={i} />)
+      )}
       {error ? <FeedError message={error} retry={loadMore} /> : <div ref={end} className="x-feed-end">{more ? "加载中…" : "没有更早的了"}</div>}
     </>
   );
@@ -242,7 +244,32 @@ function QuoteCard({ post }: { post: Post }) {
   );
 }
 
-/** 图片和视频，最多四格（X 一条最多四个）。媒体下载做好以前直接从 X 的服务器加载。 */
+/** 下载好的用本地的，还没有的先从 X 加载。small：缩略图大小，只有从 X 加载时有小图可选。 */
+function mediaSrc({ id, local, kind, url }: PostMedia, size: "small" | "medium" | "orig"): string {
+  return local ? `/api/media/${id}` : kind === "photo" ? `${url}?name=${size}` : url;
+}
+
+/** 媒体标签里的一格，点进那条帖子。 */
+function Thumbnail({ post, media }: { post: Post; media: PostMedia }) {
+  const [broken, setBroken] = useState(false);
+  const label = media.altText ?? `${media.kind === "photo" ? "图片" : "视频"}，${formatTime(post.postedAt)}`;
+  return (
+    <Link href={postUrl(post.id)} aria-label={label} title={formatTime(post.postedAt)}>
+      {broken ? (
+        <span className="x-media-broken">加载不了</span>
+      ) : media.kind === "photo" ? (
+        <img src={mediaSrc(media, "small")} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setBroken(true)} />
+      ) : (
+        <>
+          <video src={mediaSrc(media, "small")} muted playsInline preload="metadata" tabIndex={-1} onError={() => setBroken(true)} />
+          <FiPlay aria-hidden />
+        </>
+      )}
+    </Link>
+  );
+}
+
+/** 图片和视频，最多四格（X 一条最多四个）。 */
 function MediaGrid({ media }: { media: PostMedia[] }) {
   const single = media.length === 1 ? media[0] : undefined;
   // 只有一张时按原比例，太长的裁到 4:5（同 X）。
@@ -250,7 +277,7 @@ function MediaGrid({ media }: { media: PostMedia[] }) {
   return (
     <div className={`x-media is-${Math.min(media.length, 4)}`} style={ratio ? { aspectRatio: ratio, maxWidth: `calc(510px * ${ratio})` } : undefined}>
       {media.map((m) => (
-        <Media key={m.url} media={m} single={single !== undefined} />
+        <Media key={m.id} media={m} single={single !== undefined} />
       ))}
     </div>
   );
@@ -261,13 +288,13 @@ function Media({ media, single }: { media: PostMedia; single: boolean }) {
   if (broken) return <div className="x-media-broken">{media.kind === "photo" ? "图片" : "视频"}加载不了，可能已经从 X 上删掉了</div>;
   if (media.kind === "photo") {
     return (
-      <a href={`${media.url}?name=orig`} target="_blank" rel="noreferrer">
-        <img src={`${media.url}?name=${single ? "medium" : "small"}`} alt={media.altText ?? ""} title={media.altText ?? undefined} loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} />
+      <a href={mediaSrc(media, "orig")} target="_blank" rel="noreferrer">
+        <img src={mediaSrc(media, single ? "medium" : "small")} alt={media.altText ?? ""} title={media.altText ?? undefined} loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} />
       </a>
     );
   }
   const gif = media.kind === "gif";
-  return <video src={media.url} controls loop={gif} muted={gif} playsInline preload="metadata" aria-label={media.altText ?? undefined} onError={() => setBroken(true)} />;
+  return <video src={mediaSrc(media, "medium")} controls loop={gif} muted={gif} playsInline preload="metadata" aria-label={media.altText ?? undefined} onError={() => setBroken(true)} />;
 }
 
 function PostStatsRow({ post }: { post: Post }) {

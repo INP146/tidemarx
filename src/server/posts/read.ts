@@ -1,5 +1,5 @@
 import { gunzipSync } from "node:zlib";
-import type { BioLink, FeedFilter, FeedItem, FeedPage, Post, PostMedia, PostStats, PostThread, SiteStats } from "../../shared/api";
+import type { BioLink, FeedFilter, FeedItem, FeedPage, PersonSummary, Post, PostMedia, PostStats, PostThread, SiteStats } from "../../shared/api";
 import type { DB } from "../db";
 import { currentHandle } from "../handles";
 
@@ -21,6 +21,9 @@ export function parseCursor(raw: string): Position | undefined {
 }
 
 const IS_REPLY = "(p.reply_to_id IS NOT NULL OR p.reply_to_user_id IS NOT NULL)";
+const HAS_MEDIA = "EXISTS (SELECT 1 FROM post_media m WHERE m.post_id = p.post_id)";
+/** 各个标签要哪些。媒体不分是不是回复，不含转发的。 */
+const WANTED: Record<FeedFilter, string> = { posts: `NOT ${IS_REPLY}`, replies: IS_REPLY, media: HAS_MEDIA };
 
 interface FeedRow extends Position {
   kind: "post" | "repost";
@@ -51,7 +54,7 @@ export function homeFeed(db: DB, filter: FeedFilter, before: Position | undefine
   const one = db.prepare(
     `SELECT t.item_id AS id, t.at, t.kind, t.account_id AS accountId, t.post_id AS postId
      FROM post_timeline t LEFT JOIN posts p ON t.kind = 'post' AND p.post_id = t.post_id
-     WHERE t.account_id = @account AND (@at IS NULL OR (t.at, t.item_id) < (@at, @id)) AND ${filter === "replies" ? IS_REPLY : `NOT ${IS_REPLY}`}
+     WHERE t.account_id = @account AND (@at IS NULL OR (t.at, t.item_id) < (@at, @id)) AND ${WANTED[filter]}
      ORDER BY t.at DESC, t.item_id DESC LIMIT @limit`,
   );
   const at = { at: before?.at ?? null, id: before?.id ?? null, limit: limit + 1 };
@@ -67,7 +70,7 @@ export function personFeed(db: DB, userId: string, filter: FeedFilter, before: P
   const rows = db
     .prepare(
       `SELECT p.post_id AS id, p.posted_at AS at, 'post' AS kind, p.author_id AS accountId, p.post_id AS postId FROM posts p
-       WHERE p.author_id = @user AND (@at IS NULL OR (p.posted_at, p.post_id) < (@at, @id)) AND ${filter === "replies" ? IS_REPLY : `NOT ${IS_REPLY}`}
+       WHERE p.author_id = @user AND (@at IS NULL OR (p.posted_at, p.post_id) < (@at, @id)) AND ${WANTED[filter]}
        ORDER BY p.posted_at DESC, p.post_id DESC LIMIT @limit`,
     )
     .all(params) as FeedRow[];
@@ -125,7 +128,7 @@ function postReader(db: DB) {
   const select = db.prepare(
     `SELECT p.*, ${currentHandle("p.reply_to_user_id")} AS replyToUsername, y.body FROM posts p LEFT JOIN post_payloads y USING (post_id) WHERE p.post_id = ?`,
   );
-  const media = db.prepare("SELECT kind, source_url AS url, alt_text AS altText, width, height FROM post_media WHERE post_id = ? ORDER BY position");
+  const media = db.prepare("SELECT media_id AS id, kind, source_url AS url, status = 'done' AS local, alt_text AS altText, width, height FROM post_media WHERE post_id = ? ORDER BY position");
   const read = (postId: string, quoted: boolean): Post | null => {
     const r = select.get(postId) as PostRow | undefined;
     if (!r) return null;
@@ -139,7 +142,7 @@ function postReader(db: DB) {
       replyTo: r.reply_to_id || r.reply_to_user_id ? { postId: r.reply_to_id, userId: r.reply_to_user_id, username: r.replyToUsername } : null,
       quotedId: r.quoted_id,
       quoted: quoted && r.quoted_id ? read(r.quoted_id, false) : null,
-      media: media.all(postId) as PostMedia[],
+      media: (media.all(postId) as (Omit<PostMedia, "local"> & { local: 0 | 1 })[]).map((m) => ({ ...m, local: m.local === 1 })),
       stats: readStats(r.body),
     };
   };
@@ -153,15 +156,16 @@ function readStats(body: Buffer | null): PostStats {
   return { replies: n("replyCount"), reposts: n("retweetCount"), quotes: n("quoteCount"), likes: n("likeCount"), views: n("viewCount") };
 }
 
-/** 存下了一个人的多少帖子（含他转发的）和回复。 */
-export function countPersonPosts(db: DB, userId: string): { posts: number; replies: number } {
+/** 存下了一个人的多少帖子（含他转发的）、回复和带图片或视频的。 */
+export function countPersonPosts(db: DB, userId: string): PersonSummary["posts"] {
   return db
     .prepare(
       `SELECT COUNT(*) FILTER (WHERE NOT ${IS_REPLY}) + (SELECT COUNT(*) FROM post_timeline WHERE account_id = @user AND kind = 'repost') AS posts,
-              COUNT(*) FILTER (WHERE ${IS_REPLY}) AS replies
+              COUNT(*) FILTER (WHERE ${IS_REPLY}) AS replies,
+              COUNT(*) FILTER (WHERE ${HAS_MEDIA}) AS media
        FROM posts p WHERE p.author_id = @user`,
     )
-    .get({ user: userId }) as { posts: number; replies: number };
+    .get({ user: userId }) as PersonSummary["posts"];
 }
 
 /** 一个被追踪账号的时间线存了多少条，有没有开着同步。 */
@@ -179,6 +183,8 @@ export function postStats(db: DB): SiteStats["posts"] {
               (SELECT COUNT(*) FROM post_timeline WHERE kind = 'repost') AS reposts,
               (SELECT COUNT(*) FROM posts) AS stored,
               (SELECT COUNT(*) FROM post_media) AS media,
+              (SELECT COUNT(*) FROM post_media WHERE status = 'done') AS mediaSaved,
+              (SELECT COALESCE(SUM(bytes), 0) FROM post_media WHERE status = 'done') AS mediaBytes,
               (SELECT COUNT(*) FROM post_gaps WHERE status = 'pending') AS gaps`,
     )
     .get() as SiteStats["posts"];

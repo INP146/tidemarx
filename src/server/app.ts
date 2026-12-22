@@ -15,7 +15,8 @@ import { addFollowAccountRoutes, addFollowImportRoute } from "./follows/routes";
 import { countSnapshots } from "./follows/store";
 import { fail, pageQuerySchema, parseBody } from "./http";
 import { addPeopleRoutes } from "./people";
-import { addPostRoutes } from "./posts/routes";
+import type { Media } from "./posts/media";
+import { addMediaRoutes, addPostRoutes } from "./posts/routes";
 import type { Profiles } from "./profiles";
 import { getSettings, setTimeZone } from "./settings";
 import { addSiteRoutes } from "./site";
@@ -23,9 +24,9 @@ import { type Updater, UpdateError } from "./updates";
 
 /**
  * 所有 API 路由。数据库和采集服务从外面传进来，测试时用内存数据库和假的 worker。
- * updater 是网页上的更新（src/server/updates.ts）；不传时没有 /update（只测别的接口时）。
+ * updater 是网页上的更新（src/server/updates.ts），media 是下载的图片和视频；不传时没有对应的接口（只测别的接口时）。
  */
-export function createApi(db: DB, collector: Collector, profiles: Profiles, auth: Auth, updater?: Updater) {
+export function createApi(db: DB, collector: Collector, profiles: Profiles, auth: Auth, { updater, media }: { updater?: Updater; media?: Media } = {}) {
   const api = new Hono();
   // 改数据的请求必须来自本站页面（浏览器会带 Sec-Fetch-Site: same-origin），挡住跨站提交表单（登录也算）。
   api.use(csrf());
@@ -54,6 +55,7 @@ export function createApi(db: DB, collector: Collector, profiles: Profiles, auth
 
   addPeopleRoutes(api, db);
   addPostRoutes(api, db);
+  if (media) addMediaRoutes(api, media);
   addSiteRoutes(api, db);
 
   // 下面的路由都属于某个账号：先校验 ID、确认账号存在。

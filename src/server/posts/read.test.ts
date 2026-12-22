@@ -77,9 +77,9 @@ it("shows for anyone what is stored: written by them, plus reposts of tracked ac
   save(B, [], [[31, 3]], [post(3, A)]);
   expect(ns(personFeed(db, A, "posts", undefined, 10))).toEqual([30, 20, 3]);
   expect(ns(personFeed(db, STRANGER, "posts", undefined, 10))).toEqual([5, 4]);
-  expect(countPersonPosts(db, A)).toEqual({ posts: 3, replies: 0 });
+  expect(countPersonPosts(db, A)).toEqual({ posts: 3, replies: 0, media: 0 });
   expect(postSummary(db, A)).toEqual({ stored: 2, enabled: false });
-  expect(siteStats(db).posts).toEqual({ accounts: 2, own: 1, reposts: 2, stored: 4, media: 0, gaps: 0 });
+  expect(siteStats(db).posts).toEqual({ accounts: 2, own: 1, reposts: 2, stored: 4, media: 0, mediaSaved: 0, mediaBytes: 0, gaps: 0 });
 });
 
 it("carries the quoted post one level deep, media in order, and the counts X gave", () => {
@@ -118,4 +118,14 @@ it("serves feeds and threads, and rejects what it cannot read", async () => {
   expect((await get<PostThread>(`/posts/${id(10)}`)).post.text).toBe("post 10");
   expect((await api.request(`/posts/${id(99)}`)).status).toBe(404);
   for (const bad of ["/posts?before=yesterday", "/posts?limit=0", "/posts?filter=likes", "/posts/abc", "/users/abc/posts"]) expect((await api.request(bad)).status, bad).toBe(400);
+});
+
+it("lists what a person posted with pictures or videos, replies included, and says which are stored here", () => {
+  const photo = { xMediaId: null, kind: "photo" as const, url: "https://pbs.twimg.com/media/a.jpg", altText: null, width: 1, height: 1 };
+  save(A, [post(10, A, { media: [photo] }), post(11, A), post(12, A, { replyToUserId: B, media: [photo] })], [[13, 5]], [post(5, STRANGER, { media: [photo] })]);
+  expect(ns(personFeed(db, A, "media", undefined, 10))).toEqual([12, 10]);
+  expect(countPersonPosts(db, A)).toEqual({ posts: 3, replies: 1, media: 2 });
+  db.prepare("UPDATE post_media SET status = 'done', bytes = 9 WHERE post_id = ?").run(id(10));
+  expect(personFeed(db, A, "media", undefined, 10).items.map((i) => i.post!.media[0]!.local)).toEqual([false, true]);
+  expect(siteStats(db).posts).toMatchObject({ media: 3, mediaSaved: 1, mediaBytes: 9 });
 });

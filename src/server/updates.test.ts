@@ -246,7 +246,7 @@ describe("routes", () => {
   function api(updater = setup().updater) {
     const worker = new FakeWorker();
     const auth = createAuth(db, { secureCookie: "never" });
-    const app = new Hono().route("/api", createApi(db, createCollector(db, worker), createProfiles(db, worker), auth, updater));
+    const app = new Hono().route("/api", createApi(db, createCollector(db, worker), createProfiles(db, worker), auth, { updater }));
     const cookie = `${auth.cookieName}=${auth.createSession()}`;
     return (path: string, init: RequestInit & { anonymous?: boolean } = {}) => {
       const headers = new Headers(init.headers);

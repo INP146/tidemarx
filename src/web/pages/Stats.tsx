@@ -1,7 +1,7 @@
 import type { SiteStats } from "../../shared/api";
 import { useApi } from "../api";
 import { ErrorBox, Header, Loading, Section } from "../components";
-import { formatCount } from "../format";
+import { formatBytes, formatCount } from "../format";
 
 /** 整站的数据有多少。单个账号的走势在它的概览里。 */
 export function StatsPage() {
@@ -51,6 +51,8 @@ function Numbers({ stats: { accounts, profiles, follows, posts } }: { stats: Sit
               ["它们转发的", posts.reposts],
               ["存下内容的帖子（含被引用、被转发的原帖）", posts.stored],
               ["图片和视频", posts.media],
+              ["其中下载好的", posts.mediaSaved],
+              ["占用的空间", formatBytes(posts.mediaBytes)],
               ["还在等着补内容的", posts.gaps],
             ]}
           />
@@ -60,13 +62,13 @@ function Numbers({ stats: { accounts, profiles, follows, posts } }: { stats: Sit
   );
 }
 
-function Rows({ rows }: { rows: [label: string, value: number][] }) {
+function Rows({ rows }: { rows: [label: string, value: number | string][] }) {
   return (
     <dl className="x-stats">
       {rows.map(([label, value]) => (
         <div key={label}>
           <dt>{label}</dt>
-          <dd className="num">{formatCount(value)}</dd>
+          <dd className="num">{typeof value === "number" ? formatCount(value) : value}</dd>
         </div>
       ))}
     </dl>

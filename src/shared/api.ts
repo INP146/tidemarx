@@ -148,8 +148,8 @@ export interface PersonSummary {
   account: AccountSummary | null;
   /** 有没有和他有关的事件（含基线）。 */
   hasEvents: boolean;
-  /** 存下了他的多少帖子（含他转发的）和回复。没被追踪的人只有碰巧被引用、转发时带出来的。 */
-  posts: { posts: number; replies: number };
+  /** 存下了他的多少帖子（含他转发的）、回复，和自己写的里带图片或视频的。没被追踪的人只有碰巧被引用、转发时带出来的。 */
+  posts: { posts: number; replies: number; media: number };
   /** 看到过他用的 handle，从新到旧，第一个是现在的。改名发生在前后两段之间。 */
   handles: HandleObservation[];
   /** 他现在的 handle 后来又被看到在别人那里：多半已经改名，只是还没再看到他。 */
@@ -202,16 +202,35 @@ export interface PeopleSearchPage {
 // ---- 帖子（设计见 docs/posts.md） ----
 
 /** posts：原创、引用、转发；replies：回复。 */
-export const feedFilterSchema = z.enum(["posts", "replies"]);
+export const feedFilterSchema = z.enum(["posts", "replies", "media"]);
 export type FeedFilter = z.infer<typeof feedFilterSchema>;
 
 export interface PostMedia {
+  id: number;
   kind: "photo" | "video" | "gif";
+  /** 已经下载到本地，用 /api/media/<id> 看。 */
+  local: boolean;
   /** X 上的地址。 */
   url: string;
   altText: string | null;
   width: number | null;
   height: number | null;
+}
+
+/** GET /api/media、POST /api/media/retry 的响应：全站图片和视频下载到哪了。 */
+export interface MediaStorage {
+  /** 下载好的个数和总大小。 */
+  done: number;
+  bytes: number;
+  pending: number;
+  /** 试过几次都不行、或者 X 上已经没有的。 */
+  failed: number;
+  /** 设置里没要的。 */
+  skipped: number;
+  /** 所在磁盘还剩多少；还没下载过为空。 */
+  freeBytes: number | null;
+  /** 还有要下载的、但现在停着的原因（磁盘不够、连不上）。 */
+  paused: string | null;
 }
 
 /** 互动数，看到这条帖子时的；X 没给为空。 */
@@ -280,9 +299,9 @@ export interface SiteStats {
   follows: { accounts: number; snapshots: number; people: number; followed: number; unfollowed: number };
   /**
    * 帖子这一类：存了时间线的账号、它们自己写的和转发的、存下内容的帖子（含被引用、被转发的原帖）、
-   * 图片和视频、时间线提到但还没拿到内容的。
+   * 图片和视频（共多少、下载了多少、占多少字节）、时间线提到但还没拿到内容的。
    */
-  posts: { accounts: number; own: number; reposts: number; stored: number; media: number; gaps: number };
+  posts: { accounts: number; own: number; reposts: number; stored: number; media: number; mediaSaved: number; mediaBytes: number; gaps: number };
 }
 
 /** 一个账号的一次有变化的快照。gained 含取关后又关注的。 */

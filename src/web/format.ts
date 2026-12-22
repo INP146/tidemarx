@@ -25,6 +25,13 @@ export function formatWindow(notBefore: string | null, notAfter: string): string
 }
 
 /** 帖子的时间，同 X：一天以内写多久以前，今年的写月日，更早的带上年份。完整时间放在悬停提示里。 */
+/** 文件大小：一位小数，按 1024 进位（和系统里看到的可能差一点）。 */
+export function formatBytes(bytes: number): string {
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  const i = bytes < 1 ? 0 : Math.min(Math.floor(Math.log2(bytes) / 10), units.length - 1);
+  return `${(bytes / 1024 ** i).toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+}
+
 export function formatPostTime(iso: string, now = Date.now()): string {
   const minutes = Math.floor((now - Date.parse(iso)) / 60_000);
   if (minutes < 1) return "刚刚";
