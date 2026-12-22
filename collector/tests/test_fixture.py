@@ -18,6 +18,7 @@ from tidemarx_worker.collect import Collector
 from tidemarx_worker.jobs import Jobs
 from tidemarx_worker.logins import Logins
 from tidemarx_worker.lookup import Lookup
+from tidemarx_worker.posts import Posts
 from tidemarx_worker.users import XUser
 
 from .conftest import COOKIES, FakeUserLookup
@@ -30,7 +31,7 @@ def write_worker_fixture(fixture_dir: Path) -> None:
     lookup = FakeUserLookup()
     lookup.users = [XUser(ALT, "fixture_alt", "Fixture Alt"), XUser(ME, "fixture_me", "Fixture Me")]
     logins = Logins(fixture_dir / "worker", lookup)
-    app = create_app(logins, Jobs(Collector(logins, lambda pool: None, wait_timeout=0)), Lookup(logins, lambda pool: None))
+    app = create_app(logins, Jobs(Collector(logins, lambda pool: None, wait_timeout=0)), Lookup(logins, lambda pool: None), Posts(logins))
     with TestClient(app) as client:
         for body in (
             {"pool": "alt", "cookies": COOKIES, "username": "fixture_alt", "proxy": "http://fixture:secret@127.0.0.1:8080"},

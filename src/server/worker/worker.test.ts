@@ -60,7 +60,7 @@ function script(
         return;
       }
       const queue = routes[key];
-      const [status, body] = (queue && queue.length > 1 ? queue.shift() : queue?.[0]) ?? [404, { message: "not found" }];
+      const [status, body] = (queue && queue.length > 1 ? queue.shift() : queue?.[0]) ?? [404, { message: "not found", code: null }];
       res.writeHead(status, { "content-type": "application/json" });
       res.end(JSON.stringify(body));
     }).listen(socketPath, () => resolve({ url: socketPath, requests }));
@@ -108,14 +108,14 @@ describe("httpWorker.collect", () => {
   });
 
   it("passes on a refusal to start", async () => {
-    const { url } = await script({ "POST /follows/collect": [[409, { message: "@me 正在采集" }]] });
+    const { url } = await script({ "POST /follows/collect": [[409, { message: "@me 正在采集", code: null }]] });
     await expect(httpWorker(url, noWait).collect("100", "alt")).rejects.toEqual(new WorkerRejected(409, "@me 正在采集"));
   });
 
   it("gives up when the job disappears because the worker restarted", async () => {
     const { url } = await script({
       "POST /follows/collect": [[202, { jobId: JOB }]],
-      [`GET /follows/collect/${JOB}`]: [running(0), [404, { message: "采集服务里没有这次采集（可能重启过）" }]],
+      [`GET /follows/collect/${JOB}`]: [running(0), [404, { message: "采集服务里没有这次采集（可能重启过）", code: null }]],
     });
     await expect(httpWorker(url, noWait).collect("100", "alt")).rejects.toThrow("可能重启过");
   });
@@ -152,7 +152,7 @@ describe("httpWorker", () => {
   });
 
   it("passes the worker's message through when it refuses", async () => {
-    const w = httpWorker(await respond(400, { message: "这份 cookie 登录不上" }));
+    const w = httpWorker(await respond(400, { message: "这份 cookie 登录不上", code: null }));
     await expect(w.health()).rejects.toEqual(new WorkerRejected(400, "这份 cookie 登录不上"));
   });
 

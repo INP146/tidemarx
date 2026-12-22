@@ -3,6 +3,8 @@ import {
   type AddLoginRequest,
   type CollectResult,
   type LookupResult,
+  type PostDetailsResult,
+  type TimelineResult,
   type UserByHandleResult,
   type WorkerClient,
   type WorkerLogin,
@@ -29,6 +31,13 @@ export class FakeWorker implements WorkerClient {
   limited = false;
   lookupCalls: string[][] = [];
   byHandleCalls: string[] = [];
+  /** 时间线：按账号给一个函数，参数是游标；单帖：给一个函数，参数是 ID。都可以抛错。 */
+  timelineFor = new Map<string, (cursor: string | null) => TimelineResult | Promise<TimelineResult>>();
+  detailsFor: (ids: string[]) => PostDetailsResult | Promise<PostDetailsResult> = (ids) => ({
+    posts: [], profiles: [], unavailable: [], failed: ids.map((id) => ({ id, message: "没有内容" })), deferred: [], retryAt: null,
+  });
+  timelineCalls: { accountId: string; via: CollectVia; cursor: string | null }[] = [];
+  detailCalls: string[][] = [];
 
   private check() {
     if (this.down) throw new WorkerUnreachable("连不上采集服务（ECONNREFUSED）。");
@@ -94,6 +103,19 @@ export class FakeWorker implements WorkerClient {
     const found = [...this.known.values()].find((p) => p.username.toLowerCase() === username.toLowerCase());
     if (!found) throw new WorkerRejected(404, `X 上找不到 @${username}。`);
     return { profile: found, followersCount: 311, friendsCount: 102 };
+  }
+
+  async timeline(accountId: string, via: CollectVia, cursor: string | null) {
+    this.check();
+    this.timelineCalls.push({ accountId, via, cursor });
+    const f = this.timelineFor.get(accountId);
+    return f ? f(cursor) : { page: null, cursor: null, retryAt: null };
+  }
+
+  async postDetails(_accountId: string, _via: CollectVia, ids: string[]) {
+    this.check();
+    this.detailCalls.push(ids);
+    return this.detailsFor(ids);
   }
 
   async collect(accountId: string, via: CollectVia, onProgress: (p: CollectProgress) => void = () => {}) {

@@ -10,8 +10,12 @@ import {
   lookupRequestSchema,
   lookupResultSchema,
   collectResultSchema,
+  postDetailsRequestSchema,
+  postDetailsResultSchema,
   replaceCookiesRequestSchema,
   setProxyRequestSchema,
+  timelineRequestSchema,
+  timelineResultSchema,
   userByHandleRequestSchema,
   userByHandleResultSchema,
   workerErrorSchema,
@@ -39,6 +43,10 @@ const SCHEMAS: Record<string, z.ZodType> = {
   "lookup-result.json": lookupResultSchema,
   "user-by-handle-request.json": userByHandleRequestSchema,
   "user-by-handle-result.json": userByHandleResultSchema,
+  "timeline-request.json": timelineRequestSchema,
+  "timeline-result.json": timelineResultSchema,
+  "post-details-request.json": postDetailsRequestSchema,
+  "post-details-result.json": postDetailsResultSchema,
 };
 
 interface Contract {

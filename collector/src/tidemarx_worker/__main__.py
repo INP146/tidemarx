@@ -25,6 +25,7 @@ from .app import create_app
 from .collect import Collector
 from .jobs import Jobs
 from .lookup import Lookup
+from .posts import Posts
 from .logins import Logins
 from .users import TwscrapeUserLookup
 
@@ -99,7 +100,7 @@ def main(argv: list[str] | None = None) -> None:
     logins = Logins(args.data, TwscrapeUserLookup(args.data))
     # 退出时进行中的请求最多等 3 秒：Node 等 worker 退出有上限（workerProcess.ts），开发时 tsx watch 重启也在等。
     uvicorn.run(
-        create_app(logins, Jobs(Collector(logins)), Lookup(logins)),
+        create_app(logins, Jobs(Collector(logins)), Lookup(logins), Posts(logins)),
         uds=str(args.socket),
         timeout_graceful_shutdown=3,
     )

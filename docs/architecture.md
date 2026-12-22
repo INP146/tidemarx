@@ -240,6 +240,7 @@ webhook 事件怎么存（直接写进 `follow_events`、`snapshot_id` 为空，
 ```
 Node 后端（唯一写业务库的进程；调度、任务状态、设置都在这里）
   ├─ 定时任务        → POST worker /follows/collect {account, via} → 任务 ID，轮询 GET /follows/collect/:id 拿进度和整份列表，然后走同一套导入逻辑写入
+  ├─ 帖子的同步       → POST worker /posts/timeline {accountId, via, cursor}，一次一页；没给内容的帖子 → POST /posts/details {accountId, via, ids}
   ├─ 页面上缺资料的 ID → POST worker /users/lookup {ids}（一批最多 10 个，worker 逐个查）
   └─ 采集账号设置页   → worker 的账号管理接口
                 │
@@ -261,7 +262,7 @@ Python worker（Node 的子进程，由 Node 启动和重启；只监听本用�
 
 ### Node 这边的实现
 
-- **worker 协议**只在 `src/server/worker/worker.ts` 定义（`/health`、`/logins`、`/follows/collect`），请求和响应都用 zod 校验，和 worker 的一致性靠契约测试（见上）。不认识的登录状态当作失效，不让整个列表解析失败。采集是后台任务：`POST /follows/collect` 立刻返回任务 ID，`httpWorker.collect` 每 10 秒查一次进度，拿到整份列表才返回，对 `follows/collect.ts` 仍是“给账号、拿列表”。查进度时连不上 worker 连续 6 次（约 1 分钟）才放弃；查到 404（worker 重启过，任务没了）就记为失败。连接方式见上（Unix socket）。
+- **worker 协议**只在 `src/server/worker/worker.ts` 定义（`/health`、`/logins`、`/follows/collect`、`/posts/timeline`、`/posts/details`），请求和响应都用 zod 校验，和 worker 的一致性靠契约测试（见上）。不认识的登录状态当作失效，不让整个列表解析失败。采集是后台任务：`POST /follows/collect` 立刻返回任务 ID，`httpWorker.collect` 每 10 秒查一次进度，拿到整份列表才返回，对 `follows/collect.ts` 仍是“给账号、拿列表”。查进度时连不上 worker 连续 6 次（约 1 分钟）才放弃；查到 404（worker 重启过，任务没了）就记为失败。连接方式见上（Unix socket）。
 - **采集账号只存在 worker 里**，Node 不存：用途由它属于哪个池决定，self 池的账号就是它要采集的账号（`role.accountId = userId`）。删掉一个被追踪账号自己的登录，如果它正用这个登录采集（`via = self`），它的自动采集一起关掉；用小号采集的不受影响。
 - **用哪个池拉**（`auto_collect.via`，每个账号在设置页选，默认 `alt`）：打开自动采集、或者开着时换池，先检查这个池能不能用（小号池里至少有一个 cookie 有效的号；self 有这个账号自己的、cookie 有效的登录），不能用就拒绝并说明缺什么。每次采集把用的池记在 `collect_runs.via`。
 - **锁推时跳过**：走小号池时 worker 先查资料，对方锁推就不翻列表，报 `code = "protected"`；Node 把这次记为 `skipped`（不算失败，不写入，排期照旧），提示改成用它自己的号。试跑遇到同样的情况显示为试跑失败和这条原因。

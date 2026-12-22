@@ -8,6 +8,7 @@ from tidemarx_worker.app import create_app
 from tidemarx_worker.collect import Collector
 from tidemarx_worker.jobs import Jobs
 from tidemarx_worker.lookup import Lookup
+from tidemarx_worker.posts import Posts
 from tidemarx_worker.errors import WorkerError
 from tidemarx_worker.logins import Logins
 from tidemarx_worker.protocol import Cookies
@@ -134,12 +135,54 @@ def lookup_service(logins, lookup_api):
 
 
 @pytest.fixture
+def posts_api():
+    """拉帖子用的假 twscrape：pages 按游标给出页面（X 的原始响应），details 按 ID 给出单帖的响应；on_call 可以动账号池或抛错。"""
+    api = SimpleNamespace(profile=user("100", username="me"), pages={}, details={}, calls=[], on_call=None, pool=None, closed=0)
+
+    async def call(what, key):
+        api.calls.append((what, key))
+        if api.on_call:
+            await api.on_call(api.pool, what, key)
+
+    async def user_by_id(uid):
+        await call("profile", str(uid))
+        return api.profile
+
+    async def user_tweets_and_replies_raw(uid, limit=-1, kv=None):
+        cursor = (kv or {}).get("cursor")
+        try:
+            await call("timeline", cursor)
+            if cursor in api.pages:
+                yield SimpleNamespace(json=lambda: api.pages[cursor])
+        finally:
+            api.closed += 1
+
+    async def tweet_details_raw(twid, kv=None):
+        await call("detail", str(twid))
+        return SimpleNamespace(json=lambda: api.details.get(str(twid), {}))
+
+    api.user_by_id = user_by_id
+    api.user_tweets_and_replies_raw = user_tweets_and_replies_raw
+    api.tweet_details_raw = tweet_details_raw
+    return api
+
+
+@pytest.fixture
+def posts_service(logins, posts_api):
+    def make(pool):
+        posts_api.pool = pool
+        return posts_api
+
+    return Posts(logins, make)
+
+
+@pytest.fixture
 def jobs(collector):
     return Jobs(collector)
 
 
 @pytest.fixture
-def client(logins, jobs, lookup_service):
+def client(logins, jobs, lookup_service, posts_service):
     # 放在 with 里：整个测试共用一个事件循环，后台采集任务在请求结束后还能接着跑。
-    with TestClient(create_app(logins, jobs, lookup_service)) as c:
+    with TestClient(create_app(logins, jobs, lookup_service, posts_service)) as c:
         yield c
