@@ -119,7 +119,7 @@ class CollectProgress(Model):
 
 
 class CollectJobStarted(Model):
-    """POST /collect 的响应：采集在后台进行，用 job_id 查进度和结果。"""
+    """POST /follows/collect 的响应：采集在后台进行，用 job_id 查进度和结果。"""
 
     job_id: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
 
@@ -142,7 +142,7 @@ class CollectJobFailed(Model):
     code: Literal["protected"] | None
 
 
-# GET /collect/{job_id}：按 status 区分。
+# GET /follows/collect/{job_id}：按 status 区分。
 CollectJob = Annotated[CollectJobRunning | CollectJobDone | CollectJobFailed, Field(discriminator="status")]
 
 
@@ -205,7 +205,7 @@ class LookupResult(Model):
 
 
 class CollectRequest(Model):
-    """POST /collect：拉 account_id 的列表。via 是用哪个池发请求：alt 小号池（只能拉公开账号），self 这个账号自己的登录。"""
+    """POST /follows/collect：拉 account_id 的列表。via 是用哪个池发请求：alt 小号池（只能拉公开账号），self 这个账号自己的登录。"""
 
     account_id: UserId
     via: Literal["alt", "self"]

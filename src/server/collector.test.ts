@@ -1,10 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Snapshot } from "../shared/snapshot";
-import { alignedRunAt, type Collector, CollectorError, createCollector, looksComplete, nextRunAt } from "./collector";
+import { accountExists } from "./accounts";
+import { CollectorError } from "./collecting";
+import { type Collector, createCollector } from "./collector";
 import { type DB, openDatabase } from "./db";
+import { looksComplete } from "./follows/collect";
+import { importSnapshot, listSnapshots } from "./follows/store";
 import { saveProfiles } from "./profiles";
+import { alignedRunAt, nextRunAt } from "./schedule";
 import { setTimeZone } from "./settings";
-import { accountExists, importSnapshot, listSnapshots } from "./store";
 import { altLogin, FakeWorker, selfLogin } from "./worker/testing/fakeWorker";
 import { type CollectResult, WorkerRejected } from "./worker/worker";
 
@@ -133,7 +137,7 @@ describe("logins", () => {
     await collector.settled();
     await collector.deleteLogin(ME);
     expect((await autoOf()).phase).toEqual({ kind: "off" });
-    expect(db.prepare("SELECT COUNT(*) FROM collect_runs WHERE snapshot IS NOT NULL").pluck().get()).toBe(0);
+    expect(db.prepare("SELECT COUNT(*) FROM follow_runs WHERE snapshot IS NOT NULL").pluck().get()).toBe(0);
   });
 
   it("passes a proxy on when adding a login and when changing it", async () => {
@@ -191,7 +195,7 @@ describe("trial", () => {
     const snaps = listSnapshots(db, ME);
     expect(snaps[0]).toMatchObject({ source: "graphql", takenAt: "2026-02-01T00:00:00.000Z", follower: { followed: ["4"], unfollowed: ["1"] } });
     // 确认后不再留着整份列表。
-    expect(db.prepare("SELECT COUNT(*) FROM collect_runs WHERE snapshot IS NOT NULL").pluck().get()).toBe(0);
+    expect(db.prepare("SELECT COUNT(*) FROM follow_runs WHERE snapshot IS NOT NULL").pluck().get()).toBe(0);
   });
 
   it("flags a list far from the profile counts, but leaves confirming to the user", async () => {
@@ -233,7 +237,7 @@ describe("trial", () => {
     release();
     await collector.settled();
     expect((await autoOf()).phase).toEqual({ kind: "off" });
-    expect(db.prepare("SELECT COUNT(*) FROM collect_runs WHERE snapshot IS NOT NULL").pluck().get()).toBe(0);
+    expect(db.prepare("SELECT COUNT(*) FROM follow_runs WHERE snapshot IS NOT NULL").pluck().get()).toBe(0);
   });
 
   it("marks runs cut short by a restart as interrupted", async () => {

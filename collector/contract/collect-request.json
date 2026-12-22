@@ -1,5 +1,5 @@
 {
-  "$comment": "POST /collect 的请求体（Node → worker）。via：用小号池（alt）还是这个账号自己的登录（self）拉。不允许多余字段。",
+  "$comment": "POST /follows/collect 的请求体（Node → worker）。via：用小号池（alt）还是这个账号自己的登录（self）拉。不允许多余字段。",
   "valid": [
     {
       "accountId": "1234567890123456789",

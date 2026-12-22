@@ -46,3 +46,38 @@ it("0.1.0 → next drops the unfollow + follow pairs inferred from list order, a
   ]);
   db.close();
 });
+
+it("0.1.2 → next moves follow data to its own tables without losing anything", () => {
+  const db = new Database(":memory:");
+  db.pragma("foreign_keys = OFF"); // 和 migrate.ts 一样
+  db.exec(fs.readFileSync(path.join(import.meta.dirname, "schemas", "0.1.2", "tidemarx.sql"), "utf8"));
+  const t = "2026-01-01T00:00:00.000Z";
+  db.exec(`
+    INSERT INTO accounts VALUES ('${ACCOUNT}', 'me', 'Me');
+    INSERT INTO snapshots VALUES (7, '${ACCOUNT}', 'graphql', '${t}', '${t}');
+    INSERT INTO events VALUES (5, '${ACCOUNT}', 'follower', '${u(1)}', 'follow', NULL, '${t}', 7);
+    INSERT INTO auto_collect VALUES ('${ACCOUNT}', 'self', 12, 25, 1, 'trial', '${t}');
+    INSERT INTO collect_runs VALUES (3, '${ACCOUNT}', 'scheduled', 'alt', '${t}', '${t}', 'ok', NULL, '{"r":1}', NULL, 7);
+    INSERT INTO collect_runs VALUES (4, '${ACCOUNT}', 'trial', 'self', '${t}', '${t}', 'ok', 'm', '{"r":2}', '{"s":1}', NULL);
+  `);
+
+  CHAIN.steps.find((s) => s.from === "0.1.2")!.up({ db, hasWorker: false });
+
+  const all = (sql: string) => db.prepare(sql).all();
+  expect(all("SELECT snapshot_id, source FROM follow_snapshots")).toEqual([{ snapshot_id: 7, source: "graphql" }]);
+  expect(all("SELECT seq, user_id, snapshot_id FROM follow_events")).toEqual([{ seq: 5, user_id: u(1), snapshot_id: 7 }]);
+  expect(all("SELECT * FROM auto_collect")).toEqual([
+    { account_id: ACCOUNT, kind: "follows", via: "self", interval_hours: 12, jitter_percent: 25, align_to_day: 1, phase: "trial", next_run_at: t },
+  ]);
+  expect(all("SELECT * FROM collect_runs ORDER BY run_id")).toEqual([
+    { run_id: 3, account_id: ACCOUNT, kind: "follows", purpose: "scheduled", via: "alt", started_at: t, finished_at: t, outcome: "ok", message: null },
+    { run_id: 4, account_id: ACCOUNT, kind: "follows", purpose: "trial", via: "self", started_at: t, finished_at: t, outcome: "ok", message: "m" },
+  ]);
+  // 还没确认的试跑带着整份快照，也要过来，否则升级后确认不了。
+  expect(all("SELECT * FROM follow_runs ORDER BY run_id")).toEqual([
+    { run_id: 3, result: '{"r":1}', snapshot: null, snapshot_id: 7 },
+    { run_id: 4, result: '{"r":2}', snapshot: '{"s":1}', snapshot_id: null },
+  ]);
+  expect(db.pragma("foreign_key_check")).toEqual([]);
+  db.close();
+});

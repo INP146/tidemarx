@@ -17,8 +17,8 @@ import { type RawResponse, sendOverSocket } from "../unixHttp";
 //   DELETE /logins/:userId            → {}
 //   POST   /users/lookup              { ids }（1–10 个）→ { users, missing, deferred, deferredReason }（逐个查，用小号池）
 //   POST   /users/by-handle           { username } → { profile, followersCount, friendsCount }（用小号池按 handle 查一个人；查不到 404）
-//   POST   /collect                   { accountId, via: "alt" | "self" } → 202 { jobId }（在后台拉；不能采时当场返回错误）
-//   GET    /collect/:jobId            → { status: "running", startedAt, progress } | { status: "done", result } | { status: "failed", message, code }
+//   POST   /follows/collect                   { accountId, via: "alt" | "self" } → 202 { jobId }（在后台拉；不能采时当场返回错误）
+//   GET    /follows/collect/:jobId            → { status: "running", startedAt, progress } | { status: "done", result } | { status: "failed", message, code }
 //                                        （code 为 "protected"：对方锁推，小号看不到它的列表）
 //
 // 采集为什么是后台任务：拉大账号加上等限流可能要几个小时，HTTP 请求等响应头一般只等几分钟，
@@ -235,13 +235,13 @@ export function httpWorker(socketPath: string, options: HttpWorkerOptions = {}):
     lookupUsers: (ids) => call("POST", "/users/lookup", lookupResultSchema, lookupRequestSchema.parse({ ids }), 90_000),
     userByHandle: (username) => call("POST", "/users/by-handle", userByHandleResultSchema, userByHandleRequestSchema.parse({ username })),
     async collect(accountId, via, onProgress) {
-      const { jobId } = await call("POST", "/collect", collectJobStartedSchema, collectRequestSchema.parse({ accountId, via }));
+      const { jobId } = await call("POST", "/follows/collect", collectJobStartedSchema, collectRequestSchema.parse({ accountId, via }));
       let unreachable = 0;
       for (;;) {
         await sleep(pollMs);
         let job: z.infer<typeof collectJobSchema>;
         try {
-          job = await call("GET", `/collect/${jobId}`, collectJobSchema);
+          job = await call("GET", `/follows/collect/${jobId}`, collectJobSchema);
         } catch (e) {
           if (e instanceof WorkerUnreachable && ++unreachable < maxUnreachable) continue;
           throw e;

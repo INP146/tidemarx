@@ -82,12 +82,12 @@ def create_app(logins: Logins, jobs: Jobs, lookup: Lookup) -> FastAPI:
     async def user_by_handle(req: UserByHandleRequest) -> UserByHandleResult:
         return await lookup.by_handle(req.username)
 
-    @app.post("/collect", status_code=202)
+    @app.post("/follows/collect", status_code=202)
     async def start_collect(req: CollectRequest) -> CollectJobStarted:
         # 在后台拉，立刻返回任务 ID（见 jobs.py）；不能采（没有登录、正在采）时当场返回错误。
         return CollectJobStarted(job_id=jobs.start(req.account_id, req.via))
 
-    @app.get("/collect/{job_id}")
+    @app.get("/follows/collect/{job_id}")
     async def get_collect(job_id: JobIdPath) -> CollectJob:
         return jobs.get(job_id)
 

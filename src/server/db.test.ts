@@ -49,7 +49,7 @@ const create = (l: DataLayout) => openDatabase(files, { layout: l }).close();
 it("creates the repo's schema in an empty database and records its version", () => {
   const db = openDatabase(":memory:");
   expect(db.prepare("SELECT version, schema_sha256 FROM data_version").get()).toEqual({ version: currentLabel(CHAIN), schema_sha256: schemaHash(currentLayout()) });
-  expect(db.prepare("SELECT name FROM sqlite_master WHERE name = 'events'").get()).toBeDefined();
+  expect(db.prepare("SELECT name FROM sqlite_master WHERE name = 'follow_events'").get()).toBeDefined();
   db.close();
 });
 

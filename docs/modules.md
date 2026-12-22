@@ -1,6 +1,6 @@
 # 账号存档：共用部分和各类数据
 
-> **状态：设计稿，还没有实现。** 实现后把成真的部分并进 `docs/architecture.md`，两份不同时描述同一件事。
+> **状态：“分步”的第 1 步（后端整理）已经做完，其余还是设计稿。** 做完的部分以 `docs/architecture.md` 和 `schema.sql` 为准，这里只留还没做的和分类的规则。
 
 tidemarx 从“追踪关注变化”变成“X 账号的本地存档”。**账号是中心，关注和帖子是并列的两类数据**，谁也不是谁的附加功能；以后加别的公开信息，或者从官方归档 zip 里读更多内容，也是同样地加一类。
 
@@ -22,74 +22,33 @@ ArchiveX 并进来就是“帖子”这一类，设计见 `docs/posts.md`。
 - **共用的只放真正相同的东西**：账号、资料、采集账号、开关和间隔、运行记录。数据本身各有各的表和入库规则，不做通用的“条目”表：关注要整份列表比对，帖子一页一页地收，硬套一个模型两边都别扭。
 - **不做插件机制。** 有哪几类写在代码的一个列表里，加一类就是加目录、加表、加页面。等有第三类时再看哪些该抽出来。
 
-## 现在哪些地方以关注为主
+## 哪些地方还以关注为主
 
 | 现状 | 改成 |
 |---|---|
 | 没有快照的账号，所有账号页都显示“还没有快照”（`routes.tsx` 的 `AccountRoutes`） | 账号存在就能进，各类自己显示空状态 |
 | 概览、变化、列表直接占着账号的一级导航 | 收进“关注”，和“帖子”平级；概览汇总各类 |
-| `auto_collect`、`collect_runs` 一个账号只有一种采集 | 加 `kind`，关注专用的列拆出去 |
-| `events`、`snapshots` 名字通用，内容只有关注 | 改名 `follow_events`、`follow_snapshots` |
+| 采集的接口（`/api/collector/accounts/:id/auto`、任务中心）不带是哪一类 | 加第二类时带上 |
 | 导入归档 = 导入一次关注快照 | 归档里有几类就分几类处理，各自成败 |
 | “追踪一个账号”等于追踪它的关注 | 先找到账号，再选要存哪几类 |
 | 账号的 handle、名字取自最近一次快照 | 任何来源都能更新，以较新的为准 |
-| “没有快照”的账号可以删 | 哪一类都没有数据才可以直接删 |
 
 ## 数据模型
 
-草案。改动现有的表要写迁移步骤（`docs/data-versioning.md`），已有的行都是 `kind = 'follows'`。
+共用的表是 `accounts`、`profiles`、`auto_collect`、`collect_runs`（后两张有 `kind`），每一类专用的表带自己的前缀（`follow_…`、`post_…`）。某一类采集专用的字段放在自己的 `<类>_runs` 里，和 `collect_runs` 共用 `run_id`。
 
-```sql
--- 某个账号的某一类数据怎么自动采集。没有这一行 = 关闭。
-CREATE TABLE auto_collect (
-  account_id     TEXT NOT NULL REFERENCES accounts(account_id),
-  kind           TEXT NOT NULL,      -- 'follows'、'posts'；取值由代码校验，加一类不用重建表
-  via            TEXT NOT NULL CHECK (via IN ('alt', 'self')),
-  interval_hours INTEGER NOT NULL,
-  jitter_percent INTEGER NOT NULL,
-  align_to_day   INTEGER NOT NULL CHECK (align_to_day IN (0, 1)),
-  phase          TEXT NOT NULL CHECK (phase IN ('off', 'trial', 'on')),  -- trial 只有关注用
-  next_run_at    TEXT,
-  PRIMARY KEY (account_id, kind)
-);
-
--- 每次采集一行，任务中心只读这一张。
-CREATE TABLE collect_runs (
-  run_id      INTEGER PRIMARY KEY AUTOINCREMENT,
-  account_id  TEXT NOT NULL REFERENCES accounts(account_id),
-  kind        TEXT NOT NULL,
-  purpose     TEXT NOT NULL CHECK (purpose IN ('trial', 'scheduled', 'manual', 'full')),
-  via         TEXT NOT NULL CHECK (via IN ('alt', 'self')),
-  started_at  TEXT NOT NULL,
-  finished_at TEXT,
-  outcome     TEXT CHECK (outcome IN ('ok', 'partial', 'failed', 'skipped')),
-  message     TEXT
-);
-CREATE INDEX collect_runs_by_account ON collect_runs (account_id, kind, run_id);
-
--- 关注这一类专用的部分，原来在 collect_runs 里。帖子的对应表是 post_runs。
-CREATE TABLE follow_runs (
-  run_id      INTEGER PRIMARY KEY REFERENCES collect_runs(run_id) ON DELETE CASCADE,
-  result      TEXT,
-  snapshot    TEXT,
-  snapshot_id INTEGER REFERENCES follow_snapshots(snapshot_id)
-);
-```
-
-关注的事件和比对算法不变，只改表名。
-
-服务重启时，各类自己决定没跑完的怎么办：关注列表要完整才有用，只能重来；帖子从游标接着拉。
+服务重启时，各类自己决定没跑完的怎么办（`KindCollector.recover`）：关注列表要完整才有用，只能重来；帖子从游标接着拉。
 
 ## 调度
 
-所有类共用一个小号池，一次只做一件事。**先后只看这件事有多急，不看属于哪一类**：
+所有类共用一个小号池，一次只做一件事（`poolQueue.ts`）。**先后只看这件事有多急，不看属于哪一类**：
 
-1. 用户正在等的（添加账号、试跑、手动同步）
+1. 用户正在等的（试跑，以后还有手动同步）
 2. 到点的定时采集，不分类别，先到点的先做
-3. 补漏（帖子的补档、查资料）
-4. 全量扫描
+3. 补漏（帖子的补档），还没有
+4. 全量扫描，还没有
 
-能分批的每做完一批就重新排。关注列表不能拆开，轮到它时会一直占到拉完。各类的具体做法见各自的文档。
+能分批的每做完一批就重新排。关注列表不能拆开，轮到它时会一直占到拉完。查资料（`profiles.ts`）和添加账号时的查询不走这个队，由 worker 自己的锁管。
 
 ## 官方归档 zip
 
@@ -122,19 +81,16 @@ zip 是一种来源，不属于关注。它能给关注一次快照，以后也�
 
 ## 代码
 
-- `src/server/follows/`：`diff.ts`、`store.ts` 里关注的部分、`collector.ts` 里试跑和写入快照的部分。
-- `src/server/posts/`：帖子。
-- 顶层留共用的：账号、资料、调度、登录、设置、更新。
-- `src/web/pages/` 照样分 `follows/`、`posts/`。
-- worker 的 `/collect` 改名 `/follows/collect`，和 `/posts/...` 对称。Node 和 worker 总是一起发布，不用兼容旧名。
+- `src/server/follows/` 是关注，帖子放 `src/server/posts/`；顶层是共用的。加一类：在 `collecting.ts` 的 `DATA_KINDS` 加上，写出它的 `KindCollector`，在 `collector.ts` 登记。
+- `src/web/pages/` 照样分 `follows/`、`posts/`（还没做）。
 
 ## 分步
 
 先把现有的关注搬到自己的位置上，再加帖子，免得帖子先长在旧结构上：
 
-1. **后端整理**：拆目录、改表和迁移、调度换成按急缓排。功能不变，现有测试只改名字和路径，另加迁移测试。
+1. **后端整理**（已完成）：拆目录、改表和迁移、调度换成按急缓排，接口和页面不变。
 2. **前端整理**：导航、概览、新地址和跳转、设置页。这时只有关注一类，概览只显示它，不放“帖子”的空入口。
 3. **帖子**：按 `docs/posts.md` 的分步做。
 4. **归档按类导入**：接第二类（帖子）时再改导入，先看真实样例。
 
-第 1、2 步可以各自合进 `main`，不用等帖子。README 和 `AGENTS.md` 的定位等帖子能用了再改，不提前宣传。
+第 2 步可以单独合进 `main`，不用等帖子。README 和 `AGENTS.md` 的定位等帖子能用了再改，不提前宣传。

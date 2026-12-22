@@ -2,15 +2,17 @@
 -- 第一版发布前没有迁移链：直接改这个文件，开发用的数据库删掉重建（db.ts 会拒绝打开结构对不上的库）。
 -- 第一版发布后按 docs/data-versioning.md：发布的版本冻结一份结构，相邻版本之间写迁移步骤。
 
--- 被追踪的账号：导入归档时写入，或者按 handle 添加（还没有快照，第一次采集作为基线）。资料取自最近一次快照。
+-- 被追踪的账号，各类数据（关注，以后有帖子）共用：导入归档时写入，或者按 handle 添加（这时哪一类都还没有数据）。
 CREATE TABLE accounts (
   account_id   TEXT PRIMARY KEY,            -- X 的用户 ID，超过 2^53，按字符串存
   username     TEXT NOT NULL,
   display_name TEXT NOT NULL
 );
 
--- 每看过一次完整列表（一次快照）记一行，即使没有任何变化。不存人数：人数从 events 算。
-CREATE TABLE snapshots (
+-- ---- 关注：follower / following 的变化 ----
+
+-- 每看过一次完整列表（一次快照）记一行，即使没有任何变化。不存人数：人数从 follow_events 算。
+CREATE TABLE follow_snapshots (
   snapshot_id INTEGER PRIMARY KEY AUTOINCREMENT,
   account_id  TEXT NOT NULL REFERENCES accounts(account_id),
   source      TEXT NOT NULL,                -- 'archive'；以后有 'api'、'graphql'
@@ -21,7 +23,7 @@ CREATE TABLE snapshots (
 
 -- 源数据：关注关系的变化。一个账号的一个人的一次变化是一行。
 -- 当前列表 = 每个 user_id 最近一条事件是 follow 的那些人，按 seq 降序（越大越晚关注）。
-CREATE TABLE events (
+CREATE TABLE follow_events (
   seq         INTEGER PRIMARY KEY AUTOINCREMENT, -- 只增不复用，表示先后顺序
   account_id  TEXT NOT NULL REFERENCES accounts(account_id),
   kind        TEXT NOT NULL CHECK (kind IN ('follower', 'following')),
@@ -29,11 +31,11 @@ CREATE TABLE events (
   type        TEXT NOT NULL CHECK (type IN ('follow', 'unfollow')),
   not_before  TEXT,                         -- 最早可能的时间；空 = 不知道（基线）
   not_after   TEXT NOT NULL,                -- 最晚可能的时间；webhook 这类精确事件两者相同
-  snapshot_id INTEGER REFERENCES snapshots(snapshot_id) -- 由哪次快照比对出来；直接收到的事件为空
+  snapshot_id INTEGER REFERENCES follow_snapshots(snapshot_id) -- 由哪次快照比对出来；直接收到的事件为空
 );
 
-CREATE INDEX events_by_user ON events (account_id, kind, user_id, seq);
-CREATE INDEX events_by_time ON events (account_id, not_after);
+CREATE INDEX follow_events_by_user ON follow_events (account_id, kind, user_id, seq);
+CREATE INDEX follow_events_by_time ON follow_events (account_id, not_after);
 
 -- 全站设置，只有一行。没有这一行时都取默认值。
 CREATE TABLE site_settings (
@@ -44,33 +46,41 @@ CREATE TABLE site_settings (
 -- ---- 自动采集（twscrape worker），设计见 docs/architecture.md「以后的数据源」 ----
 -- 采集账号（cookie、属于哪个池）只存在 worker 里，这里不存。
 
--- 被追踪账号的自动采集设置。没有这一行 = 关闭，间隔、浮动和用哪个池取默认值。
+-- 某个账号的某一类数据怎么自动采集。没有这一行 = 关闭，间隔、浮动和用哪个池取默认值。
 CREATE TABLE auto_collect (
-  account_id     TEXT PRIMARY KEY REFERENCES accounts(account_id),
+  account_id     TEXT NOT NULL REFERENCES accounts(account_id),
+  kind           TEXT NOT NULL,                                        -- 哪一类数据：'follows'，以后有 'posts'。取值由代码管，加一类不用重建表
   via            TEXT NOT NULL CHECK (via IN ('alt', 'self')),         -- 用哪个池拉：alt 小号池（只能拉公开账号），self 这个账号自己的登录
   interval_hours INTEGER NOT NULL,
   jitter_percent INTEGER NOT NULL,                                     -- 下次采集时间在间隔上下随机浮动的百分比，0 = 不浮动
   align_to_day   INTEGER NOT NULL CHECK (align_to_day IN (0, 1)),       -- 1：对齐到设置时区里 0 点起每隔一个间隔的整点，浮动只往后推
   phase          TEXT NOT NULL CHECK (phase IN ('off', 'trial', 'on')), -- trial：已打开，等试跑结果确认
-  next_run_at    TEXT                                                  -- phase = 'on' 时的下次采集时间
+  next_run_at    TEXT,                                                 -- phase = 'on' 时的下次采集时间
+  PRIMARY KEY (account_id, kind)
 );
 
--- 每次向 worker 要一次列表记一行（试跑和定时采集都算），也用来在页面上显示上次结果。
+-- 每次采集记一行，各类数据都在这里，任务中心按它列。某一类专用的部分另有一张表，用同一个 run_id（关注是 follow_runs）。
 CREATE TABLE collect_runs (
   run_id      INTEGER PRIMARY KEY AUTOINCREMENT,
   account_id  TEXT NOT NULL REFERENCES accounts(account_id),
-  purpose     TEXT NOT NULL CHECK (purpose IN ('trial', 'scheduled')),
+  kind        TEXT NOT NULL,                                 -- 同 auto_collect.kind
+  purpose     TEXT NOT NULL CHECK (purpose IN ('trial', 'scheduled', 'manual', 'full')), -- manual、full（全量扫描）给帖子用，关注只有前两种
   via         TEXT NOT NULL CHECK (via IN ('alt', 'self')),  -- 这次用哪个池拉的
   started_at  TEXT NOT NULL,
   finished_at TEXT,                                          -- 空 = 进行中
-  outcome     TEXT CHECK (outcome IN ('ok', 'failed', 'skipped')), -- 空 = 进行中；skipped：走小号池但对方锁推了，这次不采
-  message     TEXT,                                          -- 失败或跳过的原因，给用户看
-  result      TEXT,                                          -- 和上次快照的比对结果（TrialResult 的 JSON）
-  snapshot    TEXT,                                          -- 试跑拉到的完整快照（JSON），确认时原样写入；写入或作废后清空
-  snapshot_id INTEGER REFERENCES snapshots(snapshot_id)      -- 写入了哪次快照；没写入为空
+  outcome     TEXT CHECK (outcome IN ('ok', 'partial', 'failed', 'skipped')), -- 空 = 进行中；partial 给帖子用；skipped：走小号池但对方锁推了，这次不采
+  message     TEXT                                           -- 失败或跳过的原因，给用户看
 );
 
-CREATE INDEX collect_runs_by_account ON collect_runs (account_id, run_id);
+CREATE INDEX collect_runs_by_account ON collect_runs (account_id, kind, run_id);
+
+-- 一次采集里关注专用的部分，和 collect_runs 里 kind = 'follows' 的行一一对应。
+CREATE TABLE follow_runs (
+  run_id      INTEGER PRIMARY KEY REFERENCES collect_runs(run_id) ON DELETE CASCADE,
+  result      TEXT,                                          -- 和上次快照的比对结果（TrialResult 的 JSON）
+  snapshot    TEXT,                                          -- 试跑拉到的完整快照（JSON），确认时原样写入；写入或作废后清空
+  snapshot_id INTEGER REFERENCES follow_snapshots(snapshot_id) -- 写入了哪次快照；没写入为空
+);
 
 -- 用户的资料（名字、头像、简介），以用户 ID 为主键，只存最近一次看到的，直接覆盖，不参与比对。
 -- 来源：采集时列表接口顺带返回的；页面上缺资料的 ID 交给 worker 的小号池逐个查。设计见 docs/architecture.md「名字、头像等资料」。

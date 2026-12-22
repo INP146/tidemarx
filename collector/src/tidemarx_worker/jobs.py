@@ -1,5 +1,5 @@
 """后台采集任务。拉一个大账号加上等限流可能要几个小时，不能靠一个一直挂着的 HTTP 请求
-（Node 的 fetch 等响应头默认只等 5 分钟），所以 POST /collect 立刻返回任务 ID，Node 轮询 GET /collect/{id}。
+（Node 的 fetch 等响应头默认只等 5 分钟），所以 POST /follows/collect 立刻返回任务 ID，Node 轮询 GET /follows/collect/{id}。
 
 - 任务只在内存里：worker 重启后任务就没了，Node 查到 404 会把这次采集记为失败。翻页游标会过期、列表也在变，
   拉到一半的列表本来就续不上，所以不持久化。

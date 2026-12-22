@@ -51,7 +51,7 @@ twscrape 的公开参数就支持：`user_tweets_and_replies_raw(uid, limit=1, k
 
 加到 `src/server/worker/worker.ts`、`protocol.py`，先改 `collector/contract/` 的样例。
 
-- `POST /posts/timeline { accountId, via, cursor, maxPages }` → 任务 ID，和 `/collect` 一样轮询。结果：
+- `POST /posts/timeline { accountId, via, cursor, maxPages }` → 任务 ID，和 `/follows/collect` 一样轮询。结果：
   - `pages[]`：每页的 `items`（自己的条目，嵌套的原帖放在条目里）、`missing`（这页提到、但没拿到内容的帖子 ID 和原因）、`cursor`。
   - `end`：翻到头了。
   - `retryAt`：小号都被限流，最早什么时候能再试；已经拉到的页照常返回。
@@ -108,7 +108,7 @@ ArchiveX 遇到连续 20 条已知的帖子就停，这有一个漏洞：增量�
 
 ## 数据模型
 
-放进 `tidemarx.sqlite`，和关注并列，共用 `accounts`、`profiles`、`auto_collect`（开关、间隔、用哪个号）和 `collect_runs`（开始、结束、结果），后两张见 `docs/modules.md`。下面是帖子专用的表，草案，定稿以 `schema.sql` 为准。
+放进 `tidemarx.sqlite`，和关注并列，共用 `accounts`、`profiles`、`auto_collect`（开关、间隔、用哪个号）和 `collect_runs`（开始、结束、结果），见 `schema.sql`。下面是帖子专用的表，草案，定稿以 `schema.sql` 为准。
 
 ```sql
 -- 帖子专用的设置和进度。开关和间隔在 auto_collect。

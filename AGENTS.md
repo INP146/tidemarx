@@ -21,19 +21,23 @@
   - `charts.tsx`：图表（recharts）；`segments.ts`：图表按时间分段（快照区间合并成段、趋势取每段最后一点）和快照历史折叠没有变化的快照，纯函数，有测试（类型检查走 `tsconfig.node.json`），见 `docs/architecture.md`“多个数据源混用”；`changes.ts`：把每次快照的变化摊平成列表的行，以及“最近变化”取哪几条；`components.tsx`：共用组件（标题栏、指标格、区块、筛选按钮、X 风格的用户行 `UserCell` 和变化列表、分页等）。
   - `api.ts`：访问 `/api` 的唯一入口和 `useApi`，登录、退出，接口返回“没登录”时通知外壳，全站设置的 context（`useSettings`）；`timeZone.ts`：按哪个时区算日子（全站设置里的，不用浏览器的本地时间）：`zoned`、`zonedDay`（`@date-fns/tz` 的 `TZDate`）和带时区的日期格式，见 `docs/architecture.md`“时区”；`format.ts`：时间区间和数字的显示；`history.ts`：给浏览器历史记站内序号（返回箭头据此决定后退还是去默认页）和离开时的滚动位置，以及放在地址里的页面状态（筛选、翻页）。
   - `styles.css`：全部样式，颜色只在 `:root` 定义，图表也从这里读（风格见 `docs/architecture.md`“前端”）。
-- `src/server/`：后端。类型检查用 `tsconfig.server.json`（有 Node 类型，没有 DOM）。分三块：顶层是网页的接口和数据，`commands/` 是 `tidemarx` 的各个命令和它们共用的东西，`worker/` 是和 Python worker 打交道的部分。
+- `src/server/`：后端。类型检查用 `tsconfig.server.json`（有 Node 类型，没有 DOM）。分四块：顶层是网页的接口和各类数据共用的部分，`follows/` 是关注这一类数据，`commands/` 是 `tidemarx` 的各个命令和它们共用的东西，`worker/` 是和 Python worker 打交道的部分。
   - `cli.ts`：`tidemarx` 命令的入口，分发子命令（`commands/` 里各个命令），由家目录得出路径后交给各命令（见 `docs/install.md`“统一的命令”）。留在顶层：打包后是 `dist/server/cli.js`，启动器和 npm 脚本都按这个位置找它。
   - `paths.ts`：家目录（`TIDEMARX_HOME`，默认 `~/.tidemarx`）和其中数据库、worker 数据、socket、日志的位置，只在这里算（见 `docs/install.md`“家目录”）；还有代码的根目录和 worker 用的 Python。留在顶层：`CODE_ROOT` 按这个文件到仓库根目录的层数算，和 `dist/server/` 一样是两层。
   - `app.ts`：所有 `/api` 路由（除登录接口外都要先登录；导入和读取，列表见 `docs/architecture.md`“读取接口”；采集见“以后的数据源”），数据库和采集服务从外面传进来，测试时传内存数据库和假 worker。写请求经过 Hono 的 CSRF 中间件。
-  - `store.ts`：读写事件：`currentList`（从事件算出当前列表）、`importSnapshot`（比对、写入、核对，在一个事务里完成），以及读取接口用的查询（快照时间线、账号汇总、单人历史）。`previewSnapshot` 是只比对不写入的导入（试跑用，同一条代码路径，算完回滚）。`importOrCheck` 是浏览器上传归档的入口：比最新快照新就导入，更早的交给 `checkSnapshot` 只核对。
+  - `accounts.ts`：被追踪的账号（各类数据共用）；`accountSummary.ts`：`GET /api/accounts`，把各类的概况拼到一起。
+  - `follows/`：关注这一类数据，和以后的帖子并列（`docs/modules.md`）；各类之间不互相引用，要放在一起的在顶层拼。
+    - `store.ts`：读写事件：`currentList`（从事件算出当前列表）、`importSnapshot`（比对、写入、核对，在一个事务里完成），以及读取接口用的查询（快照时间线、账号的关注概况、单人历史）。`previewSnapshot` 是只比对不写入的导入（试跑用，同一条代码路径，算完回滚）。`importOrCheck` 是浏览器上传归档的入口：比最新快照新就导入，更早的交给 `checkSnapshot` 只核对。
+    - `collect.ts`：关注的自动采集：试跑、确认、定时采集、人数核对。`routes.ts`：导入、快照、列表、单人历史的接口。
+    - `diff.ts`：比对算法，纯函数（规则见 `docs/architecture.md`“比对算法”）。
   - `auth.ts`：登录：密码哈希（scrypt）、会话、登录失败限速、`/api/auth/*` 路由和其余接口前的检查（见 `docs/architecture.md`“登录”）。
   - `profiles.ts`：资料：存采集顺带拿到的资料，缺的排队交给 worker 逐个查（去重、限制重查）。
   - `settings.ts`：全站设置（现在只有时区，没设过跟着服务器），见 `docs/architecture.md`“时区”。
   - `updates.ts`：网页上的更新：查 GitHub 上最新的正式版、运行 `install.sh --no-restart`、装好后退出让后台服务拉起新版本（见 `docs/install.md`“更新与回退”）。
-  - `collector.ts`：自动采集：开关、试跑、确认、定时采集，采集账号的增删（转给 worker）。
-  - `diff.ts`：比对算法，纯函数（规则见 `docs/architecture.md`“比对算法”）。
+  - `collector.ts`：采集的入口：采集账号的增删（转给 worker）、按 handle 添加账号、定时器、任务中心，把各类的采集器拼起来。`collecting.ts`：各类共用的开关、采集记录和 `DATA_KINDS`；`poolQueue.ts`：小号池的排队（按急缓）；`schedule.ts`：下次采集时间。
   - `db.ts`：打开 SQLite。空库按 `schema.sql` 新建并记下数据版本和结构哈希；已有的库版本更旧时，只有 `start` 会按迁移链升级（其他命令拒绝），版本更新或结构对不上就拒绝打开（规则见 `docs/architecture.md`“数据库版本”）。
   - `migrations/`：数据版本和迁移（`docs/data-versioning.md`）。`chain.ts`：迁移链（已发布的版本和开发中的 `next`；文件末尾那一段由发布脚本生成，不要手改）、每对相邻版本之间的步骤、版本标签（开发版 `<上一版>+next`）和排序；`migrate.ts`：升级前用 `VACUUM INTO` 备份 `data/` 里的每个库，在一个事务里跑完步骤并写入新版本；`steps/`：各个步骤（只写 SQL，不引用会继续变的代码）；`schemas/<版本>/`：每个已发布版本冻结的两份表结构（`prepare` 时复制，之后不改）；`fixtures/<版本>/`：每个已发布版本的数据夹具（在 tag 上生成，冻结），`fixtures.test.ts` 把它们升级到当前版本并核对（哪些版本应该已经有夹具由 `fixtureVersions.ts` 决定，发布脚本的 `check` 也用它），生成和核对的代码在 `testing/fixture.ts`（worker 那半在 `collector/tests/test_fixture.py`）。
+  - `http.ts`：各处路由共用的错误响应和请求体解析。
   - `unixHttp.ts`：经 Unix socket 发 HTTP 请求（worker 和控制 socket 共用）。
   - `commands/`：
     - `start.ts`：`tidemarx start`，读环境变量（`PORT`、`HOST`）、占住控制 socket、打开数据库、带起 worker、启动 HTTP 服务和每分钟一次的定时采集（worker 就绪时才采）；生产模式下同时提供 `dist/web` 的页面。

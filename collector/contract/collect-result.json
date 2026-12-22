@@ -1,5 +1,5 @@
 {
-  "$comment": "POST /collect 拉到的结果（worker → Node，在 GET /collect/:jobId 的 done 里）。列表越靠前越晚关注，worker 负责去掉翻页时重复的 ID；profiles 是两个列表里每个人（和账号自己）的资料，每人一份。",
+  "$comment": "POST /follows/collect 拉到的结果（worker → Node，在 GET /follows/collect/:jobId 的 done 里）。列表越靠前越晚关注，worker 负责去掉翻页时重复的 ID；profiles 是两个列表里每个人（和账号自己）的资料，每人一份。",
   "valid": [
     {
       "takenAt": "2026-12-15T09:00:00Z",
