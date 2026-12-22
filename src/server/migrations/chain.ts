@@ -109,11 +109,11 @@ import { step as step_0_1_0_rc1_to_0_1_0_rc2 } from "./steps/0_1_0_rc1_to_0_1_0_
 import { step as step_0_1_0_rc2_to_0_1_0_rc3 } from "./steps/0_1_0_rc2_to_0_1_0_rc3";
 import { step as step_0_1_0_rc3_to_0_1_0 } from "./steps/0_1_0_rc3_to_0_1_0";
 import { step as step_0_1_0_to_0_1_1 } from "./steps/0_1_0_to_0_1_1";
-import { step as step_0_1_1_to_next } from "./steps/0_1_1_to_next";
+import { step as step_0_1_1_to_0_1_2 } from "./steps/0_1_1_to_0_1_2";
 
 /** 这份代码的迁移链：已发布的版本依次排列，开发中时最后是 next；steps 是每对相邻版本之间的步骤。 */
 export const CHAIN: Chain = {
-  versions: ["0.1.0-rc1", "0.1.0-rc2", "0.1.0-rc3", "0.1.0", "0.1.1", "next"],
-  steps: [step_0_1_0_rc1_to_0_1_0_rc2, step_0_1_0_rc2_to_0_1_0_rc3, step_0_1_0_rc3_to_0_1_0, step_0_1_0_to_0_1_1, step_0_1_1_to_next],
+  versions: ["0.1.0-rc1", "0.1.0-rc2", "0.1.0-rc3", "0.1.0", "0.1.1", "0.1.2"],
+  steps: [step_0_1_0_rc1_to_0_1_0_rc2, step_0_1_0_rc2_to_0_1_0_rc3, step_0_1_0_rc3_to_0_1_0, step_0_1_0_to_0_1_1, step_0_1_1_to_0_1_2],
 };
 // ---- 迁移链结束 ----
