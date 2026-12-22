@@ -9,7 +9,7 @@ import { useApi } from "../api";
 import { SnapshotTimeline } from "../aside";
 import { gained, recentChanges } from "../changes";
 import { ChangeBars, ChangeLegend, TrendChart, type TrendStyle } from "../charts";
-import { ChangeList, Deltas, Empty, ErrorBox, FilterPills, Header, KIND_LABEL, Loading, Section } from "../components";
+import { ChangeList, Deltas, Empty, ErrorBox, FilterPills, Header, KIND_LABEL, Loading, personUrl, Section } from "../components";
 import { formatCount, formatDate, formatSigned, formatTime, formatWindow } from "../format";
 import { DateRangePicker } from "../dateRangePicker";
 import { intervalsInRange, presetRange, rangeBounds, snapshotDay, type DateRange } from "../overviewData";
@@ -46,10 +46,10 @@ export function OverviewPage({ account }: { account: AccountSummary }) {
 }
 
 /**
- * 账号下各页共用的标题栏：概览页标题是账号名，其他页是页面名；下面一行是 @handle 和最近快照时间。
+ * 账号下各页共用的标题栏：概览页标题是账号名，其他页是页面名；下面一行是 @handle 和最近快照时间，返回箭头默认去详情页。
  * 浏览器所在的时区和设置的不同时，时间后面标出是哪个时区（页面上的时间都按设置的时区，见 timeZone.ts）。
  */
-export function AccountHeader({ account, section, back }: { account: AccountSummary; section?: string; back?: string }) {
+export function AccountHeader({ account, section }: { account: AccountSummary; section?: string }) {
   return (
     <Header
       title={section ?? <AccountName userId={account.id} name={account.displayName || account.username} />}
@@ -60,7 +60,7 @@ export function AccountHeader({ account, section, back }: { account: AccountSumm
           {account.lastTakenAt && currentTimeZone() !== browserTimeZone() && `（${timeZoneLabel()}）`}
         </>
       }
-      back={back}
+      back={personUrl(account.id)}
     />
   );
 }
@@ -182,7 +182,7 @@ function Overview({ account, snapshots }: { account: AccountSummary; snapshots: 
         <Section
           title="最近变化"
           aside={
-            <Link href={`/accounts/${account.id}/changes`} className="x-more-link">
+            <Link href={`/users/${account.id}/changes`} className="x-more-link">
               全部变化
             </Link>
           }

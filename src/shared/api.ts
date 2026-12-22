@@ -123,16 +123,6 @@ export interface RelationPage {
   items: RelationEntry[];
 }
 
-export interface UserEvent {
-  type: "follow" | "unfollow";
-  notBefore: string | null;
-  notAfter: string;
-  snapshotId: number | null;
-}
-
-/** GET /api/accounts/:id/users/:userId 的响应：这个人和账号之间的全部事件，从早到晚。 */
-export type UserHistory = { userId: string } & Record<RelationKind, UserEvent[]>;
-
 // ---- 一个人在全站的数据（设计见 docs/modules.md「详情页」） ----
 
 /**

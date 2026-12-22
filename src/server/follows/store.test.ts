@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Snapshot } from "../../shared/snapshot";
 import { type DB, openDatabase } from "../db";
-import { checkSnapshot, currentList, ImportRejected, importOrCheck, importSnapshot, listSnapshots, mutualEntries, seenEntries, seenStates, userHistory } from "./store";
+import { checkSnapshot, currentList, ImportRejected, importOrCheck, importSnapshot, listSnapshots, mutualEntries, seenEntries, seenStates } from "./store";
 import { listAccounts } from "../accountSummary";
 
 let db: DB;
@@ -195,18 +195,6 @@ describe("read queries", () => {
       { id: "100", username: "me", displayName: "Me", snapshots: 2, lastTakenAt: "2026-02-01T00:00:00.000Z", followers: 1, following: 1 },
     ]);
     expect(listSnapshots(db, "200")).toHaveLength(1);
-  });
-
-  it("returns someone's follows and unfollows across snapshots", () => {
-    importSnapshot(db, snap("2026-01-01T00:00:00Z", ["2", "1"]), "archive");
-    importSnapshot(db, snap("2026-02-01T00:00:00Z", ["2"]), "archive");
-    importSnapshot(db, snap("2026-03-01T00:00:00Z", ["1", "2"]), "archive");
-    expect(userHistory(db, "100", "1").follower.map((e) => [e.type, e.notBefore])).toEqual([
-      ["follow", null],
-      ["unfollow", "2026-01-01T00:00:00.000Z"],
-      ["follow", "2026-02-01T00:00:00.000Z"],
-    ]);
-    expect(userHistory(db, "100", "42")).toEqual({ userId: "42", follower: [], following: [] });
   });
 });
 

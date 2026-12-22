@@ -1,8 +1,9 @@
 import type { AccountSummary, RelationList, RelationPage, RelationState } from "../../shared/api";
 import { useApi } from "../api";
-import { Empty, ErrorBox, FilterMenu, type FilterOption, Header, Loading, Pager, querySort, SORT_OPTIONS, SortMenu, sortParam, UserCell } from "../components";
+import { Empty, ErrorBox, FilterMenu, type FilterOption, Header, Loading, Pager, personUrl, querySort, SORT_OPTIONS, SortMenu, sortParam, UserCell } from "../components";
 import { formatCount, formatWindow } from "../format";
 import { offsetParam, parseSet, queryOffset, setParam, useQuery } from "../history";
+import { AccountName } from "../profiles";
 
 const PAGE_SIZE = 100;
 
@@ -17,8 +18,8 @@ export const RELATION_LISTS: { list: RelationList; path: string; label: string; 
 /** “出现过”的筛选项：四种关系状态，过去和现在两组共用。 */
 const STATE_OPTIONS: readonly { value: RelationState; label: string }[] = [
   { value: "mutual", label: "互关" },
-  { value: "follower", label: "只关注我" },
-  { value: "following", label: "只被我关注" },
+  { value: "follower", label: "只关注 Ta" },
+  { value: "following", label: "只被 Ta 关注" },
   { value: "none", label: "互不关注" },
 ];
 const STATES = STATE_OPTIONS.map((o) => o.value);
@@ -55,11 +56,17 @@ export function RelationsPage({ account, list }: { account: AccountSummary; list
     ),
   });
   const current = RELATION_LISTS.find((l) => l.list === list)!;
-  const tabs = RELATION_LISTS.map((l) => ({ href: `/accounts/${account.id}/${l.path}`, label: l.label, active: l.list === list }));
+  const tabs = RELATION_LISTS.map((l) => ({ href: `/users/${account.id}/${l.path}`, label: l.label, active: l.list === list }));
 
   return (
     <>
-      <Header tabs={tabs} tabsLabel="列表" />
+      <Header
+        title={<AccountName userId={account.id} name={account.displayName || account.username} />}
+        subtitle={`@${account.username}`}
+        back={personUrl(account.id)}
+        tabs={tabs}
+        tabsLabel="列表"
+      />
       <div className="x-filters">
         <span className="x-filter-count">{page.status === "ok" && `${filtered ? "筛选后 " : "共 "}${formatCount(page.data.total)} 人`}</span>
         <div className="x-filter-actions">

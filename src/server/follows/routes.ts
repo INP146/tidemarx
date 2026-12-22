@@ -1,10 +1,9 @@
 import type { Hono } from "hono";
 import { z } from "zod";
 import { importBodySchema, listSortSchema, type RelationPage, relationListSchema, relationStateSchema } from "../../shared/api";
-import { userIdSchema } from "../../shared/userId";
 import type { DB } from "../db";
 import { fail } from "../http";
-import { currentEntries, ImportRejected, importOrCheck, listSnapshots, mutualEntries, seenEntries, seenStates, userHistory } from "./store";
+import { currentEntries, ImportRejected, importOrCheck, listSnapshots, mutualEntries, seenEntries, seenStates } from "./store";
 
 // 关注这一类的接口，由 app.ts 挂上去（登录、账号是否存在在那里先检查过）。
 
@@ -34,7 +33,7 @@ export function addFollowImportRoute(api: Hono, db: DB) {
   });
 }
 
-/** 某个账号下的关注数据：快照、列表、单人历史。 */
+/** 某个账号下的关注数据：快照、列表。 */
 export function addFollowAccountRoutes(account: Hono<{ Variables: { accountId: string } }>, db: DB) {
   /** 全部快照及每次的变化，从新到旧。 */
   account.get("/snapshots", (c) => c.json(listSnapshots(db, c.get("accountId"))));
@@ -60,12 +59,5 @@ export function addFollowAccountRoutes(account: Hono<{ Variables: { accountId: s
     }
     const all = sort === "oldest" ? newest.toReversed() : newest;
     return c.json({ total: all.length, offset, items: all.slice(offset, offset + limit) } satisfies RelationPage);
-  });
-
-  /** 某个人和这个账号之间的全部事件。 */
-  account.get("/users/:userId", (c) => {
-    const userId = c.req.param("userId");
-    if (!userIdSchema.safeParse(userId).success) return fail(c, 400, "bad-request", `用户 ID 格式不对：${userId}`);
-    return c.json(userHistory(db, c.get("accountId"), userId));
   });
 }

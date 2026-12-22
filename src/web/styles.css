@@ -622,6 +622,12 @@ p {
   font-size: 20px;
 }
 
+.x-avatar-large {
+  width: 142px;
+  height: 142px;
+  font-size: 56px;
+}
+
 .x-avatar.is-placeholder {
   background: var(--card);
   color: var(--muted);
@@ -1514,21 +1520,6 @@ p {
   font-size: 13px;
 }
 
-.x-split {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  border-bottom: 1px solid var(--line);
-}
-
-.x-split > .x-section {
-  min-width: 0;
-  border-bottom: 0;
-}
-
-.x-split > .x-section + .x-section {
-  border-left: 1px solid var(--line);
-}
-
 /* ---- 图表 ---- */
 
 .chart-empty {
@@ -2188,15 +2179,6 @@ p {
   color: var(--muted);
 }
 
-.x-lead h2 .x-badge {
-  vertical-align: 3px;
-}
-
-.x-lead-meta {
-  margin-bottom: 6px;
-  font-size: 14px;
-}
-
 .x-ext {
   display: inline-grid;
   color: var(--muted);
@@ -2294,51 +2276,164 @@ p {
 
 /* ---- 单人页 ---- */
 
-.x-lead {
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 14px;
-  padding: 16px var(--content-gutter);
+/* ---- 详情页（src/web/pages/Person.tsx），照 X 的个人主页，尺寸搬自 ArchiveX 的 account-page.css ---- */
+
+.x-banner {
+  /* 横幅是 3:1 */
+  aspect-ratio: 3 / 1;
+  overflow: hidden;
+  background: var(--outline);
+}
+
+.x-banner img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.x-person {
+  padding: 12px var(--content-gutter) 16px;
   border-bottom: 1px solid var(--line);
 }
 
-.x-lead-icon {
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  background: var(--card);
-  color: var(--muted);
+.x-person-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
 }
 
-.x-lead-icon svg {
-  width: 22px;
-  height: 22px;
+/* 头像压住横幅的下沿，边框用页面底色；宽度随主栏变。 */
+.x-person-top .x-avatar {
+  width: clamp(84px, 24cqi, 142px);
+  height: clamp(84px, 24cqi, 142px);
+  margin-top: calc(-12px - clamp(84px, 24cqi, 142px) / 2);
+  border: 4px solid var(--bg);
 }
 
-.x-lead h2 {
-  margin-bottom: 4px;
-  font-size: 18px;
+.x-person-top .x-avatar.has-image {
+  background: var(--bg);
+}
+
+.x-person-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.x-person-actions .x-icon-button {
+  border: 1px solid var(--outline);
+  font-size: 16px;
+}
+
+.x-person h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 20px;
   font-weight: 800;
-  font-variant-numeric: tabular-nums;
+  line-height: 24px;
   overflow-wrap: anywhere;
 }
 
-.x-lead h2 .x-verified,
-.x-lead h2 .x-profile-lock {
-  vertical-align: -3px;
+.x-person > .x-bio {
+  margin-top: 12px;
 }
 
-.x-lead .x-bio {
-  margin-bottom: 8px;
-}
-
-.x-lead-badges {
+.x-person-meta,
+.x-person-counts {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px 12px;
+  margin-top: 12px;
+  color: var(--muted);
+}
+
+.x-person-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.x-person-counts {
+  gap: 4px 20px;
+}
+
+.x-person-counts b {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.x-person-counts a:hover {
+  text-decoration: underline;
+}
+
+.x-person-note {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.x-person-note:empty {
+  display: none;
+}
+
+/* 标签不在标题栏里，自己画下面的线。 */
+.x-content > .x-tabs {
+  border-bottom: 1px solid var(--line);
+}
+
+.x-content > .x-tabs ~ .x-filters {
+  min-height: 40px;
+}
+
+.x-event {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 12px var(--content-gutter);
+}
+
+.x-event p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.x-event a:hover {
+  text-decoration: underline;
+}
+
+.x-event strong {
+  font-weight: 700;
+}
+
+.x-event-verb {
+  color: var(--accent);
+}
+
+.x-event-verb.is-unfollow {
+  color: var(--danger);
+}
+
+.x-event-verb.is-baseline {
+  color: var(--muted);
+}
+
+.x-event-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--muted);
+  font-size: 18px;
 }
 
 /* ---- 状态 ---- */
@@ -2602,17 +2697,6 @@ p {
   /* 右栏收起时最近变化、快照历史接在概览下面，这时才要一条线隔开。 */
   .x-overview {
     border-bottom: 1px solid var(--line);
-  }
-}
-
-@container content (max-width: 700px) {
-  .x-split {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .x-split > .x-section + .x-section {
-    border-top: 1px solid var(--line);
-    border-left: 0;
   }
 }
 

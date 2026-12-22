@@ -1,16 +1,15 @@
 import { createContext, useContext } from "react";
-import { Link, Redirect, Route, Switch } from "wouter";
+import { Link, Redirect, Route, Switch, useSearch } from "wouter";
 import type { AccountSummary } from "../../shared/api";
 import type { Loaded } from "../api";
-import { Empty, ErrorBox, Header, Loading } from "../components";
+import { Empty, ErrorBox, Loading, personUrl } from "../components";
 import { ChangesPage } from "../pages/Changes";
-import { OverviewPage } from "../pages/Overview";
+import { AccountHeader, OverviewPage } from "../pages/Overview";
+import { PersonPage } from "../pages/Person";
 import { RELATION_LISTS, RelationsPage } from "../pages/Relations";
 import { TasksPage } from "../pages/Tasks";
-import { UserPage } from "../pages/User";
 import { SettingsPage } from "../pages/settings/Settings";
 import { WelcomePage } from "../pages/Welcome";
-import { AccountName } from "../profiles";
 
 /** 账号列表：外壳和各页面共用一份。 */
 export const Accounts = createContext<Loaded<AccountSummary[]>>({ status: "loading" });
@@ -28,8 +27,13 @@ export function Routes() {
       <Route path="/tasks">
         <TasksPage />
       </Route>
-      <Route path="/accounts/:id/users/:userId">{(p) => <UserPage accountId={p.id} userId={p.userId} />}</Route>
-      <Route path="/accounts/:id/:section?">{(p) => <AccountRoutes accountId={p.id} section={p.section} />}</Route>
+      {/* 每个人的详情页；被追踪的账号另有概览、变化和名单，也在他的地址下面。 */}
+      <Route path="/users/:id">{(p) => <PersonPage key={p.id} userId={p.id} />}</Route>
+      <Route path="/users/:id/events">{(p) => <PersonPage key={p.id} userId={p.id} />}</Route>
+      <Route path="/users/:id/:section">{(p) => <AccountRoutes accountId={p.id} section={p.section} />}</Route>
+      {/* 以前的地址。 */}
+      <Route path="/accounts/:id/users/:userId">{(p) => <Redirect to={personUrl(p.userId, p.id)} replace />}</Route>
+      <Route path="/accounts/:id/:section?">{(p) => <OldAccountUrl accountId={p.id} section={p.section ?? "overview"} />}</Route>
       <Route>
         <ErrorBox message="没有这个页面" />
       </Route>
@@ -41,7 +45,7 @@ function Home() {
   const accounts = useContext(Accounts);
   if (accounts.status === "loading") return <Loading />;
   if (accounts.status === "error") return <ErrorBox message={accounts.message} />;
-  if (accounts.data.length > 0) return <Redirect to={`/accounts/${accounts.data[0]!.id}`} replace />;
+  if (accounts.data.length > 0) return <Redirect to={`/users/${accounts.data[0]!.id}/overview`} replace />;
   return <WelcomePage />;
 }
 
@@ -52,16 +56,22 @@ function SettingsRoute() {
   return <SettingsPage accounts={accounts.data} />;
 }
 
-function AccountRoutes({ accountId, section }: { accountId: string; section?: string }) {
+/** 以前的地址带着查询参数（筛选、翻页）跳到新的。 */
+function OldAccountUrl({ accountId, section }: { accountId: string; section: string }) {
+  const search = useSearch();
+  return <Redirect to={`/users/${accountId}/${section}${search && `?${search}`}`} replace />;
+}
+
+function AccountRoutes({ accountId, section }: { accountId: string; section: string }) {
   const accounts = useContext(Accounts);
   if (accounts.status === "loading") return <Loading />;
   if (accounts.status === "error") return <ErrorBox message={accounts.message} />;
   const account = accounts.data.find((a) => a.id === accountId);
-  if (!account) return <ErrorBox message={`没有这个账号：${accountId}`} />;
+  if (!account) return <ErrorBox message="没有在追踪这个账号，所以没有概览、变化和名单。" />;
   if (account.snapshots === 0) return <PendingAccount account={account} />;
 
   switch (section) {
-    case undefined:
+    case "overview":
       return <OverviewPage account={account} />;
     case "changes":
       return <ChangesPage account={account} />;
@@ -77,7 +87,7 @@ function AccountRoutes({ accountId, section }: { accountId: string; section?: st
 function PendingAccount({ account }: { account: AccountSummary }) {
   return (
     <>
-      <Header title={<AccountName userId={account.id} name={account.displayName || account.username} />} subtitle={`@${account.username}`} />
+      <AccountHeader account={account} />
       <Empty>
         还没有快照。在<Link href="/settings">设置</Link>里打开它的自动采集，第一次采集确认后就是追踪的起点；也可以用“追踪账号”导入它的归档。
       </Empty>

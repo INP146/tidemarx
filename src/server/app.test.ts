@@ -143,17 +143,6 @@ describe("read endpoints", () => {
     });
   });
 
-  it("returns one person's history in both relations", async () => {
-    expect((await get("/accounts/100/users/2")).body).toEqual({
-      userId: "2",
-      follower: [
-        { type: "follow", notBefore: null, notAfter: "2026-01-01T00:00:00.000Z", snapshotId: 1 },
-        { type: "unfollow", notBefore: "2026-01-01T00:00:00.000Z", notAfter: "2026-02-01T00:00:00.000Z", snapshotId: 2 },
-      ],
-      following: [],
-    });
-  });
-
   it("rejects bad parameters and unknown accounts", async () => {
     for (const [path, status] of [
       ["/accounts/abc/snapshots", 400],
@@ -165,7 +154,6 @@ describe("read endpoints", () => {
       ["/accounts/100/relations/seen?now=friend", 400],
       ["/accounts/100/relations/seen?past=", 400],
       ["/accounts/100/relations/follower?now=none", 400],
-      ["/accounts/100/users/x", 400],
     ] as const) {
       expect((await get(path)).status, path).toBe(status);
     }

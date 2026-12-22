@@ -19,11 +19,11 @@ interface NavProps {
 /** 导航：当前账号下的几个视图，加上和账号无关的任务和设置。 */
 function useSections(current?: AccountSummary) {
   const [location] = useLocation();
-  const base = current && `/accounts/${current.id}`;
+  const base = current && `/users/${current.id}`;
   const sections: { href: string; label: string; icon: ReactNode; also?: string[] }[] =
     current && base
       ? [
-          { href: base, label: "概览", icon: <FiHome /> },
+          { href: `${base}/overview`, label: "概览", icon: <FiHome /> },
           { href: `${base}/changes`, label: "变化", icon: <FiBell /> },
           // 列表：关注者、正在关注、互关三个 tab 都算在这一项里，点进去先看关注者。
           { href: `${base}/followers`, label: "列表", icon: <FiUsers />, also: RELATION_LISTS.map((l) => `${base}/${l.path}`) },
@@ -109,7 +109,7 @@ function AccountMenu({ accounts, current, onTrack }: { accounts: AccountSummary[
   return (
     <>
       {accounts.map((a) => (
-        <Link key={a.id} href={`/accounts/${a.id}`} className="x-menu-item">
+        <Link key={a.id} href={`/users/${a.id}/overview`} className="x-menu-item">
           <AccountAvatar userId={a.id} name={displayName(a)} />
           <span className="x-account-copy">
             <AccountName userId={a.id} name={displayName(a)} />
@@ -190,10 +190,10 @@ export function MobileBars({ accounts, current, importing, onTrack, topbar }: Na
                 <AccountName userId={current.id} name={displayName(current)} />
                 <span>@{current.username}</span>
                 <small>
-                  <Link href={`/accounts/${current.id}/following`}>
+                  <Link href={`/users/${current.id}/following`}>
                     <b>{formatCount(current.following)}</b> 正在关注
                   </Link>
-                  <Link href={`/accounts/${current.id}/followers`}>
+                  <Link href={`/users/${current.id}/followers`}>
                     <b>{formatCount(current.followers)}</b> 关注者
                   </Link>
                 </small>
@@ -223,7 +223,7 @@ export function MobileBars({ accounts, current, importing, onTrack, topbar }: Na
               <div className="x-drawer-accounts">
                 <h2>切换账号</h2>
                 {accounts.map((a) => (
-                  <Link key={a.id} href={`/accounts/${a.id}`} className="x-menu-item">
+                  <Link key={a.id} href={`/users/${a.id}/overview`} className="x-menu-item">
                     <AccountAvatar userId={a.id} name={displayName(a)} />
                     <span className="x-account-copy">
                       <AccountName userId={a.id} name={displayName(a)} />

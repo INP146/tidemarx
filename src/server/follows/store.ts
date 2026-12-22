@@ -8,8 +8,6 @@ import type {
   SnapshotChanges,
   SnapshotCheck,
   SnapshotSource,
-  UserEvent,
-  UserHistory,
 } from "../../shared/api";
 import type { RelationKind, Snapshot } from "../../shared/snapshot";
 import { saveAccount } from "../accounts";
@@ -436,24 +434,3 @@ export function hasSnapshots(db: DB, accountId: string): boolean {
 
 /** 全部账号一共有几次快照（/api/health 用）。 */
 export const countSnapshots = (db: DB) => db.prepare("SELECT COUNT(*) FROM follow_snapshots").pluck().get() as number;
-
-/** 某个人和账号之间的全部事件，从早到晚。 */
-export function userHistory(db: DB, accountId: string, userId: string): UserHistory {
-  const rows = db
-    .prepare(
-      `SELECT kind, type, not_before, not_after, snapshot_id FROM follow_events
-       WHERE account_id = ? AND user_id = ? ORDER BY seq`,
-    )
-    .all(accountId, userId) as {
-    kind: RelationKind;
-    type: UserEvent["type"];
-    not_before: string | null;
-    not_after: string;
-    snapshot_id: number | null;
-  }[];
-  const history: UserHistory = { userId, follower: [], following: [] };
-  for (const r of rows) {
-    history[r.kind].push({ type: r.type, notBefore: r.not_before, notAfter: r.not_after, snapshotId: r.snapshot_id });
-  }
-  return history;
-}
