@@ -210,6 +210,8 @@ ArchiveX 遇到连续 20 条已知的帖子就停，这有一个漏洞：增量�
 
 ArchiveX 和 tidemarx 都要先停。ArchiveX 用 Docker 部署时，数据库在命名卷 `state_data` 里，不在 `./data`，要先从容器里复制出来：`docker cp <容器>:/data/archive.sqlite3 .`（没有正常停的话，`-wal` 也要一起复制）。只认 `user_version = 3` 的库，更旧的先用 ArchiveX 自己升级。
 
+脚本不在发布物里，从源码仓库运行，**要切到和装着的 tidemarx 同一个版本的 tag**（按那个版本准备好开发环境），并且那个版本已经启动过一次：数据库的数据版本和代码不一致时，脚本拒绝打开。
+
 ### 导入帖子
 
 ```sh
