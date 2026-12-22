@@ -16,8 +16,7 @@ export function HomePage({ filter }: { filter: FeedFilter }) {
       />
       <Feed
         key={filter}
-        path="/posts"
-        filter={filter}
+        path={`/posts?filter=${filter}`}
         empty={
           filter === "posts" ? (
             <>

@@ -28,7 +28,7 @@ export function Shell({ onImported }: { onImported: () => void }) {
   const tracked = list.find((a) => a.id === personId);
 
   // 帖子的页（首页、单帖）主栏也是 600px，右栏空着。
-  const threeColumns = personId !== undefined || location === "/" || location === "/replies" || location.startsWith("/posts/");
+  const threeColumns = personId !== undefined || location === "/" || location === "/replies" || location === "/search" || location.startsWith("/posts/");
   const hasPosts = list.some(storesPosts);
 
   // 还没有快照的账号（按 handle 添加、等第一次采集）没有可放进右栏的东西。

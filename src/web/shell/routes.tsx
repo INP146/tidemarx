@@ -35,7 +35,7 @@ export function Routes() {
         <NotificationsPage />
       </Route>
       <Route path="/search">
-        <SearchPage />
+        <SearchRoute />
       </Route>
       <Route path="/stats">
         <StatsPage />
@@ -68,6 +68,13 @@ function HomeRoute({ filter }: { filter: FeedFilter }) {
   if (accounts.status === "loading") return <Loading />;
   if (accounts.status === "error") return <ErrorBox message={accounts.message} />;
   return accounts.data.some(storesPosts) ? <HomePage filter={filter} /> : <Redirect to="/accounts" replace />;
+}
+
+/** 没有账号存帖子时只搜人。 */
+function SearchRoute() {
+  const accounts = useContext(Accounts);
+  if (accounts.status === "loading") return <Loading />;
+  return <SearchPage hasPosts={accounts.status === "ok" && accounts.data.some(storesPosts)} />;
 }
 
 function AccountsRoute() {

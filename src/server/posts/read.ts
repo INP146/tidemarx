@@ -8,7 +8,7 @@ import { currentHandle } from "../handles";
 // 翻页按 (时间, ID) 定位，不用 offset：看的时候有新帖入库，offset 会重复或漏掉。
 // 每一路（一个账号的时间线、一个人写的、他转发的）都有按时间排的索引，各取最新的几条再合并。
 
-interface Position {
+export interface Position {
   at: string;
   id: string;
 }
@@ -25,7 +25,7 @@ const HAS_MEDIA = "EXISTS (SELECT 1 FROM post_media m WHERE m.post_id = p.post_i
 /** 各个标签要哪些。媒体不分是不是回复，不含转发的。 */
 const WANTED: Record<FeedFilter, string> = { posts: `NOT ${IS_REPLY}`, replies: IS_REPLY, media: HAS_MEDIA };
 
-interface FeedRow extends Position {
+export interface FeedRow extends Position {
   kind: "post" | "repost";
   accountId: string;
   postId: string;
@@ -33,9 +33,9 @@ interface FeedRow extends Position {
 
 const newestFirst = (a: Position, b: Position) => (a.at !== b.at ? (a.at < b.at ? 1 : -1) : a.id === b.id ? 0 : BigInt(a.id) < BigInt(b.id) ? 1 : -1);
 
-/** 把几路各自从新到旧的合起来，取一页。每一路要多取一条，才知道后面还有没有。 */
-function toPage(db: DB, rows: FeedRow[], limit: number): FeedPage {
-  const sorted = rows.sort(newestFirst);
+/** 把几路合起来从新到旧排，取一页。每一路要多取一条，才知道后面还有没有。before：各路没有自己从那里开始取时给。 */
+export function toPage(db: DB, rows: FeedRow[], limit: number, before?: Position): FeedPage {
+  const sorted = (before ? rows.filter((r) => newestFirst(before, r) < 0) : rows).sort(newestFirst);
   const page = sorted.slice(0, limit);
   const read = postReader(db);
   const gap = db.prepare("SELECT status FROM post_gaps WHERE post_id = ? AND reason = 'repost' ORDER BY status = 'pending' DESC LIMIT 1").pluck();

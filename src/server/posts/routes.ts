@@ -8,15 +8,17 @@ import type { DB } from "../db";
 import { fail } from "../http";
 import type { Media } from "./media";
 import { homeFeed, parseCursor, personFeed, postThread } from "./read";
+import { searchPosts } from "./search";
 
-const feedQuerySchema = z.object({
-  filter: feedFilterSchema.default("posts"),
+const pageSchema = z.object({
   before: z
     .string()
     .transform((raw, ctx) => parseCursor(raw) ?? (ctx.addIssue("游标格式不对"), z.NEVER))
     .optional(),
   limit: z.coerce.number().int().min(1).max(100).default(30),
 });
+const feedQuerySchema = pageSchema.extend({ filter: feedFilterSchema.default("posts") });
+const searchQuerySchema = pageSchema.extend({ q: z.string().max(200) });
 
 /** 帖子的读取接口（设计见 docs/posts.md「读取」）。 */
 export function addPostRoutes(api: Hono, db: DB) {
@@ -24,6 +26,12 @@ export function addPostRoutes(api: Hono, db: DB) {
     const query = feedQuerySchema.safeParse(c.req.query());
     if (!query.success) return fail(c, 400, "bad-request", z.prettifyError(query.error));
     return c.json(homeFeed(db, query.data.filter, query.data.before, query.data.limit));
+  });
+
+  api.get("/search/posts", (c) => {
+    const query = searchQuerySchema.safeParse(c.req.query());
+    if (!query.success) return fail(c, 400, "bad-request", z.prettifyError(query.error));
+    return c.json(searchPosts(db, query.data.q, query.data.before, query.data.limit));
   });
 
   // 帖子 ID 和用户 ID 是同一种格式。

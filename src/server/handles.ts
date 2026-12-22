@@ -53,6 +53,10 @@ export function handleHistory(db: DB, userId: string): HandleObservation[] {
     .all(userId) as HandleObservation[];
 }
 
+/** 被看到用过这个 handle 的人，不管是不是还在用。 */
+export const everUsedHandle = (db: DB, handle: string): string[] =>
+  db.prepare("SELECT DISTINCT user_id FROM handle_observations WHERE username = ? COLLATE NOCASE").pluck().all(handle) as string[];
+
 /** 我们记着的他现在的 handle，后来又被看到在别人那里：他多半已经改名，只是还没再看到他。 */
 export function handleTakenOver(db: DB, userId: string): boolean {
   const current = handleHistory(db, userId)[0];
