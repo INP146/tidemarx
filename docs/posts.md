@@ -212,9 +212,25 @@ ArchiveX 遇到连续 20 条已知的帖子就停，这有一个漏洞：增量�
 - ArchiveX 必须先停。Docker 部署的库在命名卷 `state_data` 里，不在 `./data`，要先复制出来；文档里给出命令。
 - 导入账号和设置、帖子、转发、原始 JSON、媒体和待补记录。**不导入 cookie**，小号在设置页重新添加；导入的账号先保持关闭，由用户逐个打开。
 - 占位的空帖子不导入，只留引用 ID。
-- 媒体复制过来，核对 sha256。`x_media_id` 从原始 JSON 里找，找不到就留空；之后同步到同一条帖子时，先按媒体 ID、再按地址里的文件名对上，免得重复下载。
+- 图片和视频不复制：先用下面的脚本整理好，导入时按 `<帖子ID>/<序号>` 找文件，sha256 用 ArchiveX 库里记的。`x_media_id` 从原始 JSON 里找，找不到就留空；之后同步到同一条帖子时，先按媒体 ID、再按地址里的文件名对上，免得重复下载。
 - `caught_up_to` 留空，导入的账号第一次同步不限页数（不走首次只拉几页的默认值），顺便补上 ArchiveX 可能漏掉的缺口。已有的帖子不会重复。
 - 可以重复执行：已经有的跳过。结束时列出每类的源数量、导入数量和跳过原因，对不上就退出码非 0。
+
+### 整理图片和视频
+
+实际的一份有 147 GB，放在 exFAT 的外接盘上：内置盘放不下，exFAT 也没有硬链接，所以只能在原来的盘上改名。这件事由单独的脚本 `scripts/archivexMedia.ts` 做，tidemarx 自己只认一种目录结构，用 `config.env` 的 `MEDIA_DIR` 指过去。
+
+```sh
+# 先停掉 ArchiveX，再把数据库从容器里复制出来（没有正常停的话，-wal 也要一起复制）
+npx tsx scripts/archivexMedia.ts --db <数据库的副本> --from <data/archive> --to <同一块盘上的新目录> --report <文件>  # 只报告
+npx tsx scripts/archivexMedia.ts --db … --from … --to … --apply    # 改名；断了就再跑一遍
+npx tsx scripts/archivexMedia.ts --undo --from … --to …            # 改回去
+```
+
+- 改名成 `<帖子ID>/<序号>.<扩展名>`。序号从帖子的原始 JSON 算，规则和 worker 的 `to_media` 一样：图片、视频、GIF 依次排。
+- 定不了序号的（JSON 里没有这个文件、读不到 JSON）、新位置已经有文件的，留在原处并报告，不猜，不覆盖。
+- 动第一个文件之前，先把全部新旧位置写进新目录里的 `.archivex-moves.jsonl`，`--undo` 靠它改回去。
+- 只动图片和视频，ArchiveX 的 JSON、数据库都不动。改名以后 ArchiveX 找不到这些文件，不能再用；改回去才行。
 
 ## 从 ArchiveX 带过来的教训
 
