@@ -99,6 +99,10 @@ export interface AccountSummary {
   id: string;
   username: string;
   displayName: string;
+  /** 开始追踪的时间；早先没记下的为空。 */
+  addedAt: string | null;
+  /** 停止追踪的时间：数据还在，不再采集。还在追踪为空。 */
+  stoppedAt: string | null;
   snapshots: number;
   lastTakenAt: string | null;
   followers: number;
@@ -123,15 +127,104 @@ export interface RelationPage {
   items: RelationEntry[];
 }
 
-export interface UserEvent {
-  type: "follow" | "unfollow";
-  notBefore: string | null;
-  notAfter: string;
-  snapshotId: number | null;
+// ---- 一个人在全站的数据（设计见 docs/modules.md「详情页」） ----
+
+/** 连续看到某个人用同一个 handle 的一段：第一次和最后一次看到的时间。 */
+export interface HandleObservation {
+  username: string;
+  firstSeenAt: string;
+  lastSeenAt: string;
 }
 
-/** GET /api/accounts/:id/users/:userId 的响应：这个人和账号之间的全部事件，从早到晚。 */
-export type UserHistory = { userId: string } & Record<RelationKind, UserEvent[]>;
+/**
+ * GET /api/users/:userId 的响应：库里有哪些和这个人有关的数据，详情页据此决定显示什么。
+ * 什么都没有时是 404，不会去查 X。资料另外用 POST /api/profiles 要。
+ */
+export interface PersonSummary {
+  userId: string;
+  /** 他是被追踪的账号时的概况；不是为空。 */
+  account: AccountSummary | null;
+  /** 有没有和他有关的事件（含基线）。 */
+  hasEvents: boolean;
+  /** 看到过他用的 handle，从新到旧，第一个是现在的。改名发生在前后两段之间。 */
+  handles: HandleObservation[];
+  /** 他现在的 handle 后来又被看到在别人那里：多半已经改名，只是还没再看到他。 */
+  handleTakenOver: boolean;
+}
+
+/**
+ * 一次关注或取关：from 关注（取关）了 to，至少一方是被追踪的账号。
+ * 两边都被追踪、各记了一次的已经合成一条，时间区间是两边的交集（src/server/follows/timeline.ts）。
+ */
+export interface FollowEvent {
+  kind: "follow";
+  type: "follow" | "unfollow";
+  from: string;
+  to: string;
+  /** 空 = 基线：不是这时候关注的，只知道到 notAfter 时已经在关注。 */
+  notBefore: string | null;
+  notAfter: string;
+  /** 之前取关过，这次又关注。 */
+  again: boolean;
+}
+
+/** 被追踪账号的第一次快照，整份合成一条：当时有多少关注者、正在关注多少人。 */
+export interface FollowBaseline {
+  kind: "follow-baseline";
+  accountId: string;
+  takenAt: string;
+  followers: number;
+  following: number;
+}
+
+/** 事件时间线里的一条。以后别的类有自己的 kind。 */
+export type PersonEvent = FollowEvent | FollowBaseline;
+
+/** GET /api/users/:userId/events?with=&offset=&limit= 的响应，从新到旧。 */
+export interface PersonEventPage {
+  total: number;
+  offset: number;
+  items: PersonEvent[];
+}
+
+/** GET /api/search/people?q=&offset=&limit= 的响应：按 handle、名字、简介、ID 搜本地的人，最像的在前。 */
+export interface PeopleSearchPage {
+  total: number;
+  offset: number;
+  /** formerHandle：靠曾用的 handle 找到的，是哪一个；否则为空。 */
+  items: { userId: string; formerHandle: string | null }[];
+}
+
+// ---- 整站的统计和通知（设计见 docs/modules.md「统计、通知」） ----
+
+/** GET /api/stats 的响应。 */
+export interface SiteStats {
+  /** 在追踪的、停止追踪了（数据还在）的账号数。 */
+  accounts: { tracked: number; stopped: number };
+  /** 存了多少人的资料；unavailable：其中 X 上已经查不到的。 */
+  profiles: { total: number; unavailable: number };
+  /** 关注这一类：有快照的账号、快照、在名单里出现过的人、记下的关注和取关（不含基线）。 */
+  follows: { accounts: number; snapshots: number; people: number; followed: number; unfollowed: number };
+}
+
+/** 一个账号的一次有变化的快照。gained 含取关后又关注的。 */
+export interface FollowNotice {
+  kind: "follow-changes";
+  accountId: string;
+  snapshotId: number;
+  previousSnapshotId: number;
+  takenAt: string;
+  previousTakenAt: string;
+  follower: { gained: number; lost: number };
+  following: { gained: number; lost: number };
+}
+
+/** GET /api/notifications?offset=&limit= 的响应，从新到旧。以后别的类有自己的 kind。 */
+export interface NoticePage {
+  total: number;
+  offset: number;
+  items: FollowNotice[];
+}
 
 /** 失败时的响应（4xx）。message 直接给用户看。 */
 export interface ApiError {
@@ -142,8 +235,15 @@ export interface ApiError {
 // ---- 资料（名字、头像） ----
 
 /** POST /api/profiles：要这些人的资料。缺的（或很久没更新的）由后端排队交给采集服务去查。 */
-export const profilesBodySchema = z.object({ ids: z.array(userIdSchema).min(1).max(500) });
-export type ProfilesBody = z.infer<typeof profilesBodySchema>;
+export const profilesBodySchema = z.object({
+  ids: z.array(userIdSchema).min(1).max(500),
+  /**
+   * 要详情页显示的全部项目：旧版本存下的资料没有横幅、人数等，缺了也去查一次。
+   * 只有详情页用；列表不带，免得升级后一翻列表就多出几千个请求。
+   */
+  details: z.boolean().default(false),
+});
+export type ProfilesBody = z.input<typeof profilesBodySchema>;
 
 export interface BioLink {
   shortUrl: string;
@@ -164,6 +264,15 @@ export interface UserProfile {
   descriptionLinks: BioLink[];
   /** 认证标记：blue 蓝标、business 金标（机构）、government 灰标（政府）。 */
   verified: "blue" | "business" | "government" | null;
+  /** 横幅，X 给的原地址，没带尺寸（显示时在后面加 `/1500x500`）；没有或还不知道为空。 */
+  bannerUrl: string | null;
+  /** 所在地原文，没填是空字符串；还不知道为空。 */
+  location: string | null;
+  joinedAt: string | null;
+  /** X 资料里显示的数字（不是我们存了多少），seenAt 时看到的；还不知道为空。 */
+  followersCount: number | null;
+  followingCount: number | null;
+  postsCount: number | null;
   /** unavailable：X 上查不到（注销、被封或不存在，分不清），资料是上次看到的。 */
   status: "ok" | "unavailable";
   seenAt: string | null;

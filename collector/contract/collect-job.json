@@ -1,5 +1,5 @@
 {
-  "$comment": "GET /collect/:jobId 的响应（worker → Node）。进行中带进度（reported 在拉完资料前为 null）；完成带整份结果；失败带给用户看的原因，code 为 protected 表示对方锁推、小号看不到它的列表（Node 记为跳过），其余为 null。",
+  "$comment": "GET /follows/collect/:jobId 的响应（worker → Node）。进行中带进度（reported 在拉完资料前为 null）；完成带整份结果；失败带给用户看的原因，code 为 protected 表示对方锁推、小号看不到它的列表（Node 记为跳过），其余为 null。",
   "valid": [
     {
       "status": "running",
@@ -58,7 +58,13 @@
                 "display": "example.com/blog"
               }
             ],
-            "verified": "blue"
+            "verified": "blue",
+            "bannerUrl": "https://pbs.twimg.com/profile_banners/900/1700000000",
+            "location": "Tokyo",
+            "joinedAt": "2014-03-05T08:09:10Z",
+            "followersCount": 3,
+            "followingCount": 1,
+            "postsCount": 1234
           },
           {
             "id": "12",
@@ -68,7 +74,13 @@
             "protected": true,
             "description": "",
             "descriptionLinks": [],
-            "verified": null
+            "verified": null,
+            "bannerUrl": null,
+            "location": "",
+            "joinedAt": null,
+            "followersCount": 0,
+            "followingCount": 0,
+            "postsCount": 0
           }
         ]
       }

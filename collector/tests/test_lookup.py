@@ -13,7 +13,7 @@ def add_lookup(client, username="spare"):
 def lookup(client, ids):
     res = client.post("/users/lookup", json={"ids": ids})
     assert res.status_code == 200, res.text
-    LookupResult.model_validate(res.json())
+    LookupResult.model_validate_json(res.text)
     return res.json()
 
 

@@ -25,7 +25,7 @@ def add_alt(client, username="spare", proxy=None):
 
 
 def start(client, account_id="100", via="self"):
-    res = client.post("/collect", json={"accountId": account_id, "via": via})
+    res = client.post("/follows/collect", json={"accountId": account_id, "via": via})
     assert res.status_code == 202, res.text
     return res.json()["jobId"]
 
@@ -34,7 +34,7 @@ def wait(client, job_id, timeout=5.0):
     """轮询到任务结束，返回最后一次的响应体。"""
     deadline = time.monotonic() + timeout
     while True:
-        body = client.get(f"/collect/{job_id}").json()
+        body = client.get(f"/follows/collect/{job_id}").json()
         if body["status"] != "running" or time.monotonic() > deadline:
             return body
         time.sleep(0.01)
@@ -78,7 +78,7 @@ def test_reports_progress_while_running(client, list_api):
     list_api.on_call = on_call
     job_id = start(client)
     deadline = time.monotonic() + 5
-    while (body := client.get(f"/collect/{job_id}").json())["progress"]["phase"] != "following" and time.monotonic() < deadline:
+    while (body := client.get(f"/follows/collect/{job_id}").json())["progress"]["phase"] != "following" and time.monotonic() < deadline:
         time.sleep(0.01)
     CollectJobRunning.model_validate_json(json.dumps(body))
     assert body["status"] == "running"
@@ -108,11 +108,11 @@ def test_uses_only_the_accounts_own_self_pool(client, list_api):
 
 
 def test_refuses_at_once_when_the_account_has_no_own_login(client):
-    res = client.post("/collect", json={"accountId": "100", "via": "self"})
+    res = client.post("/follows/collect", json={"accountId": "100", "via": "self"})
     assert res.status_code == 409
     # 小号池里的号不能拿来走 self 采集。
     add_alt(client)
-    res = client.post("/collect", json={"accountId": "900", "via": "self"})
+    res = client.post("/follows/collect", json={"accountId": "900", "via": "self"})
     assert res.status_code == 409 and "自己的 cookie" in res.json()["message"]
 
 
@@ -125,7 +125,7 @@ def test_refuses_a_second_collection_of_the_same_account_while_one_runs(client, 
 
     list_api.on_call = on_call
     job_id = start(client)
-    res = client.post("/collect", json={"accountId": "100", "via": "self"})
+    res = client.post("/follows/collect", json={"accountId": "100", "via": "self"})
     assert res.status_code == 409 and "正在采集" in res.json()["message"]
     release.set()
     assert wait(client, job_id)["status"] == "done"
@@ -218,10 +218,10 @@ def test_forgets_finished_jobs_after_a_while(client, jobs):
     job_id = start(client)
     assert wait(client, job_id)["status"] == "done"
     jobs._retention = jobs._retention * 0  # 立刻过期
-    res = client.get(f"/collect/{job_id}")
+    res = client.get(f"/follows/collect/{job_id}")
     assert res.status_code == 404 and "重启" in res.json()["message"]
-    assert client.get("/collect/" + "0" * 32).status_code == 404
-    assert client.get("/collect/not-a-job").status_code == 400
+    assert client.get("/follows/collect/" + "0" * 32).status_code == 404
+    assert client.get("/follows/collect/not-a-job").status_code == 400
 
 
 def test_names_an_unreachable_proxy_when_it_gives_up(client, list_api):
@@ -266,7 +266,7 @@ def test_hands_over_everyones_profile_once(client, list_api):
     list_api.following_ids = ["900"]
     profiles = collect(client)["result"]["profiles"]
     assert [p["id"] for p in profiles] == ["100", "13", "900"]
-    assert profiles[1] == {"id": "13", "username": "u13", "displayName": "U13", "avatarUrl": "https://pbs.twimg.com/profile_images/13_normal.jpg", "protected": False, "description": "", "descriptionLinks": [], "verified": None}
+    assert profiles[1] == {"id": "13", "username": "u13", "displayName": "U13", "avatarUrl": "https://pbs.twimg.com/profile_images/13_normal.jpg", "protected": False, "description": "", "descriptionLinks": [], "verified": None, "bannerUrl": None, "location": "", "joinedAt": "2020-01-02T00:00:00Z", "followersCount": 0, "followingCount": 0, "postsCount": 0}
 
 
 def test_profile_expands_bio_links_and_reads_the_badge():
@@ -285,6 +285,22 @@ def test_profile_expands_bio_links_and_reads_the_badge():
     assert to_profile(user("13", blue=True, blueType="Business")).verified == "business"
     assert to_profile(user("13", blueType="Government")).verified == "government"
     assert to_profile(user("13")).verified is None
+
+
+def test_profile_carries_what_the_person_page_shows():
+    from datetime import UTC, datetime
+
+    from tidemarx_worker.collect import to_profile
+
+    from .conftest import user
+
+    banner = "https://pbs.twimg.com/profile_banners/13/1700000000"
+    p = to_profile(user("13", profileBannerUrl=banner, location="Tokyo", followersCount=5, friendsCount=6, statusesCount=7))
+    assert (p.banner_url, p.location, p.followers_count, p.following_count, p.posts_count) == (banner, "Tokyo", 5, 6, 7)
+    assert p.joined_at == datetime(2020, 1, 2, tzinfo=UTC)
+    # 空的横幅地址当作没有；twscrape 用 1970 年表示不知道注册时间；负数不让采集失败。
+    p = to_profile(user("13", profileBannerUrl="", location=None, created=datetime(1970, 1, 1, tzinfo=UTC), statusesCount=-1))
+    assert (p.banner_url, p.location, p.joined_at, p.posts_count) == (None, "", None, 0)
 
 
 # ---- 小号池 ----
@@ -334,7 +350,7 @@ def test_other_failures_carry_no_code(client, list_api):
 
 def test_refuses_alt_collection_without_alt_logins(client):
     add_self(client)
-    res = client.post("/collect", json={"accountId": "100", "via": "alt"})
+    res = client.post("/follows/collect", json={"accountId": "100", "via": "alt"})
     assert res.status_code == 409 and "还没有小号" in res.json()["message"]
 
 
@@ -347,7 +363,7 @@ def test_runs_one_alt_collection_at_a_time(client, list_api, logins):
 
     list_api.on_call = on_call
     job_id = start(client, "100", "alt")
-    res = client.post("/collect", json={"accountId": "200", "via": "alt"})
+    res = client.post("/follows/collect", json={"accountId": "200", "via": "alt"})
     assert res.status_code == 409 and "小号池正在采集" in res.json()["message"]
     release.set()
     assert wait(client, job_id)["status"] == "done"

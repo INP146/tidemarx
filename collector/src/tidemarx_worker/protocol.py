@@ -70,6 +70,8 @@ class Profile(Model):
     - description：简介原文，里面的链接是 t.co 短链；description_links 是这些短链对应的原地址和显示文字（collect.to_profile）。
       链接的边界以 X 给的为准，前端不自己从文字里猜网址（中文标点紧跟在网址后面时猜不准）。
     - verified：认证标记，blue 蓝标、business 金标（机构）、government 灰标（政府），没有为 None。
+    - banner_url：X 给的横幅地址，没带尺寸（显示时加 /1500x500）。joined_at：注册时间，X 没给时为 None。
+    - 三个数字是 X 资料里显示的，不是我们存了多少。
     """
 
     id: UserId
@@ -80,6 +82,12 @@ class Profile(Model):
     description: str
     description_links: list[BioLink]
     verified: Literal["blue", "business", "government"] | None
+    banner_url: str | None
+    location: str
+    joined_at: AwareDatetime | None
+    followers_count: NonNegativeInt
+    following_count: NonNegativeInt
+    posts_count: NonNegativeInt
 
 
 class CollectedAccount(Model):
@@ -119,7 +127,7 @@ class CollectProgress(Model):
 
 
 class CollectJobStarted(Model):
-    """POST /collect 的响应：采集在后台进行，用 job_id 查进度和结果。"""
+    """POST /follows/collect 的响应：采集在后台进行，用 job_id 查进度和结果。"""
 
     job_id: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
 
@@ -142,7 +150,7 @@ class CollectJobFailed(Model):
     code: Literal["protected"] | None
 
 
-# GET /collect/{job_id}：按 status 区分。
+# GET /follows/collect/{job_id}：按 status 区分。
 CollectJob = Annotated[CollectJobRunning | CollectJobDone | CollectJobFailed, Field(discriminator="status")]
 
 
@@ -205,7 +213,7 @@ class LookupResult(Model):
 
 
 class CollectRequest(Model):
-    """POST /collect：拉 account_id 的列表。via 是用哪个池发请求：alt 小号池（只能拉公开账号），self 这个账号自己的登录。"""
+    """POST /follows/collect：拉 account_id 的列表。via 是用哪个池发请求：alt 小号池（只能拉公开账号），self 这个账号自己的登录。"""
 
     account_id: UserId
     via: Literal["alt", "self"]

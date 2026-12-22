@@ -82,40 +82,40 @@ const noWait = { pollMs: 0, sleep: async () => {} };
 describe("httpWorker.collect", () => {
   it("starts a job, reports progress while polling, and returns the result", async () => {
     const { url, requests } = await script({
-      "POST /collect": [[202, { jobId: JOB }]],
-      [`GET /collect/${JOB}`]: [running(0), running(1), [200, { status: "done", result }]],
+      "POST /follows/collect": [[202, { jobId: JOB }]],
+      [`GET /follows/collect/${JOB}`]: [running(0), running(1), [200, { status: "done", result }]],
     });
     const seen: number[] = [];
     expect(await httpWorker(url, noWait).collect("100", "alt", (p) => seen.push(p.followers))).toEqual(result);
     expect(seen).toEqual([0, 1]);
-    expect(requests).toEqual(["POST /collect", ...Array(3).fill(`GET /collect/${JOB}`)]);
+    expect(requests).toEqual(["POST /follows/collect", ...Array(3).fill(`GET /follows/collect/${JOB}`)]);
   });
 
   it("turns a failed job into the worker's message", async () => {
     const { url } = await script({
-      "POST /collect": [[202, { jobId: JOB }]],
-      [`GET /collect/${JOB}`]: [[200, { status: "failed", message: "@me 的 cookie 失效了", code: null }]],
+      "POST /follows/collect": [[202, { jobId: JOB }]],
+      [`GET /follows/collect/${JOB}`]: [[200, { status: "failed", message: "@me 的 cookie 失效了", code: null }]],
     });
     await expect(httpWorker(url, noWait).collect("100", "alt")).rejects.toEqual(new WorkerRejected(502, "@me 的 cookie 失效了"));
   });
 
   it("keeps the code of a failure that needs special handling", async () => {
     const { url } = await script({
-      "POST /collect": [[202, { jobId: JOB }]],
-      [`GET /collect/${JOB}`]: [[200, { status: "failed", message: "@me 是锁推账号", code: "protected" }]],
+      "POST /follows/collect": [[202, { jobId: JOB }]],
+      [`GET /follows/collect/${JOB}`]: [[200, { status: "failed", message: "@me 是锁推账号", code: "protected" }]],
     });
     await expect(httpWorker(url, noWait).collect("100", "alt")).rejects.toMatchObject({ status: 502, code: "protected" });
   });
 
   it("passes on a refusal to start", async () => {
-    const { url } = await script({ "POST /collect": [[409, { message: "@me 正在采集" }]] });
+    const { url } = await script({ "POST /follows/collect": [[409, { message: "@me 正在采集" }]] });
     await expect(httpWorker(url, noWait).collect("100", "alt")).rejects.toEqual(new WorkerRejected(409, "@me 正在采集"));
   });
 
   it("gives up when the job disappears because the worker restarted", async () => {
     const { url } = await script({
-      "POST /collect": [[202, { jobId: JOB }]],
-      [`GET /collect/${JOB}`]: [running(0), [404, { message: "采集服务里没有这次采集（可能重启过）" }]],
+      "POST /follows/collect": [[202, { jobId: JOB }]],
+      [`GET /follows/collect/${JOB}`]: [running(0), [404, { message: "采集服务里没有这次采集（可能重启过）" }]],
     });
     await expect(httpWorker(url, noWait).collect("100", "alt")).rejects.toThrow("可能重启过");
   });
@@ -123,8 +123,8 @@ describe("httpWorker.collect", () => {
   it("rides out a short outage while polling, but not a long one", async () => {
     // 前两次查进度时直接掐断连接（模拟连不上），之后恢复。
     let outage = 2;
-    const { url } = await script({ "POST /collect": [[202, { jobId: JOB }]], [`GET /collect/${JOB}`]: [[200, { status: "done", result }]] }, (key) =>
-      key.startsWith("GET /collect/") && outage > 0 ? (outage--, true) : false,
+    const { url } = await script({ "POST /follows/collect": [[202, { jobId: JOB }]], [`GET /follows/collect/${JOB}`]: [[200, { status: "done", result }]] }, (key) =>
+      key.startsWith("GET /follows/collect/") && outage > 0 ? (outage--, true) : false,
     );
     let polls = 0;
     const flaky = httpWorker(url, {

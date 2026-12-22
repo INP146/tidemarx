@@ -1,10 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Snapshot } from "../shared/snapshot";
-import { alignedRunAt, type Collector, CollectorError, createCollector, looksComplete, nextRunAt } from "./collector";
+import { accountExists, isTracked } from "./accounts";
+import { CollectorError } from "./collecting";
+import { type Collector, createCollector } from "./collector";
 import { type DB, openDatabase } from "./db";
-import { saveProfiles } from "./profiles";
+import { looksComplete } from "./follows/collect";
+import { importOrCheck, importSnapshot, listSnapshots } from "./follows/store";
+import { getProfile, saveProfiles } from "./profiles";
+import { alignedRunAt, nextRunAt } from "./schedule";
 import { setTimeZone } from "./settings";
-import { accountExists, importSnapshot, listSnapshots } from "./store";
 import { altLogin, FakeWorker, selfLogin } from "./worker/testing/fakeWorker";
 import { type CollectResult, WorkerRejected } from "./worker/worker";
 
@@ -36,7 +40,7 @@ function fetched(takenAt: string, followers: string[], following: string[], coun
     account: { id: ME, username: "me", displayName: "Me", followersCount: counts?.followers ?? followers.length, friendsCount: counts?.friends ?? following.length },
     followers,
     following,
-    profiles: [{ id: ME, username: "me", displayName: "Me", avatarUrl: null, protected: false, description: "", descriptionLinks: [], verified: null }],
+    profiles: [{ id: ME, username: "me", displayName: "Me", avatarUrl: null, protected: false, description: "", descriptionLinks: [], verified: null, bannerUrl: null, location: "", joinedAt: null, followersCount: 0, followingCount: 0, postsCount: 0 }],
   };
 }
 
@@ -133,7 +137,7 @@ describe("logins", () => {
     await collector.settled();
     await collector.deleteLogin(ME);
     expect((await autoOf()).phase).toEqual({ kind: "off" });
-    expect(db.prepare("SELECT COUNT(*) FROM collect_runs WHERE snapshot IS NOT NULL").pluck().get()).toBe(0);
+    expect(db.prepare("SELECT COUNT(*) FROM follow_runs WHERE snapshot IS NOT NULL").pluck().get()).toBe(0);
   });
 
   it("passes a proxy on when adding a login and when changing it", async () => {
@@ -191,7 +195,7 @@ describe("trial", () => {
     const snaps = listSnapshots(db, ME);
     expect(snaps[0]).toMatchObject({ source: "graphql", takenAt: "2026-02-01T00:00:00.000Z", follower: { followed: ["4"], unfollowed: ["1"] } });
     // 确认后不再留着整份列表。
-    expect(db.prepare("SELECT COUNT(*) FROM collect_runs WHERE snapshot IS NOT NULL").pluck().get()).toBe(0);
+    expect(db.prepare("SELECT COUNT(*) FROM follow_runs WHERE snapshot IS NOT NULL").pluck().get()).toBe(0);
   });
 
   it("flags a list far from the profile counts, but leaves confirming to the user", async () => {
@@ -233,7 +237,7 @@ describe("trial", () => {
     release();
     await collector.settled();
     expect((await autoOf()).phase).toEqual({ kind: "off" });
-    expect(db.prepare("SELECT COUNT(*) FROM collect_runs WHERE snapshot IS NOT NULL").pluck().get()).toBe(0);
+    expect(db.prepare("SELECT COUNT(*) FROM follow_runs WHERE snapshot IS NOT NULL").pluck().get()).toBe(0);
   });
 
   it("marks runs cut short by a restart as interrupted", async () => {
@@ -333,12 +337,12 @@ describe("profiles from collection", () => {
   it("stores everyone's profile even when the list is not written", async () => {
     worker.logins = [selfLogin(ME, "me")];
     const r = fetched("2026-02-01T00:00:00.000Z", ["3"], ["5"], { followers: 300 });
-    r.profiles.push({ id: "3", username: "three", displayName: "Three", avatarUrl: null, protected: true, description: "bio", descriptionLinks: [], verified: "business" });
+    r.profiles.push({ id: "3", username: "three", displayName: "Three", avatarUrl: null, protected: true, description: "bio", descriptionLinks: [], verified: "business", bannerUrl: null, location: "", joinedAt: null, followersCount: 0, followingCount: 0, postsCount: 0 });
     worker.collectFor.set(ME, r);
     await enable();
     await collector.settled();
-    const row = db.prepare("SELECT username, protected, description, verified, status, seen_at FROM profiles WHERE user_id = '3'").get();
-    expect(row).toEqual({ username: "three", protected: 1, description: "bio", verified: "business", status: "ok", seen_at: "2026-02-01T00:00:00.000Z" });
+    const row = db.prepare("SELECT protected, description, verified, status, seen_at FROM profiles WHERE user_id = '3'").get();
+    expect(row).toEqual({ protected: 1, description: "bio", verified: "business", status: "ok", seen_at: "2026-02-01T00:00:00.000Z" });
   });
 });
 
@@ -546,7 +550,7 @@ describe("a steady gap to the profile counts", () => {
 
 describe("tracking a public account by handle", () => {
   const SOMEONE = "1800000000000000001";
-  const someone = { id: SOMEONE, username: "Someone", displayName: "Someone", avatarUrl: null, protected: false, description: "bio", descriptionLinks: [], verified: null };
+  const someone = { id: SOMEONE, username: "Someone", displayName: "Someone", avatarUrl: null, protected: false, description: "bio", descriptionLinks: [], verified: null, bannerUrl: null, location: "", joinedAt: null, followersCount: 0, followingCount: 0, postsCount: 0 };
   const theirList = (takenAt: string, followers: string[], following: string[]): CollectResult => ({
     ...fetched(takenAt, followers, following),
     account: { id: SOMEONE, username: "Someone", displayName: "Someone", followersCount: followers.length, friendsCount: following.length },
@@ -567,7 +571,7 @@ describe("tracking a public account by handle", () => {
       profile: { userId: SOMEONE, username: "Someone", description: "bio", status: "ok", seenAt: "2026-02-01T00:00:00.000Z" },
     });
     expect(accountExists(db, SOMEONE)).toBe(false); // 只存了资料，还没追踪
-    expect(db.prepare("SELECT username FROM profiles WHERE user_id = ?").pluck().get(SOMEONE)).toBe("Someone");
+    expect(getProfile(db, SOMEONE)?.username).toBe("Someone");
     await expectRejected(collector.previewAccount("nobody"), "no-such-user");
     worker.down = true;
     await expect(collector.previewAccount("nobody")).rejects.toMatchObject({ status: 503 });
@@ -598,10 +602,19 @@ describe("tracking a public account by handle", () => {
     await expectRejected(() => collector.addAccount(SOMEONE), "not-looked-up");
     await collector.previewAccount("someone");
     const added = collector.addAccount(SOMEONE);
-    expect(added).toEqual({ id: SOMEONE, username: "Someone", displayName: "Someone", snapshots: 0, lastTakenAt: null, followers: 0, following: 0 });
+    expect(added).toEqual({ id: SOMEONE, username: "Someone", displayName: "Someone", addedAt: "2026-02-01T00:00:00.000Z", stoppedAt: null, snapshots: 0, lastTakenAt: null, followers: 0, following: 0 });
     expect(worker.byHandleCalls).toEqual(["someone"]);
     expect((await collector.previewAccount("someone")).tracked).toBe(true);
     await expectRejected(() => collector.addAccount(SOMEONE), "exists");
+  });
+
+  it("does not hand out a handle whose last known holder has moved on", async () => {
+    const OLD = "1800000000000000002";
+    saveProfiles(db, [{ ...someone, id: OLD }], "2025-06-01T00:00:00.000Z");
+    saveProfiles(db, [someone], "2026-01-15T00:00:00.000Z");
+    saveProfiles(db, [{ ...someone, username: "renamed" }], "2026-01-20T00:00:00.000Z");
+    // OLD 更早就不用它了，SOMEONE 也改名了：不知道现在是谁的，去查 X。
+    expect((await collector.previewAccount("someone")).source).toBe("x");
   });
 
   it("uses the first collection as the baseline", async () => {
@@ -640,6 +653,54 @@ describe("tracking a public account by handle", () => {
     worker.collectFor.set(SOMEONE, () => new Promise<never>(() => {}));
     await collector.setAuto(SOMEONE, { enabled: true, via: "alt", intervalHours: 6, jitterPercent: 15, alignToDay: false });
     await expectRejected(() => collector.deleteAccount(SOMEONE), "busy");
+  });
+});
+
+describe("stopping", () => {
+  it("turns collection off, keeps the data, and can be resumed", async () => {
+    worker.logins = [selfLogin(ME, "me")];
+    worker.collectFor.set(ME, fetched("2026-02-01T00:00:00.000Z", ["3"], ["5"]));
+    await enable();
+    await collector.settled();
+    collector.confirmTrial(ME);
+    expect(collector.setTracking(ME, false)).toMatchObject({ stoppedAt: "2026-02-01T00:00:00.000Z", snapshots: 2 });
+    expect((await autoOf()).phase).toEqual({ kind: "off" });
+    clock = new Date("2026-03-01T00:00:00.000Z");
+    collector.tick();
+    await collector.settled();
+    expect(listSnapshots(db, ME)).toHaveLength(2);
+    await expectRejected(enable(), "stopped");
+    // 再停一次不改原来的时间。
+    expect(collector.setTracking(ME, false).stoppedAt).toBe("2026-02-01T00:00:00.000Z");
+
+    expect(collector.setTracking(ME, true).stoppedAt).toBeNull();
+    expect((await autoOf()).phase).toEqual({ kind: "off" });
+  });
+
+  it("resumes when the account is added again or a newer archive is imported", async () => {
+    saveProfiles(db, fetched("2026-01-01T00:00:00.000Z", [], []).profiles, "2026-01-02T00:00:00.000Z");
+    collector.setTracking(ME, false);
+    expect((await collector.previewAccount("me")).tracked).toBe(false);
+    expect(collector.addAccount(ME)).toMatchObject({ stoppedAt: null, snapshots: 1 });
+
+    collector.setTracking(ME, false);
+    importOrCheck(db, archive("2026-02-10T00:00:00.000Z", ["3"], ["5"]), "archive");
+    expect(isTracked(db, ME)).toBe(true);
+  });
+
+  it("still writes a collection that was already running", async () => {
+    worker.logins = [selfLogin(ME, "me")];
+    worker.collectFor.set(ME, fetched("2026-02-01T00:00:00.000Z", ["3"], ["5"]));
+    await enable();
+    await collector.settled();
+    collector.confirmTrial(ME);
+    worker.collectFor.set(ME, fetched("2026-02-02T00:00:00.000Z", ["4", "3"], ["5"]));
+    clock = new Date("2026-02-02T00:00:00.000Z");
+    collector.tick();
+    collector.setTracking(ME, false);
+    await collector.settled();
+    expect(listSnapshots(db, ME)).toHaveLength(3);
+    expect(isTracked(db, ME)).toBe(false);
   });
 });
 

@@ -380,7 +380,7 @@ p {
 }
 
 /* 窗口矮（横屏手机、iPad 上 Safari 的工具栏露出来时）放不下整列：标志、导航、导入按钮这一段自己滚动，
-   账号按钮留在底部。账号菜单要伸出侧边栏，所以它不能在会裁掉溢出的滚动区里。 */
+   “退出登录”留在底部。 */
 .x-sidebar-scroll {
   display: flex;
   flex: 1 1 auto;
@@ -496,103 +496,6 @@ p {
   line-height: 18px;
 }
 
-.x-account-wrap {
-  position: relative;
-  width: 100%;
-  margin-top: auto;
-}
-
-.x-account {
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) 20px;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 12px;
-  border-radius: 999px;
-  text-align: left;
-  transition: background 0.15s ease;
-}
-
-.x-account:hover {
-  background: var(--hover);
-}
-
-.x-account-copy {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  font-size: 15px;
-  line-height: 20px;
-}
-
-.x-account-copy > strong,
-.x-account-copy > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.x-account-copy > span {
-  color: var(--muted);
-}
-
-.x-account-more {
-  width: 19px;
-  height: 19px;
-}
-
-.x-menu {
-  position: absolute;
-  z-index: 40;
-  bottom: 76px;
-  left: 0;
-  width: 300px;
-  overflow: hidden;
-  padding: 12px 0;
-  border-radius: 16px;
-  background: var(--bg);
-  box-shadow:
-    rgba(101, 119, 134, 0.2) 0 0 15px,
-    rgba(101, 119, 134, 0.15) 0 0 3px 1px;
-}
-
-.x-menu-item {
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) 20px;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 12px 16px;
-  text-align: left;
-  transition: background 0.15s ease;
-}
-
-.x-menu-item:hover,
-.x-menu-action:hover {
-  background: var(--hover);
-}
-
-.x-menu-item svg {
-  color: var(--accent);
-}
-
-.x-menu-action {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 12px 16px;
-  font-weight: 700;
-  text-align: left;
-}
-
-.x-menu-sep {
-  height: 1px;
-  margin: 4px 0;
-  background: var(--line);
-}
-
 .x-avatar {
   display: grid;
   flex: none;
@@ -620,6 +523,12 @@ p {
   width: 48px;
   height: 48px;
   font-size: 20px;
+}
+
+.x-avatar-large {
+  width: 142px;
+  height: 142px;
+  font-size: 56px;
 }
 
 .x-avatar.is-placeholder {
@@ -1514,21 +1423,6 @@ p {
   font-size: 13px;
 }
 
-.x-split {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  border-bottom: 1px solid var(--line);
-}
-
-.x-split > .x-section {
-  min-width: 0;
-  border-bottom: 0;
-}
-
-.x-split > .x-section + .x-section {
-  border-left: 1px solid var(--line);
-}
-
 /* ---- 图表 ---- */
 
 .chart-empty {
@@ -1643,7 +1537,7 @@ p {
   color: var(--accent);
 }
 
-/* 下拉菜单，阴影和圆角同账号菜单（.x-menu）。 */
+/* 下拉菜单，阴影和圆角同 X 的菜单。 */
 .x-filter-menu {
   position: absolute;
   z-index: 40;
@@ -2100,6 +1994,11 @@ p {
 }
 
 /* 夹在一句话里的文字按钮（如“从 X 重新查”），长得像链接。 */
+.x-link:hover,
+.x-header-copy > span a:hover {
+  text-decoration: underline;
+}
+
 .x-link-button {
   margin-left: 4px;
   padding: 0;
@@ -2186,15 +2085,6 @@ p {
   width: 13px;
   height: 13px;
   color: var(--muted);
-}
-
-.x-lead h2 .x-badge {
-  vertical-align: 3px;
-}
-
-.x-lead-meta {
-  margin-bottom: 6px;
-  font-size: 14px;
 }
 
 .x-ext {
@@ -2294,51 +2184,250 @@ p {
 
 /* ---- 单人页 ---- */
 
-.x-lead {
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 14px;
-  padding: 16px var(--content-gutter);
+/* ---- 详情页（src/web/pages/Person.tsx），照 X 的个人主页，尺寸搬自 ArchiveX 的 account-page.css ---- */
+
+.x-banner {
+  /* 横幅是 3:1 */
+  aspect-ratio: 3 / 1;
+  overflow: hidden;
+  background: var(--outline);
+}
+
+.x-banner img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.x-person {
+  padding: 12px var(--content-gutter) 16px;
   border-bottom: 1px solid var(--line);
 }
 
-.x-lead-icon {
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  background: var(--card);
-  color: var(--muted);
+.x-person-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
 }
 
-.x-lead-icon svg {
-  width: 22px;
-  height: 22px;
+/* 头像压住横幅的下沿，边框用页面底色；宽度随主栏变。 */
+.x-person-top .x-avatar {
+  width: clamp(84px, 24cqi, 142px);
+  height: clamp(84px, 24cqi, 142px);
+  margin-top: calc(-12px - clamp(84px, 24cqi, 142px) / 2);
+  border: 4px solid var(--bg);
 }
 
-.x-lead h2 {
-  margin-bottom: 4px;
-  font-size: 18px;
+.x-person-top .x-avatar.has-image {
+  background: var(--bg);
+}
+
+.x-person-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.x-person-actions .x-icon-button {
+  border: 1px solid var(--outline);
+  font-size: 16px;
+}
+
+.x-person h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 20px;
   font-weight: 800;
-  font-variant-numeric: tabular-nums;
+  line-height: 24px;
   overflow-wrap: anywhere;
 }
 
-.x-lead h2 .x-verified,
-.x-lead h2 .x-profile-lock {
-  vertical-align: -3px;
+.x-person > .x-bio {
+  margin-top: 12px;
 }
 
-.x-lead .x-bio {
-  margin-bottom: 8px;
-}
-
-.x-lead-badges {
+.x-person-meta,
+.x-person-counts {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px 12px;
+  margin-top: 12px;
+  color: var(--muted);
+}
+
+.x-person-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.x-person-counts {
+  gap: 4px 20px;
+}
+
+.x-person-counts b {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.x-person-counts a:hover {
+  text-decoration: underline;
+}
+
+.x-person-note {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.x-person-note:empty {
+  display: none;
+}
+
+/* 标签不在标题栏里，自己画下面的线。 */
+.x-content > .x-tabs {
+  border-bottom: 1px solid var(--line);
+}
+
+.x-content > .x-tabs ~ .x-filters {
+  min-height: 40px;
+}
+
+.x-event {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 12px var(--content-gutter);
+}
+
+.x-event.is-link {
+  transition: background 0.15s ease;
+}
+
+.x-event.is-link:hover {
+  background: var(--hover);
+  text-decoration: none;
+}
+
+.x-event p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.x-event a:hover {
+  text-decoration: underline;
+}
+
+.x-event strong {
+  font-weight: 700;
+}
+
+.x-event-verb {
+  color: var(--accent);
+}
+
+.x-event-verb.is-unfollow {
+  color: var(--danger);
+}
+
+.x-event-verb.is-baseline {
+  color: var(--muted);
+}
+
+.x-event-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--muted);
+  font-size: 18px;
+}
+
+/* ---- 搜索、统计 ---- */
+
+/* 照 X 的搜索框：圆角、有底色，聚焦时描边变强调色。 */
+.x-search {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: 42px;
+  padding: 0 14px;
+  border: 1px solid var(--outline);
+  border-radius: 999px;
+  color: var(--muted);
+}
+
+.x-search:focus-within {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.x-search svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.x-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  /* 小于 16px 时 iOS 聚焦会放大页面 */
+  font: inherit;
+  font-size: 16px;
+}
+
+.x-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.x-search button {
+  display: grid;
+  color: var(--muted);
+}
+
+.x-stats {
+  margin: 0;
+  padding: 0 var(--content-gutter) 12px;
+}
+
+.x-stats > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+}
+
+.x-stats dt {
+  color: var(--muted);
+}
+
+.x-stats dd {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.x-stats-note {
+  padding: 0 var(--content-gutter) 16px;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 /* ---- 状态 ---- */
@@ -2359,6 +2448,51 @@ p {
   border-radius: 8px;
   background: color-mix(in srgb, var(--danger) 12%, transparent);
   color: var(--danger);
+}
+
+/* ---- 渲染出错时的兜底（errorBoundary.tsx） ---- */
+
+.x-crash {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  width: 100%;
+  max-width: 640px;
+  padding: 24px var(--content-gutter);
+}
+
+.x-crash h2,
+.x-crash p {
+  margin: 0;
+}
+
+.x-crash-message {
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+.x-crash details {
+  width: 100%;
+  min-width: 0;
+}
+
+.x-crash summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.x-crash pre {
+  max-height: 40vh;
+  margin: 8px 0 0;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.x-crash .x-solid-button {
+  width: auto;
 }
 
 /* ---- 登录页（没有会话时代替整个外壳） ---- */
@@ -2555,20 +2689,6 @@ p {
     display: block;
   }
 
-  .x-account-wrap {
-    width: 64px;
-  }
-
-  .x-account {
-    display: flex;
-    justify-content: center;
-  }
-
-  /* 只收起侧边栏底部的账号按钮；弹出菜单和手机抽屉里的账号行照常显示名字。 */
-  .x-account .x-account-copy,
-  .x-account-more {
-    display: none;
-  }
 }
 
 @media (max-width: 1077px) {
@@ -2602,17 +2722,6 @@ p {
   /* 右栏收起时最近变化、快照历史接在概览下面，这时才要一条线隔开。 */
   .x-overview {
     border-bottom: 1px solid var(--line);
-  }
-}
-
-@container content (max-width: 700px) {
-  .x-split {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .x-split > .x-section + .x-section {
-    border-top: 1px solid var(--line);
-    border-left: 0;
   }
 }
 
@@ -2760,59 +2869,13 @@ p {
     justify-content: space-between;
   }
 
+  .x-drawer-logo {
+    font-size: 32px;
+  }
+
   .x-drawer-head .x-icon-button {
     border: 1px solid var(--line);
     font-size: 18px;
-  }
-
-  .x-drawer-identity {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    margin-top: 12px;
-  }
-
-  .x-drawer-identity strong,
-  .x-drawer-identity > span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .x-drawer-identity strong {
-    font-size: 20px;
-    font-weight: 800;
-    line-height: 24px;
-  }
-
-  .x-drawer-identity > span {
-    color: var(--muted);
-    font-size: 15px;
-    line-height: 20px;
-  }
-
-  .x-drawer-identity small {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 20px;
-    margin-top: 12px;
-    color: var(--muted);
-    font-size: 14px;
-    line-height: 20px;
-  }
-
-  .x-drawer-identity b {
-    color: var(--text);
-    font-weight: 700;
-  }
-
-  .x-drawer-identity small a {
-    color: inherit;
-    text-decoration: none;
-  }
-
-  .x-drawer-identity small a:hover {
-    text-decoration: underline;
   }
 
   .x-drawer-nav {
@@ -2865,19 +2928,6 @@ p {
 
   .x-drawer .x-post-button svg {
     display: none;
-  }
-
-  .x-drawer-accounts {
-    margin: 16px -16px 0;
-    padding-top: 8px;
-    border-top: 1px solid var(--line);
-  }
-
-  .x-drawer-accounts h2 {
-    padding: 8px 16px 4px;
-    color: var(--muted);
-    font-size: 14px;
-    font-weight: 400;
   }
 
   .x-drawer-logout {

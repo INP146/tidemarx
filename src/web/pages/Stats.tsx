@@ -1,0 +1,59 @@
+import type { SiteStats } from "../../shared/api";
+import { useApi } from "../api";
+import { ErrorBox, Header, Loading, Section } from "../components";
+import { formatCount } from "../format";
+
+/** 整站的数据有多少。单个账号的走势在它的概览里。 */
+export function StatsPage() {
+  const stats = useApi<SiteStats>("/stats");
+  return (
+    <>
+      <Header title="统计" subtitle="整站的数据" />
+      {stats.status === "loading" && <Loading />}
+      {stats.status === "error" && <ErrorBox message={stats.message} />}
+      {stats.status === "ok" && <Numbers stats={stats.data} />}
+    </>
+  );
+}
+
+function Numbers({ stats: { accounts, profiles, follows } }: { stats: SiteStats }) {
+  return (
+    <>
+      <Section title="账号和人">
+        <Rows
+          rows={[
+            ["追踪的账号", accounts.tracked],
+            ["已停止追踪的", accounts.stopped],
+            ["有资料的人", profiles.total],
+            ["其中 X 上已查不到的", profiles.unavailable],
+          ]}
+        />
+      </Section>
+      <Section title="关注">
+        <Rows
+          rows={[
+            ["有快照的账号", follows.accounts],
+            ["快照", follows.snapshots],
+            ["在名单里出现过的人", follows.people],
+            ["记下的关注（含取关后又关注）", follows.followed],
+            ["记下的取关", follows.unfollowed],
+          ]}
+        />
+        <p className="x-stats-note">关注和取关不含每个账号第一次快照里已有的人；两个追踪的账号之间的，两边各算一次。</p>
+      </Section>
+    </>
+  );
+}
+
+function Rows({ rows }: { rows: [label: string, value: number][] }) {
+  return (
+    <dl className="x-stats">
+      {rows.map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd className="num">{formatCount(value)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}

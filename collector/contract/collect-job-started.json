@@ -1,5 +1,5 @@
 {
-  "$comment": "POST /collect 的响应（worker → Node，202）：采集在后台进行，用 jobId 查进度和结果。",
+  "$comment": "POST /follows/collect 的响应（worker → Node，202）：采集在后台进行，用 jobId 查进度和结果。",
   "valid": [
     {
       "jobId": "0123456789abcdef0123456789abcdef"

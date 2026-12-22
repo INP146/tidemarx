@@ -96,7 +96,7 @@ describe("read endpoints", () => {
 
   it("lists accounts with counts from the latest snapshot", async () => {
     expect((await get("/accounts")).body).toEqual([
-      { id: "100", username: "me", displayName: "Me", snapshots: 2, lastTakenAt: "2026-02-01T00:00:00.000Z", followers: 2, following: 1 },
+      { id: "100", username: "me", displayName: "Me", addedAt: expect.any(String), stoppedAt: null, snapshots: 2, lastTakenAt: "2026-02-01T00:00:00.000Z", followers: 2, following: 1 },
     ]);
   });
 
@@ -143,17 +143,6 @@ describe("read endpoints", () => {
     });
   });
 
-  it("returns one person's history in both relations", async () => {
-    expect((await get("/accounts/100/users/2")).body).toEqual({
-      userId: "2",
-      follower: [
-        { type: "follow", notBefore: null, notAfter: "2026-01-01T00:00:00.000Z", snapshotId: 1 },
-        { type: "unfollow", notBefore: "2026-01-01T00:00:00.000Z", notAfter: "2026-02-01T00:00:00.000Z", snapshotId: 2 },
-      ],
-      following: [],
-    });
-  });
-
   it("rejects bad parameters and unknown accounts", async () => {
     for (const [path, status] of [
       ["/accounts/abc/snapshots", 400],
@@ -165,7 +154,6 @@ describe("read endpoints", () => {
       ["/accounts/100/relations/seen?now=friend", 400],
       ["/accounts/100/relations/seen?past=", 400],
       ["/accounts/100/relations/follower?now=none", 400],
-      ["/accounts/100/users/x", 400],
     ] as const) {
       expect((await get(path)).status, path).toBe(status);
     }
@@ -201,7 +189,7 @@ describe("collector routes", () => {
   });
 
   it("serves profiles and validates the ID list", async () => {
-    worker.known.set("11", { id: "11", username: "eleven", displayName: "Eleven", avatarUrl: null, protected: false, description: "", descriptionLinks: [], verified: null });
+    worker.known.set("11", { id: "11", username: "eleven", displayName: "Eleven", avatarUrl: null, protected: false, description: "", descriptionLinks: [], verified: null, bannerUrl: null, location: "", joinedAt: null, followersCount: 0, followingCount: 0, postsCount: 0 });
     const first = await (await send("POST", "/profiles", { ids: ["11"] })).json();
     expect(first).toEqual({ profiles: {}, pending: ["11"] });
     await new Promise((r) => setTimeout(r, 10));
@@ -209,6 +197,42 @@ describe("collector routes", () => {
     expect(second.profiles["11"]).toMatchObject({ username: "eleven", status: "ok" });
     expect((await send("POST", "/profiles", { ids: [] })).status).toBe(400);
     expect((await send("POST", "/profiles", { ids: ["abc"] })).status).toBe(400);
+  });
+
+  it("serves anyone the database knows about, without asking X about the rest", async () => {
+    await post({ source: "archive", snapshot });
+    const someone = snapshot.followers[0]!;
+    expect(await (await api.request(`/users/${someone}`)).json()).toEqual({ userId: someone, account: null, hasEvents: true, handles: [], handleTakenOver: false });
+    expect(await (await api.request("/users/100")).json()).toMatchObject({ account: { id: "100", snapshots: 1 }, hasEvents: true, handles: [{ username: snapshot.account.username }] });
+    expect((await api.request("/users/999")).status).toBe(404);
+    expect((await api.request("/users/abc")).status).toBe(400);
+    expect(worker.lookupCalls).toEqual([]);
+
+    const events = await (await api.request(`/users/${someone}/events?with=100&limit=1`)).json();
+    expect(events).toMatchObject({ offset: 0, items: [{ kind: "follow", type: "follow", notBefore: null }] });
+    expect(await (await api.request("/users/999/events")).json()).toEqual({ total: 0, offset: 0, items: [] });
+    expect((await api.request("/users/100/events?with=abc")).status).toBe(400);
+    expect((await api.request("/users/100/events?limit=0")).status).toBe(400);
+  });
+
+  it("serves search, stats and notifications", async () => {
+    await post({ source: "archive", snapshot });
+    expect(await (await api.request(`/search/people?q=${snapshot.account.username}`)).json()).toMatchObject({ total: 1, items: [{ userId: "100", formerHandle: null }] });
+    expect(await (await api.request(`/search/people?q=${snapshot.followers[0]}`)).json()).toMatchObject({ total: 1, items: [{ userId: snapshot.followers[0] }] });
+    expect(await (await api.request("/search/people?q=999")).json()).toMatchObject({ total: 0 });
+    expect((await api.request("/search/people")).status).toBe(400);
+    expect(await (await api.request("/stats")).json()).toMatchObject({ accounts: { tracked: 1, stopped: 0 }, follows: { snapshots: 1 } });
+    expect(await (await api.request("/notifications")).json()).toEqual({ total: 0, offset: 0, items: [] });
+    expect((await api.request("/notifications?limit=0")).status).toBe(400);
+  });
+
+  it("stops and resumes tracking an account", async () => {
+    await post({ source: "archive", snapshot });
+    expect((await send("PUT", "/collector/accounts/100/tracking", {})).status).toBe(400);
+    expect((await send("PUT", "/collector/accounts/999/tracking", { tracking: false })).status).toBe(404);
+    expect(await (await send("PUT", "/collector/accounts/100/tracking", { tracking: false })).json()).toMatchObject({ stoppedAt: expect.any(String), snapshots: 1 });
+    expect(await (await api.request("/stats")).json()).toMatchObject({ accounts: { tracked: 0, stopped: 1 } });
+    expect(await (await send("PUT", "/collector/accounts/100/tracking", { tracking: true })).json()).toMatchObject({ stoppedAt: null });
   });
 
   it("lists collection runs for the task center", async () => {
@@ -245,7 +269,7 @@ describe("collector routes", () => {
 
   it("looks a handle up, tracks it on confirm, and deletes it while it has no snapshot", async () => {
     worker.logins = [{ ...selfLogin("900", "spare"), pool: "alt" }];
-    worker.known.set("1800000000000000001", { id: "1800000000000000001", username: "someone", displayName: "Someone", avatarUrl: null, protected: true, description: "", descriptionLinks: [], verified: null });
+    worker.known.set("1800000000000000001", { id: "1800000000000000001", username: "someone", displayName: "Someone", avatarUrl: null, protected: true, description: "", descriptionLinks: [], verified: null, bannerUrl: null, location: "", joinedAt: null, followersCount: 0, followingCount: 0, postsCount: 0 });
     expect((await send("POST", "/collector/accounts/preview", { username: "@someone" })).status).toBe(400);
     expect((await send("POST", "/collector/accounts/preview", { username: "nobody" })).status).toBe(404);
     const preview = await send("POST", "/collector/accounts/preview", { username: "someone" });

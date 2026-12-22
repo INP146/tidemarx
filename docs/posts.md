@@ -51,7 +51,7 @@ twscrape 的公开参数就支持：`user_tweets_and_replies_raw(uid, limit=1, k
 
 加到 `src/server/worker/worker.ts`、`protocol.py`，先改 `collector/contract/` 的样例。
 
-- `POST /posts/timeline { accountId, via, cursor, maxPages }` → 任务 ID，和 `/collect` 一样轮询。结果：
+- `POST /posts/timeline { accountId, via, cursor, maxPages }` → 任务 ID，和 `/follows/collect` 一样轮询。结果：
   - `pages[]`：每页的 `items`（自己的条目，嵌套的原帖放在条目里）、`missing`（这页提到、但没拿到内容的帖子 ID 和原因）、`cursor`。
   - `end`：翻到头了。
   - `retryAt`：小号都被限流，最早什么时候能再试；已经拉到的页照常返回。
@@ -108,7 +108,7 @@ ArchiveX 遇到连续 20 条已知的帖子就停，这有一个漏洞：增量�
 
 ## 数据模型
 
-放进 `tidemarx.sqlite`，和关注并列，共用 `accounts`、`profiles`、`auto_collect`（开关、间隔、用哪个号）和 `collect_runs`（开始、结束、结果），后两张见 `docs/modules.md`。下面是帖子专用的表，草案，定稿以 `schema.sql` 为准。
+放进 `tidemarx.sqlite`，和关注并列，共用 `accounts`、`profiles`、`auto_collect`（开关、间隔、用哪个号）和 `collect_runs`（开始、结束、结果），见 `schema.sql`。下面是帖子专用的表，草案，定稿以 `schema.sql` 为准。
 
 ```sql
 -- 帖子专用的设置和进度。开关和间隔在 auto_collect。
@@ -146,6 +146,11 @@ CREATE TABLE posts (
   first_seen_at    TEXT NOT NULL,
   seen_at          TEXT NOT NULL
 );
+
+-- 没被追踪的人的详情页按作者找帖子。
+CREATE INDEX posts_by_author ON posts (author_id, posted_at DESC);
+-- 一条帖子下面存了哪些回复和引用。
+CREATE INDEX posts_by_ref ON posts (ref_id) WHERE ref_id IS NOT NULL;
 
 -- 帖子的完整数据（twscrape 解析后的 JSON，压缩），互动数、投票、卡片等从这里读。
 CREATE TABLE post_payloads (
@@ -204,13 +209,16 @@ CREATE TABLE media (
 沿用 ArchiveX 模型里被证明对的部分：转发是独立的事件；“谁写的”和“在谁的时间线上看到的”分开；媒体归内容的主人。和它不同的地方：
 
 - **不建占位帖子。** ArchiveX 给每个只知道 ID 的回复对象、引用对象建一行空帖子，只为了满足外键。在本机的一份库里，6844 行帖子有 2971 行（43%）是这种空行，还带来了 `unknown` 作者和一套“新内容能不能覆盖旧内容”的分级。这里引用只存 ID，对不上就显示“原帖没有存下来”。
+  - 回复不靠原帖也能显示成回复：`kind = 'reply'`，`reply_to_user_id` 给出“回复 @谁”，`ref_id` 给出 X 上的链接。
+  - 原帖后来存下了（对方也被追踪，或被人引用、转发），读取时按 `ref_id` 自然对上，不用回头改回复。
+  - 被回复的原帖默认不主动去抓：每条回复可能多一次请求。要不要给一个“顺便存下被回复的原帖”的选项，见“待用户决定”。
 - **没有单独的 `reposts` 表。** 只收被追踪账号自己的条目，所以转发的人一定是时间线的主人（本机那份库里 53 条转发无一例外），转发就是 `timeline_items` 的一行。两张观察关系表也随之合成一张。
 - **原始数据进库**，不写成一堆 JSON 文件：和帖子在同一个事务里，备份和升级不用管两处。那份库的 JSON 平均每条约 2.7 KB，压缩后更小。它是源数据，不能重算。
 - **翻页用 `(at, item_id)` 定位**，不用 offset：看的时候有新帖入库，offset 会重复或漏掉。
 
 重复看到同一条帖子时更新内容和互动数，但嵌套在别人帖子里的版本字段更少时，不覆盖直接拿到的完整版本。作者、转发的原帖和已存的不一致时报错，不覆盖。
 
-作者资料写进共用的 `profiles`（只存最近一次）。
+作者资料写进共用的 `profiles`。只有 handle 和名字的（被提及、被回复的人）用 `observePerson` 记，不盖掉完整的资料；handle 都进观察记录（`docs/architecture.md`“handle 是观察记录”）。
 
 **搜索**先用 `LIKE`，和 ArchiveX 一样。better-sqlite3 带的 SQLite 有 FTS5 的 trigram 分词，但它要至少 3 个字，中文两个字的词搜不了，还是得退回 `LIKE`。慢了再加，索引是派生数据，随时可以重建。
 
@@ -229,10 +237,12 @@ CREATE TABLE media (
 
 搬进现有外壳，用现有的路由（wouter）、`useApi`、`profiles.tsx` 和 `styles.css` 的颜色变量，不引入 ArchiveX 的 TanStack 和 Tailwind。
 
-导航、账号概览、设置和任务中心的整体安排见 `docs/modules.md`“前端”。帖子这一类要做的：
+导航、详情页、设置和任务中心的整体安排见 `docs/modules.md`“前端”。帖子这一类要做的：
 
-- “帖子”下面分帖子、回复、媒体；单帖页显示引用和回复的上下文；搜索页。
-- 单人页：这个人的帖子如果有存，和关注记录并排放。
+- **首页**：全部被追踪账号的时间线。
+- **详情页的帖子、回复、媒体三个标签**：被追踪的账号读 `timeline_items`（含转发）；其他人读 `posts` 里作者是他的，只有碰巧存下的那些，页面上写明。
+- **单帖页**（`/posts/:id`）：显示引用和回复的上下文，作者链接到详情页。
+- **搜索页**加上搜帖子。
 - 帖子专用的设置：存哪些类型、是否下载媒体、占用空间。
 - 全量扫描要先确认，写明会发很多请求。
 
@@ -297,15 +307,15 @@ CREATE TABLE media (
 
 ## 分步
 
-先做完 `docs/modules.md`“分步”的第 1、2 步（把关注搬到自己的位置），再从这里开始；实测不依赖它们，可以先做。
+先做完 `docs/modules.md`“分步”的第 1～4 步（后端整理、详情页、新导航），再从这里开始；实测不依赖它们，可以先做。
 
 每一步都跑完整测试。表结构一旦随正式版发布就要一直带迁移，所以**第 1～4 步在一个分支上做，读写都跑通了再合进 `main`**；期间 `main` 照常修 bug、发版。
 
 1. **实测**：上一节的四项，写一次性脚本放在 `.local/`。
 2. **抓取和入库**：协议和契约样例、worker 的两个接口、表结构和迁移步骤、调度、增量停止、补档。完成标准：“仍要处理”表里和抓取有关的各项都有测试；同步到一半杀掉进程，重启后没有缺口。
-3. **页面**：设置、任务中心、时间线、单帖。
+3. **页面**：设置、任务中心、首页时间线、详情页的帖子和回复、单帖。
 4. **媒体**：下载、访问接口、媒体页、占用空间。做完合进 `main`，先发预发布版。
-5. **搜索**，单人页里的帖子。
+5. **搜索**帖子。
 6. **导入 ArchiveX**：在它的数据副本上走通，核对数量。
 7. **收尾**：README 和 `AGENTS.md` 的定位、风险说明；ArchiveX 的仓库写明已并入并归档。
 
@@ -316,6 +326,7 @@ CREATE TABLE media (
 - **媒体默认下载吗？** 建议默认下载，设置页写明占用空间：帖子没了以后，媒体通常最难找回。
 - **首次打开时拉多少？** 建议默认只拉最近几页，全量扫描由用户自己点，避免小号一上来就发大量请求。
 - **媒体下载要不要走代理？** Node 直接下载，用不到采集账号上设的代理。本机直连不了 X 的 CDN 时会全部失败；真有需要，再加一个全局的下载代理。
+- **要不要顺便存下被回复的原帖？** 默认不存，回复照样显示成“回复 @谁”。打开后能看到上文，但每条回复可能多一次请求。建议做成选项，默认关。
 
 ## 以后
 

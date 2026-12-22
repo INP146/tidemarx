@@ -1,0 +1,282 @@
+import { type ReactNode, useEffect, useState } from "react";
+import { FiCalendar, FiExternalLink, FiMapPin, FiUsers, FiX } from "react-icons/fi";
+import { Link } from "wouter";
+import type { AccountSummary, HandleObservation, FollowBaseline, FollowEvent, PersonEventPage, PersonSummary, UserProfile } from "../../shared/api";
+import { useApi } from "../api";
+import { Empty, ErrorBox, Header, Loading, Pager, personUrl, xUserUrl } from "../components";
+import { formatCount, formatTime, formatWindow } from "../format";
+import { offsetParam, queryOffset, useQuery } from "../history";
+import { ProfileBio, ProfileMarks, profileName, UserAvatar, useProfile } from "../profiles";
+import { dateFormat } from "../timeZone";
+
+const PAGE_SIZE = 100;
+
+/**
+ * 一个人的详情页，照 X 的个人主页（布局搬自 ArchiveX 的 account-page.tsx）：横幅、头像、资料，下面按标签列出和这个人有关的数据，
+ * 现在只有事件。库里有任何数据的人都有，不限于被追踪的账号；设计见 docs/modules.md「详情页」。
+ */
+export function PersonPage({ userId }: { userId: string }) {
+  const person = useApi<PersonSummary>(`/users/${userId}`);
+  // 确认库里有这个人再要资料：资料缺了会去查 X，不能随便打开一个地址就发请求。
+  if (person.status === "ok") return <Person person={person.data} />;
+  return (
+    <>
+      <Header title="用户" subtitle={userId} back="/" />
+      {person.status === "loading" ? <Loading /> : <ErrorBox message={person.message} />}
+    </>
+  );
+}
+
+function Person({ person }: { person: PersonSummary }) {
+  const { userId, account } = person;
+  const [query] = useQuery();
+  const withId = query.get("with") ?? undefined;
+  const profile = useProfile(userId, true);
+  const name = profileName(profile) ?? (account?.displayName || null);
+  const username = profile?.username ?? account?.username;
+
+  return (
+    <>
+      <Header title={name ?? "用户"} subtitle={username ? `@${username}` : userId} back={withId ? `/users/${withId}/overview` : "/"} />
+      <Banner url={profile?.bannerUrl ?? null} />
+      <section className="x-person">
+        <div className="x-person-top">
+          <UserAvatar profile={profile} size="large" fallbackName={name ?? undefined} />
+          <div className="x-person-actions">
+            <a className="x-icon-button" href={xUserUrl(userId)} target="_blank" rel="noreferrer" title="在 X 上打开" aria-label="在 X 上打开">
+              <FiExternalLink />
+            </a>
+            {account && (
+              <>
+                <Link className="x-outline-button" href={`/users/${userId}/overview`}>
+                  概览
+                </Link>
+                <Link className="x-outline-button" href={`/users/${userId}/changes`}>
+                  变化
+                </Link>
+              </>
+            )}
+          </div>
+        </div>
+        <h2>
+          {name ?? <span className="num">{userId}</span>} <ProfileMarks profile={profile} />
+        </h2>
+        {username && <p className="muted">@{username}</p>}
+        <Handles person={person} />
+        {profile?.description && <ProfileBio profile={profile} />}
+        <div className="x-person-meta">
+          {profile?.location && (
+            <span>
+              <FiMapPin aria-hidden /> {profile.location}
+            </span>
+          )}
+          {profile?.joinedAt && (
+            <span>
+              <FiCalendar aria-hidden /> {dateFormat({ year: "numeric", month: "long" }).format(new Date(profile.joinedAt))} 加入
+            </span>
+          )}
+          <span className="num">ID {userId}</span>
+        </div>
+        <Counts profile={profile} account={account} />
+        {account?.stoppedAt && (
+          <p className="x-person-note">
+            {formatTime(account.stoppedAt)} 停止追踪，不再采集。在<Link href="/accounts">账号</Link>里可以恢复。
+          </p>
+        )}
+      </section>
+      <nav className="x-tabs" aria-label="这个人的数据">
+        <Link href={personUrl(userId, withId)} className="is-active" aria-current="page" replace>
+          <span>事件</span>
+        </Link>
+      </nav>
+      <Events person={person} withId={withId} />
+    </>
+  );
+}
+
+/** 曾用的 handle（悬停看是什么时候看到的），以及现在这个 handle 可能已经不是他的了。 */
+function Handles({ person: { handles, handleTakenOver } }: { person: PersonSummary }) {
+  const [current, ...former] = handles;
+  const seen = (h: HandleObservation) =>
+    h.firstSeenAt === h.lastSeenAt ? `${formatTime(h.firstSeenAt)} 看到` : `${formatTime(h.firstSeenAt)} – ${formatTime(h.lastSeenAt)} 看到`;
+  return (
+    <>
+      {current && handleTakenOver && (
+        <p className="x-person-note">@{current.username} 后来在别人那里看到过，Ta 可能已经改名。最后一次看到 Ta 用它是在 {formatTime(current.lastSeenAt)}。</p>
+      )}
+      {former.length > 0 && (
+        <p className="x-person-note">
+          曾用{" "}
+          {former.map((h, i) => (
+            <span key={h.firstSeenAt} title={seen(h)}>
+              {i > 0 && "、"}@{h.username}
+            </span>
+          ))}
+        </p>
+      )}
+    </>
+  );
+}
+
+function Banner({ url }: { url: string | null }) {
+  const [broken, setBroken] = useState(false);
+  useEffect(() => setBroken(false), [url]);
+  // X 给的地址不带尺寸，加上才拿得到图。
+  return <div className="x-banner">{url && !broken && <img src={`${url}/1500x500`} alt="" referrerPolicy="no-referrer" onError={() => setBroken(true)} />}</div>;
+}
+
+/** X 资料里显示的数字，写明什么时候看到的。被追踪的账号有完整名单，数字点进去；没被追踪的没有，不能点。 */
+function Counts({ profile, account }: { profile: UserProfile | undefined; account: AccountSummary | null }) {
+  const listed = account && account.snapshots > 0 ? account : null;
+  const count = (n: number | null | undefined, label: string, path?: string) => {
+    if (n === null || n === undefined) return null;
+    const text = (
+      <>
+        <b>{formatCount(n)}</b> {label}
+      </>
+    );
+    return listed && path ? <Link href={`/users/${listed.id}/${path}`}>{text}</Link> : <span>{text}</span>;
+  };
+  const known = profile !== undefined && profile.followersCount !== null;
+  return (
+    <>
+      <div className="x-person-counts num">
+        {/* 资料里还没有数字时，被追踪的账号先用最近一次快照的人数。 */}
+        {count(known ? profile.followingCount : listed?.following, "正在关注", "following")}
+        {count(known ? profile.followersCount : listed?.followers, "关注者", "followers")}
+        {known && count(profile.postsCount, "帖子")}
+      </div>
+      <p className="x-person-note">
+        {known && profile.seenAt ? `${formatTime(profile.seenAt)} 在 X 上看到的数字` : listed?.lastTakenAt && `${formatTime(listed.lastTakenAt)} 快照里的人数`}
+        {profile?.status === "unavailable" && ` · ${formatTime(profile.checkedAt)} 查过，X 上没有这个人`}
+      </p>
+    </>
+  );
+}
+
+/** 和这个人有关的全部事件，从新到旧；给了 withId 时只看和那个人之间的（只由地址里的 `?with=` 决定）。 */
+function Events({ person, withId }: { person: PersonSummary; withId?: string }) {
+  const { userId, account } = person;
+  const [query, setQuery] = useQuery();
+  const offset = queryOffset(query.get("offset"));
+  const page = useApi<PersonEventPage>(`/users/${userId}/events?offset=${offset}&limit=${PAGE_SIZE}${withId ? `&with=${withId}` : ""}`);
+  const total = page.status === "ok" ? page.data.total : 0;
+
+  return (
+    <>
+      {withId && (
+        <div className="x-range-summary">
+          <div className="x-range-summary-text">
+            <strong>
+              只看和 <Mention userId={withId} /> 有关的
+            </strong>
+            {page.status === "ok" && offset === 0 && <Standing events={page.data.items} />}
+          </div>
+          <button type="button" className="x-icon-button x-filter-button" aria-label="看全部事件" title="看全部事件" onClick={() => setQuery({ with: undefined, offset: undefined })}>
+            <FiX aria-hidden />
+          </button>
+        </div>
+      )}
+      {page.status === "loading" && <Loading />}
+      {page.status === "error" && <ErrorBox message={page.message} />}
+      {page.status === "ok" &&
+        (total === 0 ? (
+          <Empty>
+            {withId ? (
+              "这两个人之间没有记录。"
+            ) : account ? (
+              <>
+                还没有快照。在<Link href="/settings">设置</Link>里打开自动采集，或者导入这个账号的归档，之后的关注、取关会列在这里。
+              </>
+            ) : (
+              "没有和被追踪账号有关的事件。"
+            )}
+          </Empty>
+        ) : (
+          <>
+            <div className="x-filters">
+              <span className="x-filter-count">
+                共 {formatCount(total)} 条{!account && !withId && "，只包括和被追踪账号有关的"}
+              </span>
+            </div>
+            {page.data.items.map((e) =>
+              e.kind === "follow" ? <FollowRow key={`${e.from}/${e.to}/${e.type}/${e.notAfter}`} event={e} userId={userId} /> : <BaselineRow key="baseline" event={e} />,
+            )}
+            <Pager offset={offset} pageSize={PAGE_SIZE} total={total} onChange={(v) => setQuery({ offset: offsetParam(v) })} />
+          </>
+        ))}
+    </>
+  );
+}
+
+/** 两个人之间现在的关系：每个方向看最近一条（事件从新到旧，第一条就是）。 */
+function Standing({ events }: { events: PersonEventPage["items"] }) {
+  const latest = new Map<string, FollowEvent>();
+  for (const e of events) if (e.kind === "follow" && !latest.has(e.from)) latest.set(e.from, e);
+  return (
+    <span>
+      {[...latest.values()].map((e) => (
+        <span key={e.from}>
+          <Mention userId={e.from} plain /> {e.type === "follow" ? "正在关注" : "没有关注"} <Mention userId={e.to} plain />
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** 一次关注或取关，写明是谁对谁；头像是对方的，对方的名字点进对方的详情页。 */
+function FollowRow({ event: e, userId }: { event: FollowEvent; userId: string }) {
+  const other = e.from === userId ? e.to : e.from;
+  const profile = useProfile(other);
+  const baseline = e.notBefore === null;
+  const verb = e.type === "unfollow" ? "取关了" : baseline ? "已经在关注" : e.again ? "又关注了" : "关注了";
+  return (
+    <EventRow
+      icon={
+        <Link href={personUrl(other)} tabIndex={-1} aria-hidden>
+          <UserAvatar profile={profile} size={40} />
+        </Link>
+      }
+      time={baseline ? `${formatTime(e.notAfter)} 第一次看到，不知道从什么时候开始` : formatWindow(e.notBefore, e.notAfter)}
+    >
+      <Mention userId={e.from} plain={e.from === userId} />{" "}
+      <span className={`x-event-verb${e.type === "unfollow" ? " is-unfollow" : baseline ? " is-baseline" : ""}`}>{verb}</span>{" "}
+      <Mention userId={e.to} plain={e.to === userId} />
+    </EventRow>
+  );
+}
+
+/** 被追踪账号自己的第一次快照：当时已有的人不知道是什么时候关注的，合成一行。 */
+function BaselineRow({ event: e }: { event: FollowBaseline }) {
+  return (
+    <EventRow
+      icon={
+        <span className="x-event-icon" aria-hidden>
+          <FiUsers />
+        </span>
+      }
+      time={formatTime(e.takenAt)}
+    >
+      第一次快照：<strong className="num">{formatCount(e.followers)}</strong> 个关注者，正在关注 <strong className="num">{formatCount(e.following)}</strong> 人
+    </EventRow>
+  );
+}
+
+function EventRow({ icon, time, children }: { icon: ReactNode; time: string; children: ReactNode }) {
+  return (
+    <div className="x-event">
+      {icon}
+      <div>
+        <p>{children}</p>
+        <div className="x-user-cell-meta num">{time}</div>
+      </div>
+    </div>
+  );
+}
+
+/** 句子里提到的人：@handle，还没有资料时是 ID。plain：不做成链接（就是这一页的人）。 */
+function Mention({ userId, plain }: { userId: string; plain?: boolean }) {
+  const profile = useProfile(userId);
+  const text = <strong>{profile?.username ? `@${profile.username}` : userId}</strong>;
+  return plain ? text : <Link href={personUrl(userId)}>{text}</Link>;
+}

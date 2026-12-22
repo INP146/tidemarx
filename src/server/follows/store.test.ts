@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { Snapshot } from "../shared/snapshot";
-import { type DB, openDatabase } from "./db";
-import { checkSnapshot, currentList, ImportRejected, importOrCheck, importSnapshot, listAccounts, listSnapshots, mutualEntries, seenEntries, seenStates, userHistory } from "./store";
+import type { Snapshot } from "../../shared/snapshot";
+import { type DB, openDatabase } from "../db";
+import { checkSnapshot, currentList, ImportRejected, importOrCheck, importSnapshot, listSnapshots, mutualEntries, seenEntries, seenStates } from "./store";
+import { getAccount } from "../accounts";
+import { listAccounts } from "../accountSummary";
+import { handleHistory } from "../handles";
 
 let db: DB;
 beforeEach(() => {
@@ -18,7 +21,7 @@ const snap = (takenAt: string, followers: string[], following: string[] = []): S
 
 const events = () =>
   db
-    .prepare("SELECT kind, user_id, type, not_before, not_after FROM events ORDER BY seq")
+    .prepare("SELECT kind, user_id, type, not_before, not_after FROM follow_events ORDER BY seq")
     .all() as { kind: string; user_id: string; type: string; not_before: string | null; not_after: string }[];
 
 describe("importSnapshot", () => {
@@ -51,7 +54,7 @@ describe("importSnapshot", () => {
     const r = importSnapshot(db, snap("2026-02-01T00:00:00Z", ["1"]), "archive");
     expect(r.follower).toEqual({ total: 1, followed: [], unfollowed: [], refollowed: [], mutual: [] });
     expect(events()).toHaveLength(1);
-    expect(db.prepare("SELECT COUNT(*) FROM snapshots").pluck().get()).toBe(2);
+    expect(db.prepare("SELECT COUNT(*) FROM follow_snapshots").pluck().get()).toBe(2);
   });
 
   it("treats someone who only moved as no change, and keeps them where they were", () => {
@@ -92,12 +95,12 @@ describe("importSnapshot", () => {
     importSnapshot(db, snap("2026-01-01T00:00:00Z", ["1"]), "archive");
     const n = events().length;
     // 模拟写入逻辑出错：在事务里插一条会让结果对不上的事件。
-    db.exec(`CREATE TRIGGER sabotage AFTER INSERT ON events WHEN NEW.user_id = '2'
-             BEGIN INSERT INTO events (account_id, kind, user_id, type, not_after)
+    db.exec(`CREATE TRIGGER sabotage AFTER INSERT ON follow_events WHEN NEW.user_id = '2'
+             BEGIN INSERT INTO follow_events (account_id, kind, user_id, type, not_after)
                    VALUES (NEW.account_id, NEW.kind, '666', 'follow', NEW.not_after); END`);
     expect(() => importSnapshot(db, snap("2026-02-01T00:00:00Z", ["2", "1"]), "archive")).toThrow(/不一致/);
     expect(events()).toHaveLength(n);
-    expect(db.prepare("SELECT COUNT(*) FROM snapshots").pluck().get()).toBe(1);
+    expect(db.prepare("SELECT COUNT(*) FROM follow_snapshots").pluck().get()).toBe(1);
   });
 
   it("keeps accounts separate", () => {
@@ -138,7 +141,15 @@ describe("importOrCheck", () => {
       },
     });
     expect(events()).toHaveLength(n);
-    expect(db.prepare("SELECT COUNT(*) FROM snapshots").pluck().get()).toBe(2);
+    expect(db.prepare("SELECT COUNT(*) FROM follow_snapshots").pluck().get()).toBe(2);
+  });
+
+  it("remembers the handle in an older archive without changing the current one", () => {
+    history();
+    const older = snap("2026-02-01T00:00:00Z", ["3", "1"], ["8"]);
+    importOrCheck(db, { ...older, account: { ...older.account, username: "me_before" } }, "archive");
+    expect(getAccount(db, "100")!.username).toBe("me");
+    expect(handleHistory(db, "100").map((h) => h.username)).toEqual(["me", "me_before", "me"]);
   });
 
   it("reports people who never changed but are missing, and people nobody recorded", () => {
@@ -189,23 +200,12 @@ describe("read queries", () => {
     importSnapshot(db, snap("2026-01-01T00:00:00Z", ["2", "1"], ["9"]), "archive");
     importSnapshot(db, snap("2026-02-01T00:00:00Z", ["1"], ["9"]), "archive");
     importSnapshot(db, { ...snap("2026-01-15T00:00:00Z", ["5"]), account: { id: "200", username: "alt", displayName: "Alt" } }, "archive");
+    const dates = { addedAt: expect.any(String), stoppedAt: null };
     expect(listAccounts(db)).toEqual([
-      { id: "200", username: "alt", displayName: "Alt", snapshots: 1, lastTakenAt: "2026-01-15T00:00:00.000Z", followers: 1, following: 0 },
-      { id: "100", username: "me", displayName: "Me", snapshots: 2, lastTakenAt: "2026-02-01T00:00:00.000Z", followers: 1, following: 1 },
+      { id: "200", username: "alt", displayName: "Alt", ...dates, snapshots: 1, lastTakenAt: "2026-01-15T00:00:00.000Z", followers: 1, following: 0 },
+      { id: "100", username: "me", displayName: "Me", ...dates, snapshots: 2, lastTakenAt: "2026-02-01T00:00:00.000Z", followers: 1, following: 1 },
     ]);
     expect(listSnapshots(db, "200")).toHaveLength(1);
-  });
-
-  it("returns someone's follows and unfollows across snapshots", () => {
-    importSnapshot(db, snap("2026-01-01T00:00:00Z", ["2", "1"]), "archive");
-    importSnapshot(db, snap("2026-02-01T00:00:00Z", ["2"]), "archive");
-    importSnapshot(db, snap("2026-03-01T00:00:00Z", ["1", "2"]), "archive");
-    expect(userHistory(db, "100", "1").follower.map((e) => [e.type, e.notBefore])).toEqual([
-      ["follow", null],
-      ["unfollow", "2026-01-01T00:00:00.000Z"],
-      ["follow", "2026-02-01T00:00:00.000Z"],
-    ]);
-    expect(userHistory(db, "100", "42")).toEqual({ userId: "42", follower: [], following: [] });
   });
 });
 

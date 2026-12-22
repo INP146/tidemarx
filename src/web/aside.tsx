@@ -45,7 +45,7 @@ function RecentChangesCard({ account, snapshots }: { account: AccountSummary; sn
       {rows.length > 0 ? (
         <>
           <ChangeList rows={rows} accountId={account.id} compact />
-          <Link href={`/accounts/${account.id}/changes`} className="x-card-more">
+          <Link href={`/users/${account.id}/changes`} className="x-card-more">
             显示全部
           </Link>
         </>

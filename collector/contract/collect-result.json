@@ -1,5 +1,5 @@
 {
-  "$comment": "POST /collect 拉到的结果（worker → Node，在 GET /collect/:jobId 的 done 里）。列表越靠前越晚关注，worker 负责去掉翻页时重复的 ID；profiles 是两个列表里每个人（和账号自己）的资料，每人一份。",
+  "$comment": "POST /follows/collect 拉到的结果（worker → Node，在 GET /follows/collect/:jobId 的 done 里）。列表越靠前越晚关注，worker 负责去掉翻页时重复的 ID；profiles 是两个列表里每个人（和账号自己）的资料，每人一份。",
   "valid": [
     {
       "takenAt": "2026-12-15T09:00:00Z",
@@ -31,7 +31,13 @@
               "display": "example.com/blog"
             }
           ],
-          "verified": "blue"
+          "verified": "blue",
+          "bannerUrl": "https://pbs.twimg.com/profile_banners/900/1700000000",
+          "location": "Tokyo",
+          "joinedAt": "2014-03-05T08:09:10Z",
+          "followersCount": 3,
+          "followingCount": 1,
+          "postsCount": 1234
         },
         {
           "id": "12",
@@ -41,7 +47,13 @@
           "protected": true,
           "description": "",
           "descriptionLinks": [],
-          "verified": null
+          "verified": null,
+          "bannerUrl": null,
+          "location": "",
+          "joinedAt": null,
+          "followersCount": 0,
+          "followingCount": 0,
+          "postsCount": 0
         }
       ]
     }
@@ -173,7 +185,13 @@
             "protected": "false",
             "description": "",
             "descriptionLinks": [],
-            "verified": null
+            "verified": null,
+            "bannerUrl": "https://pbs.twimg.com/profile_banners/900/1700000000",
+            "location": "Tokyo",
+            "joinedAt": "2014-03-05T08:09:10Z",
+            "followersCount": 3,
+            "followingCount": 1,
+            "postsCount": 1234
           }
         ]
       }
@@ -203,7 +221,13 @@
             "protected": false,
             "description": "",
             "descriptionLinks": [],
-            "verified": null
+            "verified": null,
+            "bannerUrl": "https://pbs.twimg.com/profile_banners/900/1700000000",
+            "location": "Tokyo",
+            "joinedAt": "2014-03-05T08:09:10Z",
+            "followersCount": 3,
+            "followingCount": 1,
+            "postsCount": 1234
           }
         ]
       }
@@ -234,7 +258,13 @@
             "description": "",
             "descriptionLinks": [],
             "verified": "gold",
-            "avatarUrl": null
+            "avatarUrl": null,
+            "bannerUrl": "https://pbs.twimg.com/profile_banners/900/1700000000",
+            "location": "Tokyo",
+            "joinedAt": "2014-03-05T08:09:10Z",
+            "followersCount": 3,
+            "followingCount": 1,
+            "postsCount": 1234
           }
         ]
       }
@@ -270,7 +300,13 @@
               }
             ],
             "verified": null,
-            "avatarUrl": null
+            "avatarUrl": null,
+            "bannerUrl": "https://pbs.twimg.com/profile_banners/900/1700000000",
+            "location": "Tokyo",
+            "joinedAt": "2014-03-05T08:09:10Z",
+            "followersCount": 3,
+            "followingCount": 1,
+            "postsCount": 1234
           }
         ]
       }

@@ -1,49 +1,23 @@
 import { type Context, Hono } from "hono";
 import { csrf } from "hono/csrf";
-import { z } from "zod";
-import { type ApiError, importBodySchema, listSortSchema, profilesBodySchema, type RelationPage, relationListSchema, relationStateSchema, timeZoneBodySchema } from "../shared/api";
-import { addAccountBodySchema, addLoginBodySchema, previewAccountBodySchema, autoCollectBodySchema, replaceCookiesBodySchema, setProxyBodySchema } from "../shared/collector";
+import { profilesBodySchema, timeZoneBodySchema } from "../shared/api";
+import { addAccountBodySchema, addLoginBodySchema, previewAccountBodySchema, autoCollectBodySchema, replaceCookiesBodySchema, setProxyBodySchema, trackingBodySchema } from "../shared/collector";
 import { installUpdateBodySchema } from "../shared/update";
 import { userIdSchema } from "../shared/userId";
-import { type Collector, CollectorError } from "./collector";
+import { accountExists } from "./accounts";
+import { listAccounts } from "./accountSummary";
 import type { Auth } from "./auth";
+import { CollectorError } from "./collecting";
+import type { Collector } from "./collector";
 import type { DB } from "./db";
+import { addFollowAccountRoutes, addFollowImportRoute } from "./follows/routes";
+import { countSnapshots } from "./follows/store";
+import { fail, parseBody } from "./http";
+import { addPeopleRoutes } from "./people";
 import type { Profiles } from "./profiles";
 import { getSettings, setTimeZone } from "./settings";
+import { addSiteRoutes } from "./site";
 import { type Updater, UpdateError } from "./updates";
-import {
-  accountExists,
-  currentEntries,
-  mutualEntries,
-  seenEntries,
-  seenStates,
-  ImportRejected,
-  importOrCheck,
-  listAccounts,
-  listSnapshots,
-  userHistory,
-} from "./store";
-
-const pageQuerySchema = z.object({
-  offset: z.coerce.number().int().min(0).default(0),
-  limit: z.coerce.number().int().min(1).max(1000).default(100),
-});
-/** 逗号分隔的关系状态（`mutual,none`），不写 = 不限。 */
-const statesParam = z
-  .string()
-  .transform((s) => s.split(","))
-  .pipe(z.array(relationStateSchema).min(1))
-  .optional();
-const relationQuerySchema = pageQuerySchema.extend({ sort: listSortSchema.default("newest"), past: statesParam, now: statesParam });
-
-const fail = (c: Context, status: 400 | 404 | 409 | 502 | 503, error: string, message: string) =>
-  c.json({ error, message } satisfies ApiError, status);
-
-/** 解析 JSON 请求体，失败时返回 400 的响应。 */
-async function parseBody<T>(c: Context, schema: z.ZodType<T>): Promise<{ ok: true; data: T } | { ok: false; res: Response }> {
-  const parsed = schema.safeParse(await c.req.json().catch(() => undefined));
-  return parsed.success ? { ok: true, data: parsed.data } : { ok: false, res: fail(c, 400, "bad-request", z.prettifyError(parsed.error)) };
-}
 
 /**
  * 所有 API 路由。数据库和采集服务从外面传进来，测试时用内存数据库和假的 worker。
@@ -57,22 +31,9 @@ export function createApi(db: DB, collector: Collector, profiles: Profiles, auth
   api.route("/auth", auth.routes);
   api.use(auth.requireSession);
 
-  api.get("/health", (c) => {
-    const n = db.prepare("SELECT COUNT(*) FROM snapshots").pluck().get() as number;
-    return c.json({ ok: true, snapshots: n });
-  });
+  api.get("/health", (c) => c.json({ ok: true, snapshots: countSnapshots(db) }));
 
-  /** 浏览器上传的归档快照：比最新快照新的导入，更早的只核对。采集服务拉到的快照由 collector 在后端直接导入，比对和写入是同一份 importSnapshot。 */
-  api.post("/snapshots", async (c) => {
-    const parsed = importBodySchema.safeParse(await c.req.json().catch(() => undefined));
-    if (!parsed.success) return fail(c, 400, "bad-request", z.prettifyError(parsed.error));
-    try {
-      return c.json(importOrCheck(db, parsed.data.snapshot, parsed.data.source));
-    } catch (e) {
-      if (e instanceof ImportRejected) return fail(c, 409, e.code, e.message);
-      throw e;
-    }
-  });
+  addFollowImportRoute(api, db);
 
   api.get("/accounts", (c) => c.json(listAccounts(db)));
 
@@ -86,8 +47,11 @@ export function createApi(db: DB, collector: Collector, profiles: Profiles, auth
   /** 资料（名字、头像）：返回库里有的，缺的排队交给采集服务去查。只读，用 POST 是因为一次可能有几百个 ID。 */
   api.post("/profiles", async (c) => {
     const body = await parseBody(c, profilesBodySchema);
-    return body.ok ? c.json(profiles.get(body.data.ids)) : body.res;
+    return body.ok ? c.json(profiles.get(body.data.ids, body.data.details)) : body.res;
   });
+
+  addPeopleRoutes(api, db);
+  addSiteRoutes(api, db);
 
   // 下面的路由都属于某个账号：先校验 ID、确认账号存在。
   const account = new Hono<{ Variables: { accountId: string } }>();
@@ -99,38 +63,7 @@ export function createApi(db: DB, collector: Collector, profiles: Profiles, auth
     await next();
   });
 
-  /** 全部快照及每次的变化，从新到旧。 */
-  account.get("/snapshots", (c) => c.json(listSnapshots(db, c.get("accountId"))));
-
-  /** 当前列表（分页），默认越靠前越晚关注，sort=oldest 整个倒过来；mutual 是互关，seen 是出现过的所有人
-   *  （可用 past、now 按过去有过的、现在的关系状态筛选，各自满足其一，两者都要满足）。 */
-  account.get("/relations/:list", (c) => {
-    const list = relationListSchema.safeParse(c.req.param("list"));
-    if (!list.success) return fail(c, 400, "bad-request", "列表只能是 follower、following、mutual 或 seen");
-    const page = relationQuerySchema.safeParse(c.req.query());
-    if (!page.success) return fail(c, 400, "bad-request", z.prettifyError(page.error));
-    const { offset, limit, sort, past, now } = page.data;
-    if ((past || now) && list.data !== "seen") return fail(c, 400, "bad-request", "只有 seen 列表能按过去、现在的状态筛选");
-    const id = c.get("accountId");
-    let newest =
-      list.data === "mutual" ? mutualEntries(db, id) : list.data === "seen" ? seenEntries(db, id) : currentEntries(db, id, list.data);
-    if (past || now) {
-      const states = seenStates(db, id);
-      newest = newest.filter((e) => {
-        const s = states.get(e.userId)!;
-        return (!past || past.some((p) => s.past.has(p))) && (!now || now.includes(s.now));
-      });
-    }
-    const all = sort === "oldest" ? newest.toReversed() : newest;
-    return c.json({ total: all.length, offset, items: all.slice(offset, offset + limit) } satisfies RelationPage);
-  });
-
-  /** 某个人和这个账号之间的全部事件。 */
-  account.get("/users/:userId", (c) => {
-    const userId = c.req.param("userId");
-    if (!userIdSchema.safeParse(userId).success) return fail(c, 400, "bad-request", `用户 ID 格式不对：${userId}`);
-    return c.json(userHistory(db, c.get("accountId"), userId));
-  });
+  addFollowAccountRoutes(account, db);
 
   api.route("/accounts/:accountId", account);
   api.route("/collector", collectorRoutes(collector));
@@ -211,6 +144,12 @@ function collectorRoutes(collector: Collector) {
   r.delete("/accounts/:accountId", async (c) => {
     const id = idParam(c, "accountId");
     return id ? handle(c, () => collector.deleteAccount(id)) : fail(c, 400, "bad-request", "账号 ID 格式不对");
+  });
+  r.put("/accounts/:accountId/tracking", async (c) => {
+    const id = idParam(c, "accountId");
+    if (!id) return fail(c, 400, "bad-request", "账号 ID 格式不对");
+    const body = await parseBody(c, trackingBodySchema);
+    return body.ok ? handle(c, () => collector.setTracking(id, body.data.tracking)) : body.res;
   });
   r.put("/accounts/:accountId/auto", async (c) => {
     const id = idParam(c, "accountId");

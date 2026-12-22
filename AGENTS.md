@@ -10,9 +10,10 @@
 
 - `src/web/`：前端（React），只在浏览器里跑。类型检查用 `tsconfig.web.json`（有 DOM，没有 Node 类型）。
   - `App.tsx`：入口，先确认已登录（没登录只显示登录页），再取全站设置、设好时区，然后进外壳。
-  - `shell/`：外壳（照 X 网页版），样式搬自同一作者的 ArchiveX（MIT）的前端，见 `docs/architecture.md`“前端”。`shell.tsx`：布局（左栏、内容区、账号页的右栏）、当前账号、导入归档；`nav.tsx`：导航（左边导航、“追踪账号”按钮和账号切换，手机上的顶栏、底部导航和抽屉）；`trackAccount.tsx`：“追踪一个账号”对话框（按 handle 添加、导入归档，见 `docs/architecture.md`“开始追踪一个账号”）；`routes.tsx`：内容区的路由（wouter）和共用的账号列表；`importArchive.tsx`：读 zip 和导入提示；`collapsingTopbar.ts`：手机上顶栏随滚动收起。
-  - `pages/`：`Login`（登录页，见 `docs/architecture.md`“登录”）、`Overview`（指标、趋势图；最近变化、快照历史在右栏，右栏收起时才放在这里）、`Changes`（全部变化，可筛选，可限定日期范围或两次快照之间）、`Relations`（列表：关注者、正在关注、互关三个 tab）、`User`（某个人的关注、取关记录）、`Welcome`（还没有数据时）、`settings/`（设置页：`Settings.tsx` 是页面本身（含时区），自动采集开关在 `autoCollect.tsx`，采集账号的列表在 `logins.tsx`、添加和修改的对话框在 `addLoginDialog.tsx`、`loginDialogs.tsx`，“不再追踪”的确认在 `deleteAccountDialog.tsx`，几处共用的输入框、下拉选择、对话框外壳和提示在 `parts.tsx`，版本和网页上的更新在 `update.tsx`；见 `docs/architecture.md`“以后的数据源”；退出登录）、`Tasks`（任务中心：每次采集的进度和结果）。
+  - `shell/`：外壳（照 X 网页版），样式搬自同一作者的 ArchiveX（MIT）的前端，见 `docs/architecture.md`“前端”。`shell.tsx`：布局（左栏、内容区、账号页的右栏）、导入归档；`nav.tsx`：全站的导航（左边导航、“追踪账号”按钮、退出登录，手机上的顶栏、底部导航和抽屉）；`trackAccount.tsx`：“追踪一个账号”对话框（按 handle 添加、导入归档，见 `docs/architecture.md`“开始追踪一个账号”）；`routes.tsx`：内容区的路由（wouter）；`accountsContext.ts`：共用的账号列表；`importArchive.tsx`：读 zip 和导入提示；`collapsingTopbar.ts`：手机上顶栏随滚动收起。
+  - `pages/`：`Login`（登录页，见 `docs/architecture.md`“登录”）、`Accounts`（被追踪账号的列表，停止追踪的单独一组）、`Notifications`（全站有变化的快照）、`Search`（搜本地的人）、`Stats`（整站的数据）、`Overview`（指标、趋势图；最近变化、快照历史在右栏，右栏收起时才放在这里）、`Changes`（全部变化，可筛选，可限定日期范围或两次快照之间）、`Relations`（列表：关注者、正在关注、互关三个 tab）、`Person`（任何人的详情页，仿 X 主页：资料和全站的事件）、`Welcome`（还没有数据时）、`settings/`（设置页：`Settings.tsx` 是页面本身（含时区），自动采集开关在 `autoCollect.tsx`，采集账号的列表在 `logins.tsx`、添加和修改的对话框在 `addLoginDialog.tsx`、`loginDialogs.tsx`，“停止追踪”的确认在 `untrackDialog.tsx`，几处共用的输入框、下拉选择、对话框外壳和提示在 `parts.tsx`，版本和网页上的更新在 `update.tsx`；见 `docs/architecture.md`“以后的数据源”）、`Tasks`（任务中心：每次采集的进度和结果）。
   - `updateNotice.tsx`：有新版本时的提示：更新状态的 context（设置页的“版本”也用它）、第一次打开网站时的弹窗、标题栏右边的“有新版本”，见 `docs/install.md`“更新与回退”。
+  - `errorBoundary.tsx`：渲染出错时的兜底（内容区、右栏、最外层各一处），见 `docs/architecture.md`“前端”。
   - `aside.tsx`：账号页的右栏（最近变化、快照历史两张卡片；快照历史的时间轴 `SnapshotTimeline` 概览页在右栏收起时也用），布局见 `docs/architecture.md`“前端”。
   - `profiles.tsx`：资料（名字、头像、简介、认证标记）的前端缓存和 `useProfile`、`UserAvatar`、`ProfileBio`，见 `docs/architecture.md`“名字、头像等资料”。
   - `logo.tsx`：标志（左上角、登录页）；`logoShape.ts`：标志的形状，按文件开头的粗细常量算出，favicon（`vite.config.ts`）和 README 的横幅（`docs/images/banner-{light,dark}.svg`，`logoShape.test.ts` 核对，改了形状后按它的提示重写）也由它生成，见 `docs/architecture.md`“前端”。
@@ -21,19 +22,24 @@
   - `charts.tsx`：图表（recharts）；`segments.ts`：图表按时间分段（快照区间合并成段、趋势取每段最后一点）和快照历史折叠没有变化的快照，纯函数，有测试（类型检查走 `tsconfig.node.json`），见 `docs/architecture.md`“多个数据源混用”；`changes.ts`：把每次快照的变化摊平成列表的行，以及“最近变化”取哪几条；`components.tsx`：共用组件（标题栏、指标格、区块、筛选按钮、X 风格的用户行 `UserCell` 和变化列表、分页等）。
   - `api.ts`：访问 `/api` 的唯一入口和 `useApi`，登录、退出，接口返回“没登录”时通知外壳，全站设置的 context（`useSettings`）；`timeZone.ts`：按哪个时区算日子（全站设置里的，不用浏览器的本地时间）：`zoned`、`zonedDay`（`@date-fns/tz` 的 `TZDate`）和带时区的日期格式，见 `docs/architecture.md`“时区”；`format.ts`：时间区间和数字的显示；`history.ts`：给浏览器历史记站内序号（返回箭头据此决定后退还是去默认页）和离开时的滚动位置，以及放在地址里的页面状态（筛选、翻页）。
   - `styles.css`：全部样式，颜色只在 `:root` 定义，图表也从这里读（风格见 `docs/architecture.md`“前端”）。
-- `src/server/`：后端。类型检查用 `tsconfig.server.json`（有 Node 类型，没有 DOM）。分三块：顶层是网页的接口和数据，`commands/` 是 `tidemarx` 的各个命令和它们共用的东西，`worker/` 是和 Python worker 打交道的部分。
+- `src/server/`：后端。类型检查用 `tsconfig.server.json`（有 Node 类型，没有 DOM）。分四块：顶层是网页的接口和各类数据共用的部分，`follows/` 是关注这一类数据，`commands/` 是 `tidemarx` 的各个命令和它们共用的东西，`worker/` 是和 Python worker 打交道的部分。
   - `cli.ts`：`tidemarx` 命令的入口，分发子命令（`commands/` 里各个命令），由家目录得出路径后交给各命令（见 `docs/install.md`“统一的命令”）。留在顶层：打包后是 `dist/server/cli.js`，启动器和 npm 脚本都按这个位置找它。
   - `paths.ts`：家目录（`TIDEMARX_HOME`，默认 `~/.tidemarx`）和其中数据库、worker 数据、socket、日志的位置，只在这里算（见 `docs/install.md`“家目录”）；还有代码的根目录和 worker 用的 Python。留在顶层：`CODE_ROOT` 按这个文件到仓库根目录的层数算，和 `dist/server/` 一样是两层。
   - `app.ts`：所有 `/api` 路由（除登录接口外都要先登录；导入和读取，列表见 `docs/architecture.md`“读取接口”；采集见“以后的数据源”），数据库和采集服务从外面传进来，测试时传内存数据库和假 worker。写请求经过 Hono 的 CSRF 中间件。
-  - `store.ts`：读写事件：`currentList`（从事件算出当前列表）、`importSnapshot`（比对、写入、核对，在一个事务里完成），以及读取接口用的查询（快照时间线、账号汇总、单人历史）。`previewSnapshot` 是只比对不写入的导入（试跑用，同一条代码路径，算完回滚）。`importOrCheck` 是浏览器上传归档的入口：比最新快照新就导入，更早的交给 `checkSnapshot` 只核对。
+  - `accounts.ts`：追踪哪些账号、什么时候停止的（各类数据共用）；`handles.ts`：handle 的观察记录，现在的和曾用的 handle 都只从这里得出（见 `docs/architecture.md`“handle 是观察记录”）；`accountSummary.ts`：`GET /api/accounts`，把各类的概况拼到一起；`people.ts`：`/api/users/:id` 和搜人，一个人在全站的数据（不限于被追踪的账号），同样在这里拼；`site.ts`：整站的统计和通知。
+  - `follows/`：关注这一类数据，和以后的帖子并列（`docs/modules.md`）；各类之间不互相引用，要放在一起的在顶层拼。
+    - `store.ts`：读写事件：`currentList`（从事件算出当前列表）、`importSnapshot`（比对、写入、核对，在一个事务里完成），以及读取接口用的查询（快照时间线、账号的关注概况）。`previewSnapshot` 是只比对不写入的导入（试跑用，同一条代码路径，算完回滚）。`importOrCheck` 是浏览器上传归档的入口：比最新快照新就导入，更早的交给 `checkSnapshot` 只核对。
+    - `collect.ts`：关注的自动采集：试跑、确认、定时采集、人数核对。`routes.ts`：导入、快照、列表的接口。
+    - `timeline.ts`：一个人在全站的关注、取关：两个被追踪账号各记了一次的，读取时合成一条（规则见 `docs/architecture.md`“读取接口”）。
+    - `diff.ts`：比对算法，纯函数（规则见 `docs/architecture.md`“比对算法”）。
   - `auth.ts`：登录：密码哈希（scrypt）、会话、登录失败限速、`/api/auth/*` 路由和其余接口前的检查（见 `docs/architecture.md`“登录”）。
-  - `profiles.ts`：资料：存采集顺带拿到的资料，缺的排队交给 worker 逐个查（去重、限制重查）。
+  - `profiles.ts`：资料：存采集顺带拿到的资料（按新旧和完整程度合并），缺的排队交给 worker 逐个查（去重、限制重查）。
   - `settings.ts`：全站设置（现在只有时区，没设过跟着服务器），见 `docs/architecture.md`“时区”。
   - `updates.ts`：网页上的更新：查 GitHub 上最新的正式版、运行 `install.sh --no-restart`、装好后退出让后台服务拉起新版本（见 `docs/install.md`“更新与回退”）。
-  - `collector.ts`：自动采集：开关、试跑、确认、定时采集，采集账号的增删（转给 worker）。
-  - `diff.ts`：比对算法，纯函数（规则见 `docs/architecture.md`“比对算法”）。
+  - `collector.ts`：采集的入口：采集账号的增删（转给 worker）、按 handle 添加账号、定时器、任务中心，把各类的采集器拼起来。`collecting.ts`：各类共用的开关、采集记录和 `DATA_KINDS`；`poolQueue.ts`：小号池的排队（按急缓）；`schedule.ts`：下次采集时间。
   - `db.ts`：打开 SQLite。空库按 `schema.sql` 新建并记下数据版本和结构哈希；已有的库版本更旧时，只有 `start` 会按迁移链升级（其他命令拒绝），版本更新或结构对不上就拒绝打开（规则见 `docs/architecture.md`“数据库版本”）。
   - `migrations/`：数据版本和迁移（`docs/data-versioning.md`）。`chain.ts`：迁移链（已发布的版本和开发中的 `next`；文件末尾那一段由发布脚本生成，不要手改）、每对相邻版本之间的步骤、版本标签（开发版 `<上一版>+next`）和排序；`migrate.ts`：升级前用 `VACUUM INTO` 备份 `data/` 里的每个库，在一个事务里跑完步骤并写入新版本；`steps/`：各个步骤（只写 SQL，不引用会继续变的代码）；`schemas/<版本>/`：每个已发布版本冻结的两份表结构（`prepare` 时复制，之后不改）；`fixtures/<版本>/`：每个已发布版本的数据夹具（在 tag 上生成，冻结），`fixtures.test.ts` 把它们升级到当前版本并核对（哪些版本应该已经有夹具由 `fixtureVersions.ts` 决定，发布脚本的 `check` 也用它），生成和核对的代码在 `testing/fixture.ts`（worker 那半在 `collector/tests/test_fixture.py`）。
+  - `http.ts`：各处路由共用的错误响应、请求体解析和分页参数。
   - `unixHttp.ts`：经 Unix socket 发 HTTP 请求（worker 和控制 socket 共用）。
   - `commands/`：
     - `start.ts`：`tidemarx start`，读环境变量（`PORT`、`HOST`）、占住控制 socket、打开数据库、带起 worker、启动 HTTP 服务和每分钟一次的定时采集（worker 就绪时才采）；生产模式下同时提供 `dist/web` 的页面。
@@ -125,7 +131,7 @@ npm run test:worker                       # 只跑 worker
 ```
 
 - 加 npm 依赖用开发环境里的 npm（`npm i <包>@<确切版本>`），不用 `npx npm@...` 之类别的版本，免得锁文件格式来回变。服务端运行时要用的放 `dependencies`，其余（前端的库、构建和测试工具）放 `devDependencies`；有安装脚本的包要在 `allowScripts` 里明确决定（`npm install-scripts ls`，见 `docs/install.md`“发布物”）。
-- 做试验换一个临时家目录，不动 `.dev/home`（里面可能有真实的 cookie）：`TIDEMARX_HOME=.local/try/<名字> npm run dev`，数据库、worker 数据、socket 都跟着换。用假 cookie 调添加接口也会真的请求 X，别随手试。
+- **非特殊情况不碰 `.dev/home` 的数据**（里面可能有真实的 cookie；只读地打开、用它起服务也算碰，服务会定时采集、升级数据库）。测试、试验、看界面效果都新建一个临时家目录：`TIDEMARX_HOME=.local/try/<名字> npm run dev`，数据库、worker 数据、socket 都跟着换，数据用合成的。确实只有开发数据才能验证时，先说明理由，用户同意了再动。用假 cookie 调添加接口也会真的请求 X，别随手试。
 - 端口被占（本机可能一直开着一个 `npm run dev`）时不要按端口杀进程，换端口、换家目录单独起：`TIDEMARX_HOME=.local/try/<名字> PORT=8797 npm run tidemarx -- start`（同样带起 worker；同一个家目录已经有服务在运行时会拒绝启动），结束时只杀自己起的进程（按 PID，不按端口）。不要直接 `npx tsx src/server/cli.ts`：绕过了 npm 脚本开头的检查，没 source 过 `dev-env.sh` 时会用错 Node，并在 `~/.tidemarx` 建库（发生过一次）。
 - 直接调 worker：`curl --unix-socket "$TIDEMARX_HOME/run/worker.sock" http://worker/health`（主机名随便写，worker 不看）。worker 不单独启动；结束 Node 时 worker 跟着退出（Node 被 `kill -9` 也一样）。
 - worker 的依赖由 `npm run dev`、`server`、`start` 开头的 `uv sync --frozen` 对齐 `uv.lock`；worker 直接用 `collector/.venv` 的 Python 启动，不经过 `uv run`。
@@ -143,7 +149,7 @@ npm run test:worker                       # 只跑 worker
   - 改 `collector/`：`npm run test:worker`，改了协议（`collector/contract/`、`protocol.py`、`worker.ts`）还要跑 `npx vitest run src/server`
   - 只改 `src/web/`：`npm run typecheck`，必要时起开发服务器看一眼
   - 收尾或提交前：`npm run check`
-- 可以直接做、不用先问：安装依赖，跑开发服务器，在 `.local/` 下建临时数据库做试验。
+- 可以直接做、不用先问：安装依赖，在 `.local/try/<名字>` 下新建临时家目录，用它跑开发服务器、做试验。
 - 必须由用户决定：动 `.dev/home/`（开发数据，可能有真实 cookie）或任何已安装实例的真实数据（`~/.tidemarx`），部署或重启已安装的服务，改 Cloudflare Tunnel 或 Access 的设置，提交和推送。
 
 ## 平台与运行环境

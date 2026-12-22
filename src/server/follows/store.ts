@@ -1,18 +1,20 @@
 import type {
   AccountSummary,
+  FollowNotice,
   ImportResult,
   KindChanges,
   KindCheck,
   RelationEntry,
   RelationState,
+  SiteStats,
   SnapshotChanges,
   SnapshotCheck,
   SnapshotSource,
-  UserEvent,
-  UserHistory,
-} from "../shared/api";
-import type { RelationKind, Snapshot } from "../shared/snapshot";
-import type { DB } from "./db";
+} from "../../shared/api";
+import type { RelationKind, Snapshot } from "../../shared/snapshot";
+import { saveAccount, setStoppedAt } from "../accounts";
+import type { DB } from "../db";
+import { observePerson } from "../profiles";
 import { diffLists, type ListDiff } from "./diff";
 
 /**
@@ -25,10 +27,10 @@ export function currentEntries(db: DB, accountId: string, kind: RelationKind, un
       `SELECT user_id, not_before, not_after FROM (
          SELECT user_id, type, seq, not_before, not_after,
                 ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY seq DESC) AS rn
-         FROM events
+         FROM follow_events
          WHERE account_id = @account AND kind = @kind AND (
            @until IS NULL
-           OR snapshot_id IN (SELECT snapshot_id FROM snapshots WHERE account_id = @account AND taken_at <= @until)
+           OR snapshot_id IN (SELECT snapshot_id FROM follow_snapshots WHERE account_id = @account AND taken_at <= @until)
            OR (snapshot_id IS NULL AND not_after <= @until)
          )
        ) WHERE rn = 1 AND type = 'follow'
@@ -63,7 +65,7 @@ export function seenEntries(db: DB, accountId: string): RelationEntry[] {
       `SELECT user_id, not_before, not_after FROM (
          SELECT user_id, seq, not_before, not_after,
                 ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY seq) AS rn
-         FROM events WHERE account_id = ?
+         FROM follow_events WHERE account_id = ?
        ) WHERE rn = 1
        ORDER BY seq DESC`,
     )
@@ -86,7 +88,7 @@ const stateOf = (s: Record<RelationKind, boolean>): RelationState =>
  */
 export function seenStates(db: DB, accountId: string): Map<string, SeenState> {
   const events = db
-    .prepare("SELECT snapshot_id, kind, user_id, type FROM events WHERE account_id = ? ORDER BY seq")
+    .prepare("SELECT snapshot_id, kind, user_id, type FROM follow_events WHERE account_id = ? ORDER BY seq")
     .all(accountId) as { snapshot_id: number | null; kind: RelationKind; user_id: string; type: "follow" | "unfollow" }[];
   const current = new Map<string, Record<RelationKind, boolean>>();
   const result = new Map<string, SeenState>();
@@ -147,7 +149,7 @@ export function importSnapshot(db: DB, snapshot: Snapshot, source: SnapshotSourc
   return db.transaction((): SnapshotChanges => {
     const previousTakenAt =
       (db
-        .prepare("SELECT MAX(taken_at) FROM snapshots WHERE account_id = ?")
+        .prepare("SELECT MAX(taken_at) FROM follow_snapshots WHERE account_id = ?")
         .pluck()
         .get(accountId) as string | null) ?? null;
     if (previousTakenAt !== null && takenAt <= previousTakenAt) {
@@ -159,19 +161,18 @@ export function importSnapshot(db: DB, snapshot: Snapshot, source: SnapshotSourc
     const diffs = {} as Record<RelationKind, ListDiff>;
     for (const kind of KINDS) diffs[kind] = diffLists(currentList(db, accountId, kind), listOf(snapshot, kind));
 
-    db.prepare(
-      `INSERT INTO accounts (account_id, username, display_name) VALUES (?, ?, ?)
-       ON CONFLICT (account_id) DO UPDATE SET username = excluded.username, display_name = excluded.display_name`,
-    ).run(accountId, snapshot.account.username, snapshot.account.displayName);
+    const importedAt = new Date().toISOString();
+    saveAccount(db, accountId, importedAt);
+    observePerson(db, snapshot.account, takenAt);
 
     const snapshotId = Number(
       db
-        .prepare("INSERT INTO snapshots (account_id, source, taken_at, imported_at) VALUES (?, ?, ?, ?)")
-        .run(accountId, source, takenAt, new Date().toISOString()).lastInsertRowid,
+        .prepare("INSERT INTO follow_snapshots (account_id, source, taken_at, imported_at) VALUES (?, ?, ?, ?)")
+        .run(accountId, source, takenAt, importedAt).lastInsertRowid,
     );
 
     const insertEvent = db.prepare(
-      `INSERT INTO events (account_id, kind, user_id, type, not_before, not_after, snapshot_id)
+      `INSERT INTO follow_events (account_id, kind, user_id, type, not_before, not_after, snapshot_id)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
     );
     for (const kind of KINDS) {
@@ -197,14 +198,23 @@ export function importSnapshot(db: DB, snapshot: Snapshot, source: SnapshotSourc
 
 /**
  * 浏览器上传的归档：比最新快照新就照常导入；更早的（开了频繁采集后，归档下载下来时总比最新的采集早）
- * 只拿来核对，不写事件。见 docs/architecture.md「多个数据源混用」。
+ * 只拿来核对，不写事件，但记下账号当时的 handle。停止追踪的账号导入了新归档，就是又开始追踪。
+ * 见 docs/architecture.md「多个数据源混用」。
  */
 export function importOrCheck(db: DB, snapshot: Snapshot, source: SnapshotSource): ImportResult {
   const accountId = snapshot.account.id;
   const takenAt = iso(snapshot.takenAt);
-  const latest = db.prepare("SELECT MAX(taken_at) FROM snapshots WHERE account_id = ?").pluck().get(accountId) as string | null;
-  if (latest === null || takenAt > latest) return { outcome: "imported", changes: importSnapshot(db, snapshot, source) };
-  return { outcome: "checked", check: checkSnapshot(db, snapshot) };
+  const latest = db.prepare("SELECT MAX(taken_at) FROM follow_snapshots WHERE account_id = ?").pluck().get(accountId) as string | null;
+  return db.transaction((): ImportResult => {
+    if (latest === null || takenAt > latest) {
+      const changes = importSnapshot(db, snapshot, source);
+      setStoppedAt(db, accountId, null);
+      return { outcome: "imported", changes };
+    }
+    const check = checkSnapshot(db, snapshot);
+    observePerson(db, snapshot.account, takenAt);
+    return { outcome: "checked", check };
+  })();
 }
 
 /**
@@ -218,7 +228,7 @@ export function checkSnapshot(db: DB, snapshot: Snapshot): SnapshotCheck {
   const at = (op: "<" | ">" | "=") =>
     db
       .prepare(
-        `SELECT snapshot_id AS id, taken_at AS takenAt FROM snapshots WHERE account_id = ? AND taken_at ${op} ?
+        `SELECT snapshot_id AS id, taken_at AS takenAt FROM follow_snapshots WHERE account_id = ? AND taken_at ${op} ?
          ORDER BY taken_at ${op === ">" ? "ASC" : "DESC"} LIMIT 1`,
       )
       .get(accountId, takenAt) as { id: number; takenAt: string } | undefined;
@@ -231,7 +241,7 @@ export function checkSnapshot(db: DB, snapshot: Snapshot): SnapshotCheck {
   }
 
   const changedRows = db
-    .prepare("SELECT DISTINCT kind, user_id FROM events WHERE snapshot_id = ?")
+    .prepare("SELECT DISTINCT kind, user_id FROM follow_events WHERE snapshot_id = ?")
     .all(next.id) as { kind: RelationKind; user_id: string }[];
   const check = (kind: RelationKind): KindCheck => {
     const changed = new Set(changedRows.filter((r) => r.kind === kind).map((r) => r.user_id));
@@ -304,14 +314,14 @@ function snapshotRows(db: DB, accountId: string): SnapshotRow[] {
          SELECT snapshot_id,
                 SUM(IIF(kind = 'follower', IIF(type = 'follow', 1, -1), 0)) AS follower_net,
                 SUM(IIF(kind = 'following', IIF(type = 'follow', 1, -1), 0)) AS following_net
-         FROM events WHERE account_id = @account AND snapshot_id IS NOT NULL
+         FROM follow_events WHERE account_id = @account AND snapshot_id IS NOT NULL
          GROUP BY snapshot_id
        )
        SELECT s.snapshot_id, s.source, s.taken_at,
               LAG(s.taken_at) OVER (ORDER BY s.taken_at) AS previous_taken_at,
               SUM(COALESCE(n.follower_net, 0)) OVER w AS follower_total,
               SUM(COALESCE(n.following_net, 0)) OVER w AS following_total
-       FROM snapshots s LEFT JOIN net n USING (snapshot_id)
+       FROM follow_snapshots s LEFT JOIN net n USING (snapshot_id)
        WHERE s.account_id = @account
        WINDOW w AS (ORDER BY s.taken_at ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)
        ORDER BY s.taken_at DESC`,
@@ -342,9 +352,9 @@ function withChanges(db: DB, accountId: string, rows: SnapshotRow[]): SnapshotCh
   const events = db
     .prepare(
       `SELECT e.snapshot_id, e.kind, e.user_id, e.type,
-              EXISTS (SELECT 1 FROM events p
+              EXISTS (SELECT 1 FROM follow_events p
                       WHERE p.account_id = e.account_id AND p.kind = e.kind AND p.user_id = e.user_id AND p.seq < e.seq) AS seen
-       FROM events e
+       FROM follow_events e
        WHERE e.account_id = ? AND e.snapshot_id IN (SELECT value FROM json_each(?))
        ORDER BY e.seq`,
     )
@@ -376,9 +386,9 @@ const OTHER: Record<RelationKind, RelationKind> = { follower: "following", follo
 function markMutual(db: DB, accountId: string, byId: Map<number, SnapshotChanges>) {
   const events = db
     .prepare(
-      `SELECT snapshot_id, kind, user_id, type FROM events
+      `SELECT snapshot_id, kind, user_id, type FROM follow_events
        WHERE account_id = @account AND user_id IN (
-         SELECT user_id FROM events WHERE account_id = @account AND snapshot_id IN (SELECT value FROM json_each(@ids))
+         SELECT user_id FROM follow_events WHERE account_id = @account AND snapshot_id IN (SELECT value FROM json_each(@ids))
        )
        ORDER BY seq`,
     )
@@ -425,59 +435,57 @@ export function snapshotChanges(db: DB, accountId: string, snapshotId: number): 
   return withChanges(db, accountId, rows)[0];
 }
 
-/** 被追踪的账号，人数取自最近一次快照。 */
-export function listAccounts(db: DB): AccountSummary[] {
-  const accounts = db
-    .prepare("SELECT account_id, username, display_name FROM accounts ORDER BY username")
-    .all() as { account_id: string; username: string; display_name: string }[];
-  return accounts.map((a) => {
-    const rows = snapshotRows(db, a.account_id);
-    const latest = rows[0];
-    return {
-      id: a.account_id,
-      username: a.username,
-      displayName: a.display_name,
-      snapshots: rows.length,
-      lastTakenAt: latest?.taken_at ?? null,
-      followers: latest?.follower_total ?? 0,
-      following: latest?.following_total ?? 0,
-    };
-  });
+/** 账号的关注概况：几次快照、最近一次的时间和人数。还没有快照时是 0 次。 */
+export function followSummary(db: DB, accountId: string): Pick<AccountSummary, "snapshots" | "lastTakenAt" | "followers" | "following"> {
+  const rows = snapshotRows(db, accountId);
+  const latest = rows[0];
+  return { snapshots: rows.length, lastTakenAt: latest?.taken_at ?? null, followers: latest?.follower_total ?? 0, following: latest?.following_total ?? 0 };
 }
 
-/** 开始追踪一个账号（还没有快照：第一次采集或导入的归档作为基线）。调用方先确认它还没在追踪。 */
-export function addAccount(db: DB, account: { id: string; username: string; displayName: string }): void {
-  db.prepare("INSERT INTO accounts (account_id, username, display_name) VALUES (?, ?, ?)").run(account.id, account.username, account.displayName);
+export function hasSnapshots(db: DB, accountId: string): boolean {
+  return db.prepare("SELECT 1 FROM follow_snapshots WHERE account_id = ? LIMIT 1").get(accountId) !== undefined;
 }
 
-/** 删掉一个还没有快照的账号（有快照时什么都不删，返回 false）。它的采集记录由调用方先删。 */
-export function deleteEmptyAccount(db: DB, accountId: string): boolean {
-  const hasSnapshots = db.prepare("SELECT 1 FROM snapshots WHERE account_id = ? LIMIT 1").get(accountId) !== undefined;
-  if (hasSnapshots) return false;
-  return db.prepare("DELETE FROM accounts WHERE account_id = ?").run(accountId).changes > 0;
+/** 全部账号一共有几次快照（/api/health 用）。 */
+export const countSnapshots = (db: DB) => db.prepare("SELECT COUNT(*) FROM follow_snapshots").pluck().get() as number;
+
+/** 全站的关注数据有多少（统计页）。变化不含基线；两个被追踪账号各记了一次的算两条，和各账号的变化页对得上。 */
+export function followStats(db: DB): SiteStats["follows"] {
+  return db
+    .prepare(
+      `SELECT (SELECT COUNT(DISTINCT account_id) FROM follow_snapshots) AS accounts,
+              (SELECT COUNT(*) FROM follow_snapshots) AS snapshots,
+              (SELECT COUNT(DISTINCT user_id) FROM follow_events) AS people,
+              COUNT(*) FILTER (WHERE type = 'follow') AS followed,
+              COUNT(*) FILTER (WHERE type = 'unfollow') AS unfollowed
+       FROM follow_events WHERE not_before IS NOT NULL`,
+    )
+    .get() as SiteStats["follows"];
 }
 
-export function accountExists(db: DB, accountId: string): boolean {
-  return db.prepare("SELECT 1 FROM accounts WHERE account_id = ?").get(accountId) !== undefined;
-}
-
-/** 某个人和账号之间的全部事件，从早到晚。 */
-export function userHistory(db: DB, accountId: string, userId: string): UserHistory {
+/**
+ * 全站有变化的快照，从新到旧，每次一条，只给人数（通知页）。基线不算；人数取自事件，和变化页同一份数据。
+ */
+export function followNotices(db: DB): FollowNotice[] {
+  const count = (kind: RelationKind, type: "follow" | "unfollow") => `COUNT(*) FILTER (WHERE e.kind = '${kind}' AND e.type = '${type}')`;
   const rows = db
     .prepare(
-      `SELECT kind, type, not_before, not_after, snapshot_id FROM events
-       WHERE account_id = ? AND user_id = ? ORDER BY seq`,
+      `SELECT s.account_id AS accountId, s.snapshot_id AS snapshotId, s.previousSnapshotId, s.taken_at AS takenAt, s.previousTakenAt,
+              ${count("follower", "follow")} AS followerUp, ${count("follower", "unfollow")} AS followerDown,
+              ${count("following", "follow")} AS followingUp, ${count("following", "unfollow")} AS followingDown
+       FROM follow_events e JOIN (
+         SELECT snapshot_id, account_id, taken_at,
+                LAG(snapshot_id) OVER w AS previousSnapshotId, LAG(taken_at) OVER w AS previousTakenAt
+         FROM follow_snapshots WINDOW w AS (PARTITION BY account_id ORDER BY taken_at)
+       ) s ON s.snapshot_id = e.snapshot_id
+       WHERE e.not_before IS NOT NULL AND s.previousSnapshotId IS NOT NULL
+       GROUP BY s.snapshot_id ORDER BY s.taken_at DESC, s.snapshot_id DESC`,
     )
-    .all(accountId, userId) as {
-    kind: RelationKind;
-    type: UserEvent["type"];
-    not_before: string | null;
-    not_after: string;
-    snapshot_id: number | null;
-  }[];
-  const history: UserHistory = { userId, follower: [], following: [] };
-  for (const r of rows) {
-    history[r.kind].push({ type: r.type, notBefore: r.not_before, notAfter: r.not_after, snapshotId: r.snapshot_id });
-  }
-  return history;
+    .all() as (Omit<FollowNotice, "kind" | "follower" | "following"> & Record<"followerUp" | "followerDown" | "followingUp" | "followingDown", number>)[];
+  return rows.map(({ followerUp, followerDown, followingUp, followingDown, ...r }) => ({
+    kind: "follow-changes",
+    ...r,
+    follower: { gained: followerUp, lost: followerDown },
+    following: { gained: followingUp, lost: followingDown },
+  }));
 }
