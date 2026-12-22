@@ -1,7 +1,7 @@
 import type { Step } from "../chain";
 
 /**
- * 0.1.2 → 开发中的下一版（next）。
+ * 0.1.2 → 0.2.0-rc1。
  * - 网页的库：关注变成几类数据之一（docs/modules.md），数据本身不变：
  *   - snapshots、events 改名 follow_snapshots、follow_events，索引跟着改名。
  *   - auto_collect、collect_runs 加 kind，已有的行都是 'follows'；auto_collect 的主键变成 (account_id, kind)。
@@ -18,7 +18,7 @@ import type { Step } from "../chain";
  * 改 worker.db 时先看 hasWorker，表名前加 worker.。上面的清单跟着改，发布说明和下一个读代码的人都看它。
  */
 export const step: Step = {
-  from: "0.1.2", to: "next",
+  from: "0.1.2", to: "0.2.0-rc1",
   up: ({ db }) => {
     // 迁移期间外键是关着的（migrate.ts）。改表名时别的表对它的引用由 SQLite 一起改；索引名改不了，删掉重建。
     db.exec(`
