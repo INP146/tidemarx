@@ -130,7 +130,7 @@ npm run test:worker                       # 只跑 worker
 ```
 
 - 加 npm 依赖用开发环境里的 npm（`npm i <包>@<确切版本>`），不用 `npx npm@...` 之类别的版本，免得锁文件格式来回变。服务端运行时要用的放 `dependencies`，其余（前端的库、构建和测试工具）放 `devDependencies`；有安装脚本的包要在 `allowScripts` 里明确决定（`npm install-scripts ls`，见 `docs/install.md`“发布物”）。
-- 做试验换一个临时家目录，不动 `.dev/home`（里面可能有真实的 cookie）：`TIDEMARX_HOME=.local/try/<名字> npm run dev`，数据库、worker 数据、socket 都跟着换。用假 cookie 调添加接口也会真的请求 X，别随手试。
+- **非特殊情况不碰 `.dev/home` 的数据**（里面可能有真实的 cookie；只读地打开、用它起服务也算碰，服务会定时采集、升级数据库）。测试、试验、看界面效果都新建一个临时家目录：`TIDEMARX_HOME=.local/try/<名字> npm run dev`，数据库、worker 数据、socket 都跟着换，数据用合成的。确实只有开发数据才能验证时，先说明理由，用户同意了再动。用假 cookie 调添加接口也会真的请求 X，别随手试。
 - 端口被占（本机可能一直开着一个 `npm run dev`）时不要按端口杀进程，换端口、换家目录单独起：`TIDEMARX_HOME=.local/try/<名字> PORT=8797 npm run tidemarx -- start`（同样带起 worker；同一个家目录已经有服务在运行时会拒绝启动），结束时只杀自己起的进程（按 PID，不按端口）。不要直接 `npx tsx src/server/cli.ts`：绕过了 npm 脚本开头的检查，没 source 过 `dev-env.sh` 时会用错 Node，并在 `~/.tidemarx` 建库（发生过一次）。
 - 直接调 worker：`curl --unix-socket "$TIDEMARX_HOME/run/worker.sock" http://worker/health`（主机名随便写，worker 不看）。worker 不单独启动；结束 Node 时 worker 跟着退出（Node 被 `kill -9` 也一样）。
 - worker 的依赖由 `npm run dev`、`server`、`start` 开头的 `uv sync --frozen` 对齐 `uv.lock`；worker 直接用 `collector/.venv` 的 Python 启动，不经过 `uv run`。
@@ -148,7 +148,7 @@ npm run test:worker                       # 只跑 worker
   - 改 `collector/`：`npm run test:worker`，改了协议（`collector/contract/`、`protocol.py`、`worker.ts`）还要跑 `npx vitest run src/server`
   - 只改 `src/web/`：`npm run typecheck`，必要时起开发服务器看一眼
   - 收尾或提交前：`npm run check`
-- 可以直接做、不用先问：安装依赖，跑开发服务器，在 `.local/` 下建临时数据库做试验。
+- 可以直接做、不用先问：安装依赖，在 `.local/try/<名字>` 下新建临时家目录，用它跑开发服务器、做试验。
 - 必须由用户决定：动 `.dev/home/`（开发数据，可能有真实 cookie）或任何已安装实例的真实数据（`~/.tidemarx`），部署或重启已安装的服务，改 Cloudflare Tunnel 或 Access 的设置，提交和推送。
 
 ## 平台与运行环境
