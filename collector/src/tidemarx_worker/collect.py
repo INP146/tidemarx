@@ -187,6 +187,14 @@ def to_profile(u: Any) -> Profile:
         description=u.rawDescription or "",
         description_links=bio_links(u.rawDescription or "", u.descriptionLinks or []),
         verified=verified_kind(u),
+        banner_url=u.profileBannerUrl or None,
+        location=u.location or "",
+        # X 没给注册时间时 twscrape 填 1970 年，当作不知道。
+        joined_at=u.created if u.created.year > 1970 else None,
+        # 只是显示用的数字：X 万一给出负数，不能让整次采集因此失败。
+        followers_count=max(u.followersCount, 0),
+        following_count=max(u.friendsCount, 0),
+        posts_count=max(u.statusesCount, 0),
     )
 
 

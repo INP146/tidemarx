@@ -40,7 +40,7 @@ function fetched(takenAt: string, followers: string[], following: string[], coun
     account: { id: ME, username: "me", displayName: "Me", followersCount: counts?.followers ?? followers.length, friendsCount: counts?.friends ?? following.length },
     followers,
     following,
-    profiles: [{ id: ME, username: "me", displayName: "Me", avatarUrl: null, protected: false, description: "", descriptionLinks: [], verified: null }],
+    profiles: [{ id: ME, username: "me", displayName: "Me", avatarUrl: null, protected: false, description: "", descriptionLinks: [], verified: null, bannerUrl: null, location: "", joinedAt: null, followersCount: 0, followingCount: 0, postsCount: 0 }],
   };
 }
 
@@ -337,7 +337,7 @@ describe("profiles from collection", () => {
   it("stores everyone's profile even when the list is not written", async () => {
     worker.logins = [selfLogin(ME, "me")];
     const r = fetched("2026-02-01T00:00:00.000Z", ["3"], ["5"], { followers: 300 });
-    r.profiles.push({ id: "3", username: "three", displayName: "Three", avatarUrl: null, protected: true, description: "bio", descriptionLinks: [], verified: "business" });
+    r.profiles.push({ id: "3", username: "three", displayName: "Three", avatarUrl: null, protected: true, description: "bio", descriptionLinks: [], verified: "business", bannerUrl: null, location: "", joinedAt: null, followersCount: 0, followingCount: 0, postsCount: 0 });
     worker.collectFor.set(ME, r);
     await enable();
     await collector.settled();
@@ -550,7 +550,7 @@ describe("a steady gap to the profile counts", () => {
 
 describe("tracking a public account by handle", () => {
   const SOMEONE = "1800000000000000001";
-  const someone = { id: SOMEONE, username: "Someone", displayName: "Someone", avatarUrl: null, protected: false, description: "bio", descriptionLinks: [], verified: null };
+  const someone = { id: SOMEONE, username: "Someone", displayName: "Someone", avatarUrl: null, protected: false, description: "bio", descriptionLinks: [], verified: null, bannerUrl: null, location: "", joinedAt: null, followersCount: 0, followingCount: 0, postsCount: 0 };
   const theirList = (takenAt: string, followers: string[], following: string[]): CollectResult => ({
     ...fetched(takenAt, followers, following),
     account: { id: SOMEONE, username: "Someone", displayName: "Someone", followersCount: followers.length, friendsCount: following.length },

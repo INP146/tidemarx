@@ -6,6 +6,8 @@ import type { Step } from "../chain";
  *   - snapshots、events 改名 follow_snapshots、follow_events，索引跟着改名。
  *   - auto_collect、collect_runs 加 kind，已有的行都是 'follows'；auto_collect 的主键变成 (account_id, kind)。
  *   - collect_runs 里关注专用的三列（result、snapshot、snapshot_id）搬到 follow_runs，每次采集一行。
+ *   - follow_events 加以 user_id 开头的索引，查一个人在全站的事件用。
+ *   - profiles 加横幅、所在地、注册时间和三个数字；已有的行是空的，下次采集或打开详情页时补上。
  * - worker.db：没有变化。
  *
  * 这一版改了表结构（schema.sql 或 collector/src/tidemarx_worker/schema.sql）就在这里写怎么把 0.1.2 的数据改过来：
@@ -23,6 +25,14 @@ export const step: Step = {
       DROP INDEX events_by_time;
       CREATE INDEX follow_events_by_user ON follow_events (account_id, kind, user_id, seq);
       CREATE INDEX follow_events_by_time ON follow_events (account_id, not_after);
+      CREATE INDEX follow_events_by_person ON follow_events (user_id);
+
+      ALTER TABLE profiles ADD COLUMN banner_url TEXT;
+      ALTER TABLE profiles ADD COLUMN location TEXT;
+      ALTER TABLE profiles ADD COLUMN joined_at TEXT;
+      ALTER TABLE profiles ADD COLUMN followers_count INTEGER;
+      ALTER TABLE profiles ADD COLUMN following_count INTEGER;
+      ALTER TABLE profiles ADD COLUMN posts_count INTEGER;
 
       ALTER TABLE auto_collect RENAME TO old_auto_collect;
       CREATE TABLE auto_collect (

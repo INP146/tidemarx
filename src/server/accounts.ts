@@ -12,6 +12,10 @@ export function accountExists(db: DB, accountId: string): boolean {
   return db.prepare("SELECT 1 FROM accounts WHERE account_id = ?").get(accountId) !== undefined;
 }
 
+export function getAccount(db: DB, accountId: string): Account | undefined {
+  return db.prepare("SELECT account_id AS id, username, display_name AS displayName FROM accounts WHERE account_id = ?").get(accountId) as Account | undefined;
+}
+
 export function allAccounts(db: DB): Account[] {
   return db.prepare("SELECT account_id AS id, username, display_name AS displayName FROM accounts ORDER BY username").all() as Account[];
 }

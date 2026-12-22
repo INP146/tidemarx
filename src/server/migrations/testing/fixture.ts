@@ -50,6 +50,12 @@ const profile = (id: string, username: string, extra: Partial<WorkerProfile> = {
   description: "",
   descriptionLinks: [],
   verified: null,
+  bannerUrl: `https://pbs.twimg.com/profile_banners/${id}/1700000000`,
+  location: "Fixture City",
+  joinedAt: "2020-01-02T00:00:00Z",
+  followersCount: 12,
+  followingCount: 34,
+  postsCount: 56,
   ...extra,
 });
 

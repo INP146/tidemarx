@@ -201,7 +201,7 @@ describe("collector routes", () => {
   });
 
   it("serves profiles and validates the ID list", async () => {
-    worker.known.set("11", { id: "11", username: "eleven", displayName: "Eleven", avatarUrl: null, protected: false, description: "", descriptionLinks: [], verified: null });
+    worker.known.set("11", { id: "11", username: "eleven", displayName: "Eleven", avatarUrl: null, protected: false, description: "", descriptionLinks: [], verified: null, bannerUrl: null, location: "", joinedAt: null, followersCount: 0, followingCount: 0, postsCount: 0 });
     const first = await (await send("POST", "/profiles", { ids: ["11"] })).json();
     expect(first).toEqual({ profiles: {}, pending: ["11"] });
     await new Promise((r) => setTimeout(r, 10));
@@ -209,6 +209,22 @@ describe("collector routes", () => {
     expect(second.profiles["11"]).toMatchObject({ username: "eleven", status: "ok" });
     expect((await send("POST", "/profiles", { ids: [] })).status).toBe(400);
     expect((await send("POST", "/profiles", { ids: ["abc"] })).status).toBe(400);
+  });
+
+  it("serves anyone the database knows about, without asking X about the rest", async () => {
+    await post({ source: "archive", snapshot });
+    const someone = snapshot.followers[0]!;
+    expect(await (await api.request(`/users/${someone}`)).json()).toEqual({ userId: someone, account: null, hasEvents: true });
+    expect(await (await api.request("/users/100")).json()).toMatchObject({ account: { id: "100", snapshots: 1 }, hasEvents: true });
+    expect((await api.request("/users/999")).status).toBe(404);
+    expect((await api.request("/users/abc")).status).toBe(400);
+    expect(worker.lookupCalls).toEqual([]);
+
+    const events = await (await api.request(`/users/${someone}/events?with=100&limit=1`)).json();
+    expect(events).toMatchObject({ offset: 0, items: [{ kind: "follow", type: "follow", notBefore: null }] });
+    expect(await (await api.request("/users/999/events")).json()).toEqual({ total: 0, offset: 0, items: [] });
+    expect((await api.request("/users/100/events?with=abc")).status).toBe(400);
+    expect((await api.request("/users/100/events?limit=0")).status).toBe(400);
   });
 
   it("lists collection runs for the task center", async () => {
@@ -245,7 +261,7 @@ describe("collector routes", () => {
 
   it("looks a handle up, tracks it on confirm, and deletes it while it has no snapshot", async () => {
     worker.logins = [{ ...selfLogin("900", "spare"), pool: "alt" }];
-    worker.known.set("1800000000000000001", { id: "1800000000000000001", username: "someone", displayName: "Someone", avatarUrl: null, protected: true, description: "", descriptionLinks: [], verified: null });
+    worker.known.set("1800000000000000001", { id: "1800000000000000001", username: "someone", displayName: "Someone", avatarUrl: null, protected: true, description: "", descriptionLinks: [], verified: null, bannerUrl: null, location: "", joinedAt: null, followersCount: 0, followingCount: 0, postsCount: 0 });
     expect((await send("POST", "/collector/accounts/preview", { username: "@someone" })).status).toBe(400);
     expect((await send("POST", "/collector/accounts/preview", { username: "nobody" })).status).toBe(404);
     const preview = await send("POST", "/collector/accounts/preview", { username: "someone" });

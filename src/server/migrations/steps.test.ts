@@ -56,6 +56,7 @@ it("0.1.2 → next moves follow data to its own tables without losing anything",
     INSERT INTO accounts VALUES ('${ACCOUNT}', 'me', 'Me');
     INSERT INTO snapshots VALUES (7, '${ACCOUNT}', 'graphql', '${t}', '${t}');
     INSERT INTO events VALUES (5, '${ACCOUNT}', 'follower', '${u(1)}', 'follow', NULL, '${t}', 7);
+    INSERT INTO profiles (user_id, username, status, checked_at) VALUES ('${u(1)}', 'one', 'ok', '${t}');
     INSERT INTO auto_collect VALUES ('${ACCOUNT}', 'self', 12, 25, 1, 'trial', '${t}');
     INSERT INTO collect_runs VALUES (3, '${ACCOUNT}', 'scheduled', 'alt', '${t}', '${t}', 'ok', NULL, '{"r":1}', NULL, 7);
     INSERT INTO collect_runs VALUES (4, '${ACCOUNT}', 'trial', 'self', '${t}', '${t}', 'ok', 'm', '{"r":2}', '{"s":1}', NULL);
@@ -66,6 +67,10 @@ it("0.1.2 → next moves follow data to its own tables without losing anything",
   const all = (sql: string) => db.prepare(sql).all();
   expect(all("SELECT snapshot_id, source FROM follow_snapshots")).toEqual([{ snapshot_id: 7, source: "graphql" }]);
   expect(all("SELECT seq, user_id, snapshot_id FROM follow_events")).toEqual([{ seq: 5, user_id: u(1), snapshot_id: 7 }]);
+  // 旧资料照样在，新加的几项是空的（空 = 还没拿到过，详情页据此去补）。
+  expect(all("SELECT username, banner_url, location, joined_at, followers_count, following_count, posts_count FROM profiles")).toEqual([
+    { username: "one", banner_url: null, location: null, joined_at: null, followers_count: null, following_count: null, posts_count: null },
+  ]);
   expect(all("SELECT * FROM auto_collect")).toEqual([
     { account_id: ACCOUNT, kind: "follows", via: "self", interval_hours: 12, jitter_percent: 25, align_to_day: 1, phase: "trial", next_run_at: t },
   ]);

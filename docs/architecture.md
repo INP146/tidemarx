@@ -80,6 +80,11 @@
 - `GET /api/accounts/:id/snapshots`：全部快照，从新到旧，每次带上新关注、取关、取关后又关注的 ID，以及这次快照之后的人数。基线不列出 ID（那就是整个列表），只给人数。
 - `GET /api/accounts/:id/relations/:list?offset=&limit=`：当前列表（`follower`、`following`，`mutual` 互关，或 `seen` 出现过的所有人；分页，`limit` 最多 1000；`sort=oldest` 把整个列表倒过来，默认 `newest`），每人带上最近一次关注的时间区间。互关是两边都在的人，时间区间取两边较晚的一次关注（成为互关的时候），按它从新到旧排，同一次快照里的按 follower 列表的顺序。出现过的人是在任一列表里出现过的所有人（包括已经不在的），时间区间取第一次出现（两种关系里最早的一条事件），按它从新到旧排，同一次快照里的按列表顺序。出现过的人可以用 `past`、`now`（逗号分隔的关系状态：`mutual` 互关、`follower` 只关注我、`following` 只被我关注、`none` 互不关注；不写 = 不限）筛选：`now` 看现在的状态，`past` 看过去有过的状态（重放事件，每次快照写完之后看一次，含现在；同一次快照里的事件一起算，不逐条看），各满足其一，两者都要满足；别的列表带这两个参数是 400。
 - `GET /api/accounts/:id/users/:userId`：某个人和账号之间的全部事件，按 follower、following 分开，从早到晚。
+- `GET /api/users/:userId`：库里有哪些和这个人有关的数据（不限于被追踪的账号），以后的详情页用。什么都没有时 404，不会去查 X。各类数据在 `src/server/people.ts` 拼。
+- `GET /api/users/:userId/events?with=&offset=&limit=`：和这个人有关的全部事件，从新到旧；`with` 只留他和另一个人之间的。规则（`follows/timeline.ts`）：
+  - 换成“谁对谁”（`from`、`to`）来说。两个账号都被追踪时，同一次关注两边各记了一次，在这里合成一条：人、方向、动作相同，并且时间区间有重叠，区间取交集。一条最多配一条，有几条可选时取最晚的。基线的开始时间当作“不知道多早”，所以另一边有确切区间时用那个。对不上的都留着。
+  - 只在读取时合并，存下的事件不改：每个账号的快照和人数仍要由它自己的事件算出来。
+  - 被追踪账号自己的第一次快照合成一条 `follow-baseline`（当时的两个人数），不逐个列出；带 `with` 时照常列出。
 - `GET /api/settings`、`PUT /api/settings/time-zone`：全站设置，现在只有时区（见“时区”）。
 - **导入的响应和时间线是同一个类型**（`SnapshotChanges`），由同一个函数从刚写入的事件算出，不拿比对结果另算一份。
 - 怎么从事件分出三类：unfollow 是取关；follow 之前这种关系里已经有过这个人的事件（即之前某次快照记过他取关）是“取关后又关注”，否则是新关注（见“比对算法”）。
@@ -328,7 +333,7 @@ Python worker（Node 的子进程，由 Node 启动和重启；只监听本用�
 
 ### 名字、头像等资料
 
-- **大部分来自采集**：列表接口本来就返回每个人的完整用户对象，worker 把每人一份资料（handle、名字、头像、简介、认证标记、是否锁推）随列表交给 Node（`CollectResult.profiles`），collector 拿到就存，即使这次的列表因为人数对不上没有写入。`Snapshot` 仍然只有 ID，比对只看 ID。
+- **大部分来自采集**：列表接口本来就返回每个人的完整用户对象，worker 把每人一份资料（handle、名字、头像、简介、认证标记、是否锁推、横幅、所在地、注册时间、关注数、关注者数、帖子数）随列表交给 Node（`CollectResult.profiles`），collector 拿到就存，即使这次的列表因为人数对不上没有写入。`Snapshot` 仍然只有 ID，比对只看 ID。
 - **存在 `profiles` 表**：以用户 ID 为主键，存最近一次看到的资料、看到的时间（`seen_at`）和最近一次看到或查过的时间（`checked_at`），直接覆盖，不参与比对，不记历史（见 TODO）。
 - **缺的逐个查**：只靠归档导入的账号、取关之后不在列表里的人，资料要单独查。twscrape 0.21 没有批量按 ID 查的接口（`UsersByRestIds`），按项目原则不自己补，所以 worker 用小号池的 `user_by_id` 逐个查（`collector/src/tidemarx_worker/lookup.py`）：
   - 前端 `POST /api/profiles {ids}`（最多 500 个）拿库里有的资料；没有的、或者 `checked_at` 超过 30 天的，Node 去重后排队（`src/server/profiles.ts`），一批 10 个交给 worker，同一时间只有一批在查。响应里的 `pending` 是还在排队的 ID，前端过几秒再要。
@@ -336,6 +341,7 @@ Python worker（Node 的子进程，由 Node 启动和重启；只监听本用�
   - 查资料期间 twscrape 给用到的账号加“正在用”的锁，worker 把小号池的账号标成正在用，设置页不显示成限流。
 - **查不到的人**（`user_by_id` 返回空：注销、被封或不存在，分不清）：记为 `unavailable` 和查询时间，保留上次看到的资料。界面显示上次的名字（没有就显示 ID）和“已不可用”，单人页写明什么时候查过。
 - **简介和认证标记**和名字、头像在同一个用户对象里，不多发请求。简介存 X 给的原文，里面的网址是 t.co 短链；同一个对象的 entities 里有每个短链的原地址和显示文字（twscrape 的 `descriptionLinks`），worker 只留出现在简介里的那些（`descriptionLinks` 里还混着“网站”一栏），存在 `description_links`。链接的边界因此以 X 为准，不靠前端从文字里猜。认证标记按 `verified_type` 分金标（Business）、灰标（Government），其余带 `is_blue_verified` 的是蓝标。
+- **横幅、所在地、注册时间和三个数字**给详情页用，0.1.2 以后才存，之前的资料这几项是空的。平时等下次采集补上；请求带 `details: true` 时（只有详情页带），缺的也排队查一次，X 上查不到的人除外。列表不带，免得升级后一翻列表就多出几千个请求。横幅存 X 给的原地址，不带尺寸，显示时加 `/1500x500`。twscrape 把不知道的注册时间填成 1970 年，worker 换成空。
 - 头像只存 `pbs.twimg.com` 的 URL，浏览器直接加载（`referrerPolicy="no-referrer"`）。对方换头像后旧 URL 会 404，退回名字首字母，等下次采集或 30 天后重查时刷新。
 - 所有显示头像的地方都从资料取（`src/web/profiles.tsx` 的 `UserAvatar`；被追踪的账号和采集账号按 ID 用 `AccountAvatar`），包括导航、账号切换、设置页和任务页。资料还没到时用已知的名字显示首字母。这些地方和概览标题里的账号名用 `AccountName`，后面带认证标记（同样从资料取）。
 - 官方 API 的用户查询（第三方资料说每人约 $0.01，用之前去 docs.x.com 核实）和归档 `tweets.js` 里 @ 过的人，降为备选。

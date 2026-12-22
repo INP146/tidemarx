@@ -58,6 +58,14 @@ export const workerProfileSchema = z.object({
   descriptionLinks: z.array(z.object({ shortUrl: z.string().min(1), url: z.string().min(1), display: z.string().min(1) })),
   /** 认证标记：blue 蓝标、business 金标（机构）、government 灰标（政府）。 */
   verified: z.enum(["blue", "business", "government"]).nullable(),
+  /** X 给的横幅地址，没带尺寸；没有为 null。 */
+  bannerUrl: z.string().nullable(),
+  location: z.string(),
+  joinedAt: isoSchema.nullable(),
+  /** X 资料里显示的数字。 */
+  followersCount: z.number().int().min(0),
+  followingCount: z.number().int().min(0),
+  postsCount: z.number().int().min(0),
 });
 export type WorkerProfile = z.infer<typeof workerProfileSchema>;
 

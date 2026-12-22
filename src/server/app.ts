@@ -13,6 +13,7 @@ import type { DB } from "./db";
 import { addFollowAccountRoutes, addFollowImportRoute } from "./follows/routes";
 import { countSnapshots } from "./follows/store";
 import { fail, parseBody } from "./http";
+import { addPeopleRoutes } from "./people";
 import type { Profiles } from "./profiles";
 import { getSettings, setTimeZone } from "./settings";
 import { type Updater, UpdateError } from "./updates";
@@ -45,8 +46,10 @@ export function createApi(db: DB, collector: Collector, profiles: Profiles, auth
   /** 资料（名字、头像）：返回库里有的，缺的排队交给采集服务去查。只读，用 POST 是因为一次可能有几百个 ID。 */
   api.post("/profiles", async (c) => {
     const body = await parseBody(c, profilesBodySchema);
-    return body.ok ? c.json(profiles.get(body.data.ids)) : body.res;
+    return body.ok ? c.json(profiles.get(body.data.ids, body.data.details)) : body.res;
   });
+
+  addPeopleRoutes(api, db);
 
   // 下面的路由都属于某个账号：先校验 ID、确认账号存在。
   const account = new Hono<{ Variables: { accountId: string } }>();

@@ -266,7 +266,7 @@ def test_hands_over_everyones_profile_once(client, list_api):
     list_api.following_ids = ["900"]
     profiles = collect(client)["result"]["profiles"]
     assert [p["id"] for p in profiles] == ["100", "13", "900"]
-    assert profiles[1] == {"id": "13", "username": "u13", "displayName": "U13", "avatarUrl": "https://pbs.twimg.com/profile_images/13_normal.jpg", "protected": False, "description": "", "descriptionLinks": [], "verified": None}
+    assert profiles[1] == {"id": "13", "username": "u13", "displayName": "U13", "avatarUrl": "https://pbs.twimg.com/profile_images/13_normal.jpg", "protected": False, "description": "", "descriptionLinks": [], "verified": None, "bannerUrl": None, "location": "", "joinedAt": "2020-01-02T00:00:00Z", "followersCount": 0, "followingCount": 0, "postsCount": 0}
 
 
 def test_profile_expands_bio_links_and_reads_the_badge():
@@ -285,6 +285,22 @@ def test_profile_expands_bio_links_and_reads_the_badge():
     assert to_profile(user("13", blue=True, blueType="Business")).verified == "business"
     assert to_profile(user("13", blueType="Government")).verified == "government"
     assert to_profile(user("13")).verified is None
+
+
+def test_profile_carries_what_the_person_page_shows():
+    from datetime import UTC, datetime
+
+    from tidemarx_worker.collect import to_profile
+
+    from .conftest import user
+
+    banner = "https://pbs.twimg.com/profile_banners/13/1700000000"
+    p = to_profile(user("13", profileBannerUrl=banner, location="Tokyo", followersCount=5, friendsCount=6, statusesCount=7))
+    assert (p.banner_url, p.location, p.followers_count, p.following_count, p.posts_count) == (banner, "Tokyo", 5, 6, 7)
+    assert p.joined_at == datetime(2020, 1, 2, tzinfo=UTC)
+    # 空的横幅地址当作没有；twscrape 用 1970 年表示不知道注册时间；负数不让采集失败。
+    p = to_profile(user("13", profileBannerUrl="", location=None, created=datetime(1970, 1, 1, tzinfo=UTC), statusesCount=-1))
+    assert (p.banner_url, p.location, p.joined_at, p.posts_count) == (None, "", None, 0)
 
 
 # ---- 小号池 ----

@@ -26,6 +26,12 @@ interface ProfileRow {
   status: "ok" | "unavailable";
   seen_at: string | null;
   checked_at: string;
+  banner_url: string | null;
+  location: string | null;
+  joined_at: string | null;
+  followers_count: number | null;
+  following_count: number | null;
+  posts_count: number | null;
 }
 
 const toProfile = (r: ProfileRow): UserProfile => ({
@@ -37,6 +43,12 @@ const toProfile = (r: ProfileRow): UserProfile => ({
   description: r.description,
   descriptionLinks: r.description_links ? (JSON.parse(r.description_links) as BioLink[]) : [],
   verified: r.verified,
+  bannerUrl: r.banner_url,
+  location: r.location,
+  joinedAt: r.joined_at,
+  followersCount: r.followers_count,
+  followingCount: r.following_count,
+  postsCount: r.posts_count,
   status: r.status,
   seenAt: r.seen_at,
   checkedAt: r.checked_at,
@@ -45,15 +57,23 @@ const toProfile = (r: ProfileRow): UserProfile => ({
 /** 存一批看到的资料（直接覆盖）。 */
 export function saveProfiles(db: DB, profiles: readonly WorkerProfile[], at: string) {
   const upsert = db.prepare(
-    `INSERT INTO profiles (user_id, username, display_name, avatar_url, protected, description, description_links, verified, status, seen_at, checked_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ok', ?, ?)
+    `INSERT INTO profiles (user_id, username, display_name, avatar_url, protected, description, description_links, verified, status, seen_at, checked_at,
+       banner_url, location, joined_at, followers_count, following_count, posts_count)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ok', ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (user_id) DO UPDATE SET username = excluded.username, display_name = excluded.display_name,
        avatar_url = excluded.avatar_url, protected = excluded.protected, description = excluded.description,
        description_links = excluded.description_links, verified = excluded.verified,
-       status = 'ok', seen_at = excluded.seen_at, checked_at = excluded.checked_at`,
+       status = 'ok', seen_at = excluded.seen_at, checked_at = excluded.checked_at,
+       banner_url = excluded.banner_url, location = excluded.location, joined_at = excluded.joined_at,
+       followers_count = excluded.followers_count, following_count = excluded.following_count, posts_count = excluded.posts_count`,
   );
   db.transaction(() => {
-    for (const p of profiles) upsert.run(p.id, p.username, p.displayName, p.avatarUrl, p.protected ? 1 : 0, p.description, JSON.stringify(p.descriptionLinks), p.verified, at, at);
+    for (const p of profiles) {
+      upsert.run(
+        p.id, p.username, p.displayName, p.avatarUrl, p.protected ? 1 : 0, p.description, JSON.stringify(p.descriptionLinks), p.verified, at, at,
+        p.bannerUrl, p.location, p.joinedAt && new Date(p.joinedAt).toISOString(), p.followersCount, p.followingCount, p.postsCount,
+      );
+    }
   })();
 }
 
@@ -107,7 +127,9 @@ export function createProfiles(db: DB, worker: WorkerClient, options: ProfilesOp
   const retryAt = new Map<string, number>();
   let running: Promise<void> | null = null;
 
-  const needsLookup = (row: ProfileRow | undefined, t: number) => !row || t - Date.parse(row.checked_at) > REFRESH_MS;
+  /** details：详情页要的项目缺了也算要查。X 上查不到的人不会因此补上，所以只看还在的，免得每次打开都查。 */
+  const needsLookup = (row: ProfileRow | undefined, t: number, details: boolean) =>
+    !row || t - Date.parse(row.checked_at) > REFRESH_MS || (details && row.status === "ok" && row.followers_count === null);
 
   function defer(ids: Iterable<string>, t: number) {
     for (const id of ids) {
@@ -155,13 +177,13 @@ export function createProfiles(db: DB, worker: WorkerClient, options: ProfilesOp
   }
 
   return {
-    /** 要这些人的资料：返回库里有的，缺的（或旧了的）排队去查。 */
-    get(ids: readonly string[]): ProfilesResponse {
+    /** 要这些人的资料：返回库里有的，缺的（或旧了的）排队去查。details 见 profilesBodySchema。 */
+    get(ids: readonly string[], details = false): ProfilesResponse {
       const unique = [...new Set(ids)];
       const rows = readProfiles(db, unique);
       const t = now().getTime();
       for (const id of unique) {
-        if (!needsLookup(rows.get(id), t) || queue.has(id)) continue;
+        if (!needsLookup(rows.get(id), t, details) || queue.has(id)) continue;
         if ((retryAt.get(id) ?? 0) > t) continue;
         retryAt.delete(id);
         queue.add(id);

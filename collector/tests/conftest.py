@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -53,7 +54,7 @@ def logins(tmp_path, lookup):
 
 def user(id_str, **kw):
     """假的 twscrape User：只有用得到的字段。"""
-    base = dict(id_str=id_str, username=f"u{id_str}", displayname=f"U{id_str}", profileImageUrl=f"https://pbs.twimg.com/profile_images/{id_str}_normal.jpg", protected=False, followersCount=0, friendsCount=0, rawDescription="", descriptionLinks=[], blue=False, blueType=None, verified=False)
+    base = dict(id_str=id_str, username=f"u{id_str}", displayname=f"U{id_str}", profileImageUrl=f"https://pbs.twimg.com/profile_images/{id_str}_normal.jpg", protected=False, followersCount=0, friendsCount=0, rawDescription="", descriptionLinks=[], blue=False, blueType=None, verified=False, profileBannerUrl=None, location="", created=datetime(2020, 1, 2, tzinfo=UTC), statusesCount=0)
     return SimpleNamespace(**(base | kw))
 
 

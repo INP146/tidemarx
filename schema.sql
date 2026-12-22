@@ -36,6 +36,7 @@ CREATE TABLE follow_events (
 
 CREATE INDEX follow_events_by_user ON follow_events (account_id, kind, user_id, seq);
 CREATE INDEX follow_events_by_time ON follow_events (account_id, not_after);
+CREATE INDEX follow_events_by_person ON follow_events (user_id); -- 一个人在全站的事件（详情页）
 
 -- 全站设置，只有一行。没有这一行时都取默认值。
 CREATE TABLE site_settings (
@@ -95,7 +96,14 @@ CREATE TABLE profiles (
   verified     TEXT CHECK (verified IN ('blue', 'business', 'government')), -- 认证标记：蓝标、金标（机构）、灰标（政府）；没有为空
   status       TEXT NOT NULL CHECK (status IN ('ok', 'unavailable')), -- unavailable：X 上查不到（注销、被封或不存在），资料保留上次看到的
   seen_at      TEXT,                        -- 最近一次拿到资料的时间
-  checked_at   TEXT NOT NULL                -- 最近一次看到或查过（查不到也算）；据此决定要不要重查
+  checked_at   TEXT NOT NULL,               -- 最近一次看到或查过（查不到也算）；据此决定要不要重查
+  -- 以下是详情页要的，0.1.2 以后才有：之前存下的资料这几项是空的，followers_count 为空就是还没拿到过。
+  banner_url      TEXT,                     -- 横幅，X 给的原地址，不带尺寸；没有为空
+  location        TEXT,                     -- 所在地原文，没填是空字符串
+  joined_at       TEXT,                     -- 注册时间；X 没给也为空
+  followers_count INTEGER,                  -- 这三个是 X 资料里显示的数字，不是我们存了多少
+  following_count INTEGER,
+  posts_count     INTEGER
 );
 
 -- ---- 登录（设计见 docs/architecture.md「登录」） ----

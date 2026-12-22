@@ -18,6 +18,12 @@ const p = (id: string, extra: Partial<WorkerProfile> = {}): WorkerProfile => ({
   description: "",
   descriptionLinks: [],
   verified: null,
+  bannerUrl: null,
+  location: "",
+  joinedAt: "2020-01-02T00:00:00Z",
+  followersCount: 5,
+  followingCount: 6,
+  postsCount: 7,
   ...extra,
 });
 const ids = (n: number, from = 1) => Array.from({ length: n }, (_, i) => String(from + i));
@@ -39,7 +45,7 @@ describe("profiles", () => {
       description: "bio https://t.co/abc",
       descriptionLinks: [{ shortUrl: "https://t.co/abc", url: "https://example.com/a", display: "example.com/a" }],
     };
-    saveProfiles(db, [p("1", { protected: true, verified: "blue", ...bio })], "2026-01-31T00:00:00.000Z");
+    saveProfiles(db, [p("1", { protected: true, verified: "blue", bannerUrl: "https://pbs.twimg.com/profile_banners/1/1700000000", location: "Tokyo", ...bio })], "2026-01-31T00:00:00.000Z");
     const r = profiles.get(["1"]);
     expect(r).toEqual({
       profiles: {
@@ -51,6 +57,12 @@ describe("profiles", () => {
           protected: true,
           ...bio,
           verified: "blue",
+          bannerUrl: "https://pbs.twimg.com/profile_banners/1/1700000000",
+          location: "Tokyo",
+          joinedAt: "2020-01-02T00:00:00.000Z",
+          followersCount: 5,
+          followingCount: 6,
+          postsCount: 7,
           status: "ok",
           seenAt: "2026-01-31T00:00:00.000Z",
           checkedAt: "2026-01-31T00:00:00.000Z",
@@ -89,6 +101,23 @@ describe("profiles", () => {
     saveProfiles(db, [p("2")], clock.toISOString());
     later(2000);
     expect(profiles.get(["1", "2"]).pending).toEqual(["1"]);
+  });
+
+  it("fills in what older versions did not store, only for the person page and only once", async () => {
+    const at = clock.toISOString();
+    saveProfiles(db, [p("1"), p("2"), p("3")], at);
+    db.prepare("UPDATE profiles SET followers_count = NULL WHERE user_id IN ('1', '2')").run(); // 从 0.1.2 升级来的
+    expect(profiles.get(["1", "2"]).pending).toEqual([]);
+
+    worker.known.set("1", p("1", { location: "Tokyo" }));
+    expect(profiles.get(["1", "3"], true).pending).toEqual(["1"]);
+    await profiles.settled();
+    expect(profiles.get(["1"], true)).toMatchObject({ profiles: { "1": { location: "Tokyo", followersCount: 5 } }, pending: [] });
+
+    // X 上已经没有的人补不上，查过一次就不再查。
+    expect(profiles.get(["2"], true).pending).toEqual(["2"]);
+    await profiles.settled();
+    expect(profiles.get(["2"], true)).toMatchObject({ profiles: { "2": { status: "unavailable" } }, pending: [] });
   });
 
   it("backs off when every lookup account is limited, then tries again later", async () => {
