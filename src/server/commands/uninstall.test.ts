@@ -77,6 +77,16 @@ it("purges the whole home only with confirmation", async () => {
   expect(fs.existsSync(paths.home)).toBe(false);
 });
 
+it("leaves pictures and videos kept outside the home, and says where they are", async () => {
+  const outside = path.join(paths.home, "..", "elsewhere");
+  fs.mkdirSync(outside);
+  fs.writeFileSync(paths.config, `MEDIA_DIR=${outside}\n`);
+  const said: string[] = [];
+  expect(await uninstall(paths, { purge: true, yes: true }, deps({ log: (m) => said.push(m) }))).toBe(0);
+  expect(fs.existsSync(outside)).toBe(true);
+  expect(said.join("\n")).toContain(path.resolve(outside));
+});
+
 it("purges with --yes when not in a terminal", async () => {
   expect(await uninstall(paths, { purge: true, yes: true }, deps())).toBe(0);
   expect(fs.existsSync(paths.home)).toBe(false);

@@ -1,7 +1,8 @@
 import fs from "node:fs";
+import path from "node:path";
 import { UPDATE_CHANNELS, type UpdateChannel } from "../../shared/update";
 
-// 家目录里的 config.env：服务的端口和监听地址、更新到哪些版本（设计见 docs/install.md“家目录”）。
+// 家目录里的 config.env：服务的端口和监听地址、更新到哪些版本、图片和视频放在哪（设计见 docs/install.md“家目录”）。
 // 格式和 runtime.env 一样，每行一个“键=值”，# 开头是注释。只认下面这些键，写错的键直接报错，免得改了没生效还以为生效了。
 // 同名的环境变量优先（临时换个端口试验时用）。改完要重启服务。
 // 键名是和用户的约定，第一版发布后改动要带迁移（AGENTS.md“不可逆的东西”）。
@@ -11,9 +12,11 @@ export interface Config {
   host: string;
   /** 更新到哪些版本：stable 只要正式版；prerelease 也要预发布（rc），装着 rc 测试新版本时用。 */
   updateChannel: UpdateChannel;
+  /** 图片和视频放在哪（绝对路径）；没设时在家目录的 data/media（paths.ts）。 */
+  mediaDir?: string;
 }
 
-const KEYS = ["PORT", "HOST", "UPDATE_CHANNEL"] as const;
+const KEYS = ["PORT", "HOST", "UPDATE_CHANNEL", "MEDIA_DIR"] as const;
 
 export const DEFAULT_CONFIG: Config = { port: 8787, host: "127.0.0.1", updateChannel: "stable" };
 
@@ -29,6 +32,10 @@ export const CONFIG_TEMPLATE = `# tidemarx 的配置。改完重启服务生效�
 
 # 更新到哪些版本（网页上的更新和 tidemarx update）：stable 只要正式版；prerelease 也要预发布（rc）
 # UPDATE_CHANNEL=stable
+
+# 下载的图片和视频放在哪，默认在家目录的 data/media。可以放到别的盘上，写绝对路径。
+# 这个目录要自己先建好；外接盘要用盘里的一个目录，不要直接写盘的根目录。改了以后，已经下载的要自己搬过去。
+# MEDIA_DIR=/Volumes/Disk/tidemarx-media
 `;
 
 export class ConfigError extends Error {
@@ -66,6 +73,11 @@ export function parseConfig(text: string, env: NodeJS.ProcessEnv = {}, source = 
   if (channel !== undefined) {
     if (!(UPDATE_CHANNELS as readonly string[]).includes(channel)) throw new ConfigError(`UPDATE_CHANNEL 应为 ${UPDATE_CHANNELS.join(" 或 ")}：${channel}`);
     config.updateChannel = channel as UpdateChannel;
+  }
+  const mediaDir = values.get("MEDIA_DIR");
+  if (mediaDir !== undefined) {
+    if (!path.isAbsolute(mediaDir)) throw new ConfigError(`MEDIA_DIR 应为绝对路径（以 / 开头，不认 ~）：${mediaDir}`);
+    config.mediaDir = path.resolve(mediaDir);
   }
   return config;
 }

@@ -10,6 +10,8 @@ interface Loaded {
   items: FeedItem[];
   /** 下一页的游标；null = 到底了，undefined = 一页都还没拿到。 */
   next: string | null | undefined;
+  /** 一共多少条，只有搜索给。 */
+  total?: number;
 }
 
 const MAX_REMEMBERED = 20;
@@ -35,7 +37,7 @@ export function useFeed(path: string) {
     setError(null);
     try {
       const page = await getJson<FeedPage>(`${path}${next ? `&before=${encodeURIComponent(next)}` : ""}`);
-      if (live.current) setFeed((f) => ({ items: [...f.items, ...page.items], next: page.next }));
+      if (live.current) setFeed((f) => ({ items: [...f.items, ...page.items], next: page.next, total: page.total }));
     } catch (e) {
       if (live.current) setError(errorMessage(e));
     } finally {
@@ -55,5 +57,5 @@ export function useFeed(path: string) {
     // 只在第一次和拿到新一页时跑；出错后由用户点重试。
   }, [key, feed]);
 
-  return { items: feed.items, loading: feed.next === undefined, more: typeof next === "string", error, loadMore };
+  return { items: feed.items, total: feed.total, loading: feed.next === undefined, more: typeof next === "string", error, loadMore };
 }

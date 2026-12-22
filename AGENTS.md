@@ -11,7 +11,7 @@
 - `src/web/`：前端（React），只在浏览器里跑。类型检查用 `tsconfig.web.json`（有 DOM，没有 Node 类型）。
   - `App.tsx`：入口，先确认已登录（没登录只显示登录页），再取全站设置、设好时区，然后进外壳。
   - `shell/`：外壳（照 X 网页版），样式搬自同一作者的 ArchiveX（MIT）的前端，见 `docs/architecture.md`“前端”。`shell.tsx`：布局（左栏、内容区、账号页的右栏）、导入归档；`nav.tsx`：全站的导航（左边导航、“追踪账号”按钮、退出登录，手机上的顶栏、底部导航和抽屉）；`trackAccount.tsx`：“追踪一个账号”对话框（按 handle 添加并选要存哪几类、导入归档，见 `docs/architecture.md`“开始追踪一个账号”）；`routes.tsx`：内容区的路由（wouter）；`accountsContext.ts`：共用的账号列表；`importArchive.tsx`：读 zip 和导入提示；`collapsingTopbar.ts`：手机上顶栏随滚动收起。
-  - `pages/`：`Login`（登录页，见 `docs/architecture.md`“登录”）、`Home`（首页，全部被追踪账号的帖子）、`PostPage`（单帖）、`Accounts`（被追踪账号的列表，停止追踪的单独一组）、`Notifications`（全站有变化的快照）、`Search`（搜本地的人）、`Stats`（整站的数据）、`Overview`（指标、趋势图；最近变化、快照历史在右栏，右栏收起时才放在这里）、`Changes`（全部变化，可筛选，可限定日期范围或两次快照之间）、`Relations`（列表：关注者、正在关注、互关三个 tab）、`Person`（任何人的详情页，仿 X 主页：资料、帖子、回复和全站的事件）、`Welcome`（还没有数据时）、`settings/`（设置页：`Settings.tsx` 是页面本身（含时区），自动采集每个账号一组 `accountRow.tsx`，下面每类一行：`followCollect.tsx`、`postSync.tsx`，共用的开关和间隔在 `schedule.tsx`，图片和视频占用的空间在 `mediaStorage.tsx`，采集账号的列表在 `logins.tsx`、添加和修改的对话框在 `addLoginDialog.tsx`、`loginDialogs.tsx`，“停止追踪”的确认在 `untrackDialog.tsx`，几处共用的输入框、下拉选择、对话框外壳和提示在 `parts.tsx`，版本和网页上的更新在 `update.tsx`；见 `docs/architecture.md`“以后的数据源”）、`Tasks`（任务中心：每次采集的进度和结果）。
+  - `pages/`：`Login`（登录页，见 `docs/architecture.md`“登录”）、`Home`（首页，全部被追踪账号的帖子）、`PostPage`（单帖）、`Accounts`（被追踪账号的列表，停止追踪的单独一组）、`Notifications`（全站有变化的快照）、`Search`（搜本地的人和帖子）、`Stats`（整站的数据）、`Overview`（指标、趋势图；最近变化、快照历史在右栏，右栏收起时才放在这里）、`Changes`（全部变化，可筛选，可限定日期范围或两次快照之间）、`Relations`（列表：关注者、正在关注、互关三个 tab）、`Person`（任何人的详情页，仿 X 主页：资料、帖子、回复和全站的事件）、`Welcome`（还没有数据时）、`settings/`（设置页：`Settings.tsx` 是页面本身（含时区），自动采集每个账号一组 `accountRow.tsx`，下面每类一行：`followCollect.tsx`、`postSync.tsx`，共用的开关和间隔在 `schedule.tsx`，图片和视频占用的空间在 `mediaStorage.tsx`，采集账号的列表在 `logins.tsx`、添加和修改的对话框在 `addLoginDialog.tsx`、`loginDialogs.tsx`，“停止追踪”的确认在 `untrackDialog.tsx`，几处共用的输入框、下拉选择、对话框外壳和提示在 `parts.tsx`，版本和网页上的更新在 `update.tsx`；见 `docs/architecture.md`“以后的数据源”）、`Tasks`（任务中心：每次采集的进度和结果）。
   - `posts.tsx`：帖子的显示（时间线、单帖、引用、媒体）；`postText.ts`：正文里哪些去掉、哪些移走，纯函数，有测试（类型检查走 `tsconfig.node.json`）；`feed.ts`：一直往下加载的时间线，返回时内容还在。见 `docs/posts.md`“前端”。
   - `updateNotice.tsx`：有新版本时的提示：更新状态的 context（设置页的“版本”也用它）、第一次打开网站时的弹窗、标题栏右边的“有新版本”，见 `docs/install.md`“更新与回退”。
   - `errorBoundary.tsx`：渲染出错时的兜底（内容区、右栏、最外层各一处），见 `docs/architecture.md`“前端”。
@@ -33,7 +33,7 @@
     - `collect.ts`：关注的自动采集：试跑、确认、定时采集、人数核对。`routes.ts`：导入、快照、列表的接口。
     - `timeline.ts`：一个人在全站的关注、取关：两个被追踪账号各记了一次的，读取时合成一条（规则见 `docs/architecture.md`“读取接口”）。
     - `diff.ts`：比对算法，纯函数（规则见 `docs/architecture.md`“比对算法”）。
-  - `posts/`：帖子这一类数据（`docs/posts.md`），`store.ts`：入库（时间线的一页、补档的结果）；`media.ts`：图片和视频的下载；`read.ts`、`routes.ts`：读取和接口（首页、一个人的、单帖、媒体文件）；`collect.ts`：一页一页地同步、什么时候停、限流和出错怎么接着来、补档。
+  - `posts/`：帖子这一类数据（`docs/posts.md`），`store.ts`：入库（时间线的一页、补档的结果）；`media.ts`：图片和视频的下载；`read.ts`、`routes.ts`：读取和接口（首页、一个人的、单帖、媒体文件）；`search.ts`：搜帖子；`collect.ts`：一页一页地同步、什么时候停、限流和出错怎么接着来、补档。
   - `auth.ts`：登录：密码哈希（scrypt）、会话、登录失败限速、`/api/auth/*` 路由和其余接口前的检查（见 `docs/architecture.md`“登录”）。
   - `profiles.ts`：资料：存采集顺带拿到的资料（按新旧和完整程度合并），缺的排队交给 worker 逐个查（去重、限制重查）。
   - `settings.ts`：全站设置（现在只有时区，没设过跟着服务器），见 `docs/architecture.md`“时区”。
@@ -47,7 +47,7 @@
     - `start.ts`：`tidemarx start`，读环境变量（`PORT`、`HOST`）、占住控制 socket、打开数据库、带起 worker、启动 HTTP 服务和每分钟一次的定时采集（worker 就绪时才采）；生产模式下同时提供 `dist/web` 的页面。
     - `setup.ts`：`tidemarx setup`，第一次设置的引导（设密码、装成后台服务、打开浏览器；第一次安装后由安装脚本自动运行，交互用 `@clack/prompts`），见 `docs/install.md`“第一次设置”。`ui.ts`：命令输出的颜色、符号和键值对齐（picocolors，不是终端时自动去掉颜色）。`prompts.ts`：setup 和 password 共用的交互提示（问新密码、取消）。
     - `password.ts`：`tidemarx password`，在服务器上设置或重设密码。`status.ts`：`tidemarx status`。`update.ts`：`tidemarx update`（下载并运行那个版本的安装脚本，下载和核对的 `fetchInstaller` 网页上的更新也用）。`service.ts`：`tidemarx service install/uninstall/start/stop/restart`（launchd、systemd 用户服务；配置里的 `TIDEMARX_SERVICE` 让服务知道退出后会被拉起）。`uninstall.ts`：`tidemarx uninstall [--purge]`。
-    - `control.ts`：服务的控制 socket（`run/server.sock`）：同一个家目录只能运行一个服务，`status` 和安装脚本经它问运行中的服务（版本、代码目录等）。`config.ts`：家目录的 `config.env`（`PORT`、`HOST`、`UPDATE_CHANNEL`）。`releaseInfo.ts`：读发布物里的 `release.json`，也是“是不是开发环境”的唯一判断（开发环境拒绝 `update`、`service`、`uninstall`）。`version.ts`：版本号的格式（`X.Y.Z`、`X.Y.Z-rcN`）和比较，`update --version` 和发布脚本共用（类型检查也走 `tsconfig.node.json`）。
+    - `control.ts`：服务的控制 socket（`run/server.sock`）：同一个家目录只能运行一个服务，`status` 和安装脚本经它问运行中的服务（版本、代码目录等）。`config.ts`：家目录的 `config.env`（`PORT`、`HOST`、`UPDATE_CHANNEL`、`MEDIA_DIR`）。`releaseInfo.ts`：读发布物里的 `release.json`，也是“是不是开发环境”的唯一判断（开发环境拒绝 `update`、`service`、`uninstall`）。`version.ts`：版本号的格式（`X.Y.Z`、`X.Y.Z-rcN`）和比较，`update --version` 和发布脚本共用（类型检查也走 `tsconfig.node.json`）。
   - `worker/`：
     - `worker.ts`：访问 Python worker 的唯一入口和协议（zod 校验请求和响应，和 worker 的一致性见 `collector/contract/`，`workerContract.test.ts` 校验 Node 这边）；`testing/fakeWorker.ts` 是测试用的假 worker。
     - `workerProcess.ts`：启动和监视 worker 子进程：健康检查通过才算就绪、退出就按退避重启、停止时 SIGTERM 再 SIGKILL（见 `docs/install.md`“统一的命令”）。`testing/fakeWorkerProcess.mjs` 是测它用的假 worker 进程。
@@ -70,7 +70,7 @@
   - `tests/`：pytest。
 - 测试文件 `*.test.ts` 放在被测文件旁边。
 - `runtime.env`：固定的 Node、uv 版本和各平台安装包的哈希（Python 的版本在 `collector/.python-version`），见 `docs/install.md`“运行时”。
-- `scripts/`：`release.ts`（发布脚本：`prepare`、`check`、`build`、`post-release`，见 `docs/release.md`）、`releaseData.ts`（发布脚本里和数据版本有关的部分：生成迁移链、给 `next` 定版本号、冻结表结构、生成夹具、核对它们和 tag）、`releaseNotes.ts`（发布说明的模板和格式检查）、`releaseAi.ts`（用本机的 claude / codex CLI 起草发布说明，设置在 `.env`，模板见 `.env.example`）、`install.sh`（安装和更新脚本的原文件，发布时填上版本和仓库，见 `docs/install.md`“安装渠道”）、`runtime.sh`（下载、核对运行时，开发和以后的安装脚本共用）、`dev-setup.sh`（准备开发环境）、`dev-env.sh`（把开发环境的运行时放进 PATH，家目录设成 `.dev/home`）、`check-runtime.mjs`（npm 脚本开头核对版本）。`.envrc` 给 direnv 用。
+- `scripts/`：`release.ts`（发布脚本：`prepare`、`check`、`build`、`post-release`，见 `docs/release.md`）、`releaseData.ts`（发布脚本里和数据版本有关的部分：生成迁移链、给 `next` 定版本号、冻结表结构、生成夹具、核对它们和 tag）、`releaseNotes.ts`（发布说明的模板和格式检查）、`releaseAi.ts`（用本机的 claude / codex CLI 起草发布说明，设置在 `.env`，模板见 `.env.example`）、`install.sh`（安装和更新脚本的原文件，发布时填上版本和仓库，见 `docs/install.md`“安装渠道”）、`archivexPosts.ts`（把 ArchiveX 的账号和帖子导入 tidemarx；这两个脚本的类型检查走 `tsconfig.server.json`）、`archivexMedia.ts`（把 ArchiveX 下载的图片和视频整理成 `MEDIA_DIR` 的目录结构，见 `docs/posts.md`“从 ArchiveX 导入”）、`runtime.sh`（下载、核对运行时，开发和以后的安装脚本共用）、`dev-setup.sh`（准备开发环境）、`dev-env.sh`（把开发环境的运行时放进 PATH，家目录设成 `.dev/home`）、`check-runtime.mjs`（npm 脚本开头核对版本）。`.envrc` 给 direnv 用。
 - `.dev/`：开发环境的运行时（`tools/`）、uv 缓存和开发用的家目录（`home/`：数据库、worker 数据（含 cookie）、socket），已被 git 忽略。删掉 `tools/` 重跑 `scripts/dev-setup.sh` 就是全新的运行时；删掉 `home/` 就是空的数据。
 - `schema.sql`：网页的库当前的表结构，只有这一份。已经发布过（`0.1.0-rc1` 起），改它要同时写开发中的迁移步骤（`src/server/migrations/steps/`）。
 - 配置：`vite.config.ts` 管前端开发和构建（开发时把 `/api` 转发到开发家目录 `config.env` 里的端口，默认 8787；favicon 由标志的形状生成）；`vite.server.config.ts` 把后端打包成 `dist/server`（生产运行和发布物用）；`vitest.config.ts` 管测试。
@@ -161,7 +161,7 @@ npm run test:worker                       # 只跑 worker
 - **只支持 macOS 和 Linux**：可以直接用 POSIX 的东西（Unix socket、信号、文件权限、符号链接），不为 Windows 写分支、兼容代码或测试。
 - **运行时版本由我们固定，开发和安装用同一份**：Node、uv 的版本和哈希只在 `runtime.env`，Python 的版本只在 `collector/.python-version`。开发环境由 `scripts/dev-setup.sh` 按它们准备在 `.dev/tools/`，不用开发者自己装的 Node、Python、uv，也不用 nvm、mise 这类版本管理器（它们会成为第二个版本来源）。
 - **开发环境和安装后是同一套**：同样的家目录布局（开发用 `.dev/home/`）、同样由 Node 带起 worker 并走 Unix socket、同样的 `tidemarx` 命令。不加“开发时例外”的分支；确实需要区别的（热重载、拒绝 `service`/`update`）集中在开发模式的一处判断里。
-- **路径只在一处算**：对外只有 `TIDEMARX_HOME`，数据库、worker 数据、socket、日志的位置都从 `src/server/paths.ts` 得出，别处不自己拼路径，也不为单个文件加环境变量。worker 不读 `TIDEMARX_HOME`，路径由 Node 用命令行参数传给它。
+- **路径只在一处算**：对外只有 `TIDEMARX_HOME`，数据库、worker 数据、socket、日志的位置都从 `src/server/paths.ts` 得出，别处不自己拼路径，也不为单个文件加环境变量。唯一的例外是图片和视频，可以用 `config.env` 的 `MEDIA_DIR` 放到别的盘上（理由见 `docs/install.md`“家目录”）。worker 不读 `TIDEMARX_HOME`，路径由 Node 用命令行参数传给它。
 - **加依赖先想安装**：
   - 原生模块（Node）和带编译扩展的包（Python）要有 macOS（arm64、x64）和 Linux（x64、arm64）的预编译包，没有就要在用户机器上编译，加之前先说明。
   - 不加需要系统级安装的依赖（数据库服务、系统包）。用户机器上的前提只有 `curl` 和 `tar`。

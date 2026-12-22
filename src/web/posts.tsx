@@ -1,7 +1,7 @@
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { FiBarChart2, FiExternalLink, FiHeart, FiMessageCircle, FiPlay, FiRepeat } from "react-icons/fi";
 import { Link, useLocation } from "wouter";
-import type { FeedFilter, FeedItem, Post, PostMedia } from "../shared/api";
+import type { FeedItem, Post, PostMedia } from "../shared/api";
 import { Empty, ErrorBox, Loading, personUrl } from "./components";
 import { useFeed } from "./feed";
 import { formatAxis, formatCount, formatPostTime, formatTime } from "./format";
@@ -14,9 +14,12 @@ export const postUrl = (postId: string) => `/posts/${postId}`;
 /** 不需要知道作者的 handle。 */
 export const xPostUrl = (postId: string) => `https://x.com/i/status/${postId}`;
 
-/** 一条时间线，滚到底自动加载。empty：一条都没有时说什么。 */
-export function Feed({ path, filter, empty }: { path: string; filter: FeedFilter; empty: ReactNode }) {
-  const feed = useFeed(`${path}?filter=${filter}`);
+/**
+ * 一条时间线，滚到底自动加载。path 是接口的地址，带着查询参数；换了地址要换一个组件（用 key）。
+ * gallery：只列图片和视频，排成方格。empty：一条都没有时说什么。
+ */
+export function Feed({ path, gallery, empty }: { path: `${string}?${string}`; gallery?: boolean; empty: ReactNode }) {
+  const feed = useFeed(path);
   const { more, error, loadMore } = feed;
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -32,7 +35,12 @@ export function Feed({ path, filter, empty }: { path: string; filter: FeedFilter
   if (feed.items.length === 0) return <Empty>{empty}</Empty>;
   return (
     <>
-      {filter === "media" ? (
+      {feed.total !== undefined && (
+        <div className="x-filters">
+          <span className="x-filter-count">共 {formatCount(feed.total)} 条</span>
+        </div>
+      )}
+      {gallery ? (
         <div className="x-gallery">{feed.items.flatMap((i) => i.post?.media.map((m) => <Thumbnail key={m.id} post={i.post!} media={m} />) ?? [])}</div>
       ) : (
         feed.items.map((i) => <FeedRow key={`${i.by}/${i.id}`} item={i} />)

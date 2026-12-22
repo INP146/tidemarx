@@ -87,6 +87,24 @@ it("downloads photos at full size and videos as they are, and records what it st
   expect(media.storage()).toMatchObject({ done: 2, bytes: 13, pending: 0, failed: 0, paused: null });
 });
 
+it("waits for a chosen directory that is not there instead of creating it", async () => {
+  media = createMedia(db, dir, { mustExist: true, freeBytes: () => free, now: () => clock.toISOString(), fetch: (async (url: URL, init: RequestInit) => answer(url.href, init)) as unknown as typeof fetch });
+  save(A, [post(1, A)]);
+  media.recover();
+  await round();
+  expect(fs.existsSync(dir)).toBe(false);
+  expect(rows()).toMatchObject([{ status: "pending", attempts: 0 }]);
+  expect(media.storage().paused).toContain(dir);
+
+  fs.mkdirSync(dir);
+  await round();
+  expect(rows()).toMatchObject([{ status: "done" }]);
+  expect(media.storage().paused).toBeNull();
+  // 都下载好了，盘又拔了：也要说。
+  fs.renameSync(dir, `${dir}-unplugged`);
+  expect(media.storage().paused).toContain(dir);
+});
+
 it("gives up at once on what X no longer has, and tries again only when asked", async () => {
   save(A, [post(1, A)]);
   answer = () => new Response("", { status: 404 });

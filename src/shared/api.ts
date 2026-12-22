@@ -229,7 +229,7 @@ export interface MediaStorage {
   skipped: number;
   /** 所在磁盘还剩多少；还没下载过为空。 */
   freeBytes: number | null;
-  /** 还有要下载的、但现在停着的原因（磁盘不够、连不上）。 */
+  /** 现在停着的原因：还有要下载的但下载不了（磁盘不够、连不上），或者指定的目录不在（外接盘没插）。 */
   paused: string | null;
 }
 
@@ -278,6 +278,8 @@ export interface FeedItem {
 export interface FeedPage {
   items: FeedItem[];
   next: string | null;
+  /** 一共多少条，只有搜索（GET /api/search/posts?q=&before=&limit=）给。 */
+  total?: number;
 }
 
 /** GET /api/posts/:id。above：它回复的一串，从最早的开始；replies：对它的回复，从旧到新。都只有存下来的。 */

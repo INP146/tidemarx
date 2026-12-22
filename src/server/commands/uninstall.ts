@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
+import { peekConfig } from "./config";
 import { queryStatus, type ServerStatus } from "./control";
 import type { Paths } from "../paths";
 import { readReleaseInfo, refuseInDevelopment } from "./releaseInfo";
@@ -44,6 +45,16 @@ const askLine = (question: string) =>
 function readLink(file: string): string | undefined {
   try {
     return fs.readlinkSync(file);
+  } catch {
+    return undefined;
+  }
+}
+
+/** 放在家目录外面的图片和视频；配置写错了也不妨碍卸载。 */
+function externalMedia(paths: Paths): string | undefined {
+  try {
+    const dir = peekConfig(paths.config).mediaDir;
+    return dir && path.relative(paths.home, dir).startsWith("..") ? dir : undefined;
   } catch {
     return undefined;
   }
@@ -95,6 +106,8 @@ export async function uninstall(paths: Paths, options: UninstallOptions, deps: U
   const link = path.join(userHome, ".local", "bin", "tidemarx");
   if (readLink(link) === paths.launcher) fs.rmSync(link, { force: true }); // 不是指向这里的（别的安装、用户自己的）不动
 
+  const mediaDir = externalMedia(paths);
+  if (mediaDir) log(`图片和视频在 ${mediaDir}（config.env 的 MEDIA_DIR），不会动它。`);
   if (options.purge) {
     fs.rmSync(paths.home, { recursive: true, force: true });
     log(`已卸载 tidemarx，并删掉了 ${paths.home}。`);

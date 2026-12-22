@@ -179,8 +179,8 @@ function PersonPosts({ person: { userId, account, posts }, filter }: { person: P
         </div>
       )}
       <Feed
-        path={`/users/${userId}/posts`}
-        filter={filter}
+        path={`/users/${userId}/posts?filter=${filter}`}
+        gallery={filter === "media"}
         empty={
           account?.posts.enabled ? (
             <>
