@@ -1,7 +1,7 @@
 import type { Step } from "../chain";
 
 /**
- * 0.2.0-rc1 → 开发中的下一版（next）。
+ * 0.2.0-rc1 → 0.2.0-rc2。
  * - 网页的库：加上帖子的表（post_settings、post_runs、posts、post_payloads、post_timeline、post_gaps、post_media），都是空的；已有的表没有变化。
  * - worker.db：没有变化。
  *
@@ -9,7 +9,7 @@ import type { Step } from "../chain";
  * 只写 SQL，照着 schemas/0.2.0-rc1/ 里冻结的结构写，不引用 store.ts 之类会继续变的代码（docs/data-versioning.md）。
  * 改 worker.db 时先看 hasWorker，表名前加 worker.。上面的清单跟着改，发布说明和下一个读代码的人都看它。
  */
-export const step: Step = { from: "0.2.0-rc1", to: "next", up: ({ db }) => void db.exec(TABLES) };
+export const step: Step = { from: "0.2.0-rc1", to: "0.2.0-rc2", up: ({ db }) => void db.exec(TABLES) };
 
 const TABLES = `
 CREATE TABLE post_settings (
