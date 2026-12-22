@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { saveAccount } from "./accounts";
 import { type DB, openDatabase } from "./db";
-import { createProfiles, type Profiles, REFRESH_MS, RETRY_MS, saveProfiles } from "./profiles";
+import { createProfiles, type Profiles, REFRESH_MS, RETRY_MS, saveProfiles, searchPeople } from "./profiles";
 import { FakeWorker } from "./worker/testing/fakeWorker";
 import type { WorkerProfile } from "./worker/worker";
 
@@ -38,6 +39,46 @@ beforeEach(() => {
   profiles = createProfiles(db, worker, { now: () => clock });
 });
 afterEach(() => db.close());
+
+describe("searchPeople", () => {
+  const search = (q: string) => searchPeople(db, q, 0, 10).userIds;
+  beforeEach(() => {
+    saveProfiles(
+      db,
+      [
+        p("1", { username: "tide", displayName: "One" }),
+        p("2", { username: "Tide_Pool", displayName: "Two" }),
+        p("3", { username: "three", displayName: "Tide watcher" }),
+        p("4", { username: "low_tide", displayName: "潮汐观察" }),
+        p("5", { username: "five", displayName: "Five", description: "about tides 100%" }),
+        p("6", { username: "six", displayName: "Six" }),
+      ],
+      clock.toISOString(),
+    );
+  });
+
+  it("ranks handles before names before bios, ignoring case", () => {
+    expect(search("TIDE")).toEqual(["1", "2", "3", "4", "5"]);
+    expect(search("@tide_pool")).toEqual(["2"]);
+    expect(search(" https://x.com/tide?s=20 ")[0]).toBe("1");
+    expect(search("潮汐")).toEqual(["4"]);
+    expect(search("6")).toEqual(["6"]);
+  });
+
+  it("takes wildcards literally and finds nothing for an empty search", () => {
+    expect(search("%")).toEqual(["5"]);
+    expect(search("e_p")).toEqual(["2"]);
+    expect(search("\\")).toEqual([]);
+    expect(search(" @ ")).toEqual([]);
+  });
+
+  it("finds tracked accounts without a profile and puts them first among equals", () => {
+    saveAccount(db, { id: "9", username: "zz_tide", displayName: "" });
+    saveAccount(db, { id: "4", username: "low_tide", displayName: "" });
+    expect(search("_tide")).toEqual(["4", "9"]);
+    expect(searchPeople(db, "tide", 1, 2)).toEqual({ total: 6, userIds: ["2", "3"] });
+  });
+});
 
 describe("profiles", () => {
   it("returns stored profiles without looking them up again", () => {

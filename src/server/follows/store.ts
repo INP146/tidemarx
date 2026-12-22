@@ -1,10 +1,12 @@
 import type {
   AccountSummary,
+  FollowNotice,
   ImportResult,
   KindChanges,
   KindCheck,
   RelationEntry,
   RelationState,
+  SiteStats,
   SnapshotChanges,
   SnapshotCheck,
   SnapshotSource,
@@ -434,3 +436,44 @@ export function hasSnapshots(db: DB, accountId: string): boolean {
 
 /** 全部账号一共有几次快照（/api/health 用）。 */
 export const countSnapshots = (db: DB) => db.prepare("SELECT COUNT(*) FROM follow_snapshots").pluck().get() as number;
+
+/** 全站的关注数据有多少（统计页）。变化不含基线；两个被追踪账号各记了一次的算两条，和各账号的变化页对得上。 */
+export function followStats(db: DB): SiteStats["follows"] {
+  return db
+    .prepare(
+      `SELECT (SELECT COUNT(DISTINCT account_id) FROM follow_snapshots) AS accounts,
+              (SELECT COUNT(*) FROM follow_snapshots) AS snapshots,
+              (SELECT COUNT(DISTINCT user_id) FROM follow_events) AS people,
+              COUNT(*) FILTER (WHERE type = 'follow') AS followed,
+              COUNT(*) FILTER (WHERE type = 'unfollow') AS unfollowed
+       FROM follow_events WHERE not_before IS NOT NULL`,
+    )
+    .get() as SiteStats["follows"];
+}
+
+/**
+ * 全站有变化的快照，从新到旧，每次一条，只给人数（通知页）。基线不算；人数取自事件，和变化页同一份数据。
+ */
+export function followNotices(db: DB): FollowNotice[] {
+  const count = (kind: RelationKind, type: "follow" | "unfollow") => `COUNT(*) FILTER (WHERE e.kind = '${kind}' AND e.type = '${type}')`;
+  const rows = db
+    .prepare(
+      `SELECT s.account_id AS accountId, s.snapshot_id AS snapshotId, s.previousSnapshotId, s.taken_at AS takenAt, s.previousTakenAt,
+              ${count("follower", "follow")} AS followerUp, ${count("follower", "unfollow")} AS followerDown,
+              ${count("following", "follow")} AS followingUp, ${count("following", "unfollow")} AS followingDown
+       FROM follow_events e JOIN (
+         SELECT snapshot_id, account_id, taken_at,
+                LAG(snapshot_id) OVER w AS previousSnapshotId, LAG(taken_at) OVER w AS previousTakenAt
+         FROM follow_snapshots WINDOW w AS (PARTITION BY account_id ORDER BY taken_at)
+       ) s ON s.snapshot_id = e.snapshot_id
+       WHERE e.not_before IS NOT NULL AND s.previousSnapshotId IS NOT NULL
+       GROUP BY s.snapshot_id ORDER BY s.taken_at DESC, s.snapshot_id DESC`,
+    )
+    .all() as (Omit<FollowNotice, "kind" | "follower" | "following"> & Record<"followerUp" | "followerDown" | "followingUp" | "followingDown", number>)[];
+  return rows.map(({ followerUp, followerDown, followingUp, followingDown, ...r }) => ({
+    kind: "follow-changes",
+    ...r,
+    follower: { gained: followerUp, lost: followerDown },
+    following: { gained: followingUp, lost: followingDown },
+  }));
+}

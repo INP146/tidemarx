@@ -16,6 +16,8 @@ export function getAccount(db: DB, accountId: string): Account | undefined {
   return db.prepare("SELECT account_id AS id, username, display_name AS displayName FROM accounts WHERE account_id = ?").get(accountId) as Account | undefined;
 }
 
+export const countAccounts = (db: DB) => db.prepare("SELECT COUNT(*) FROM accounts").pluck().get() as number;
+
 export function allAccounts(db: DB): Account[] {
   return db.prepare("SELECT account_id AS id, username, display_name AS displayName FROM accounts ORDER BY username").all() as Account[];
 }

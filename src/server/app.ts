@@ -16,6 +16,7 @@ import { fail, parseBody } from "./http";
 import { addPeopleRoutes } from "./people";
 import type { Profiles } from "./profiles";
 import { getSettings, setTimeZone } from "./settings";
+import { addSiteRoutes } from "./site";
 import { type Updater, UpdateError } from "./updates";
 
 /**
@@ -50,6 +51,7 @@ export function createApi(db: DB, collector: Collector, profiles: Profiles, auth
   });
 
   addPeopleRoutes(api, db);
+  addSiteRoutes(api, db);
 
   // 下面的路由都属于某个账号：先校验 ID、确认账号存在。
   const account = new Hono<{ Variables: { accountId: string } }>();

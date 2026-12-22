@@ -1,25 +1,39 @@
-import { createContext, useContext } from "react";
+import { useContext } from "react";
 import { Link, Redirect, Route, Switch, useSearch } from "wouter";
 import type { AccountSummary } from "../../shared/api";
-import type { Loaded } from "../api";
 import { Empty, ErrorBox, Loading, personUrl } from "../components";
+import { AccountsPage } from "../pages/Accounts";
 import { ChangesPage } from "../pages/Changes";
+import { NotificationsPage } from "../pages/Notifications";
 import { AccountHeader, OverviewPage } from "../pages/Overview";
 import { PersonPage } from "../pages/Person";
 import { RELATION_LISTS, RelationsPage } from "../pages/Relations";
+import { SearchPage } from "../pages/Search";
+import { StatsPage } from "../pages/Stats";
 import { TasksPage } from "../pages/Tasks";
 import { SettingsPage } from "../pages/settings/Settings";
 import { WelcomePage } from "../pages/Welcome";
-
-/** 账号列表：外壳和各页面共用一份。 */
-export const Accounts = createContext<Loaded<AccountSummary[]>>({ status: "loading" });
+import { Accounts } from "./accountsContext";
 
 /** 内容区的路由。 */
 export function Routes() {
   return (
     <Switch>
+      {/* 帖子做好以前没有首页，先去“账号”。 */}
       <Route path="/">
-        <Home />
+        <Redirect to="/accounts" replace />
+      </Route>
+      <Route path="/accounts">
+        <AccountsRoute />
+      </Route>
+      <Route path="/notifications">
+        <NotificationsPage />
+      </Route>
+      <Route path="/search">
+        <SearchPage />
+      </Route>
+      <Route path="/stats">
+        <StatsPage />
       </Route>
       <Route path="/settings">
         <SettingsRoute />
@@ -41,12 +55,11 @@ export function Routes() {
   );
 }
 
-function Home() {
+function AccountsRoute() {
   const accounts = useContext(Accounts);
   if (accounts.status === "loading") return <Loading />;
   if (accounts.status === "error") return <ErrorBox message={accounts.message} />;
-  if (accounts.data.length > 0) return <Redirect to={`/users/${accounts.data[0]!.id}/overview`} replace />;
-  return <WelcomePage />;
+  return accounts.data.length > 0 ? <AccountsPage accounts={accounts.data} /> : <WelcomePage />;
 }
 
 function SettingsRoute() {

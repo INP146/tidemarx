@@ -251,13 +251,14 @@ export function ChangeStatus({ type, pill }: { type: ChangeType; pill?: boolean 
 /**
  * 列表里的一个人，照 X 网页版的用户列表：头像，名字（认证、锁推标记）和 @handle（when 接在 handle 后面，同 X 帖子里的“@handle · 时间”），
  * 可选的下面一行补充信息，再下面是简介。
- * 资料还没查到时先显示 ID。整行点进他的详情页，事件只看和这个账号（accountId）有关的；右边放这一行的状态，
+ * 资料还没查到时先显示 ID。整行点进详情页；给了 accountId 时事件只看和这个账号有关的。known：资料还没有时也已经知道的名字（被追踪的账号）。右边放这一行的状态，
  * 悬停时出现 ↗ 到 X 上看（按 ID 打开，对方改了 handle 也打得开）。
  */
-export function UserCell(props: { accountId: string; userId: string; meta?: ReactNode; when?: ReactNode; aside?: ReactNode; compact?: boolean }) {
-  const { accountId, userId } = props;
+export function UserCell(props: { accountId?: string; userId: string; known?: { username: string; displayName: string }; meta?: ReactNode; when?: ReactNode; aside?: ReactNode; compact?: boolean }) {
+  const { accountId, userId, known } = props;
   const profile = useProfile(userId);
-  const name = profileName(profile);
+  const name = profileName(profile) ?? (known && (known.displayName || known.username));
+  const username = profile?.username ?? known?.username;
   const href = personUrl(userId, accountId);
   const [, navigate] = useLocation();
   const open = (e: MouseEvent<HTMLElement>) => {
@@ -267,7 +268,7 @@ export function UserCell(props: { accountId: string; userId: string; meta?: Reac
   };
   return (
     <div className="x-user-cell" onClick={open}>
-      <UserAvatar profile={profile} size={40} />
+      <UserAvatar profile={profile} size={40} fallbackName={name} />
       <div className="x-user-cell-body">
         <div className="x-user-cell-top">
           <div className="x-user-cell-names">
@@ -275,12 +276,12 @@ export function UserCell(props: { accountId: string; userId: string; meta?: Reac
               {name ? <strong>{name}</strong> : <strong className="num">{userId}</strong>}
               <ProfileMarks profile={profile} />
             </Link>
-            {(profile?.username || props.when) && (
+            {(username || props.when) && (
               <div className="x-user-cell-sub">
-                {profile?.username && <span className="x-user-cell-handle">@{profile.username}</span>}
+                {username && <span className="x-user-cell-handle">@{username}</span>}
                 {props.when && (
                   <span className="x-user-cell-when">
-                    {profile?.username && <span aria-hidden>{"\u00a0·\u00a0"}</span>}
+                    {username && <span aria-hidden>{"\u00a0·\u00a0"}</span>}
                     {props.when}
                   </span>
                 )}

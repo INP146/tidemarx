@@ -2,15 +2,11 @@ import type { Hono } from "hono";
 import { z } from "zod";
 import { importBodySchema, listSortSchema, type RelationPage, relationListSchema, relationStateSchema } from "../../shared/api";
 import type { DB } from "../db";
-import { fail } from "../http";
+import { fail, pageQuerySchema } from "../http";
 import { currentEntries, ImportRejected, importOrCheck, listSnapshots, mutualEntries, seenEntries, seenStates } from "./store";
 
 // 关注这一类的接口，由 app.ts 挂上去（登录、账号是否存在在那里先检查过）。
 
-const pageQuerySchema = z.object({
-  offset: z.coerce.number().int().min(0).default(0),
-  limit: z.coerce.number().int().min(1).max(1000).default(100),
-});
 /** 逗号分隔的关系状态（`mutual,none`），不写 = 不限。 */
 const statesParam = z
   .string()

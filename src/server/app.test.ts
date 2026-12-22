@@ -215,6 +215,17 @@ describe("collector routes", () => {
     expect((await api.request("/users/100/events?limit=0")).status).toBe(400);
   });
 
+  it("serves search, stats and notifications", async () => {
+    await post({ source: "archive", snapshot });
+    expect(await (await api.request(`/search/people?q=${snapshot.account.username}`)).json()).toMatchObject({ total: 1, userIds: ["100"] });
+    expect(await (await api.request(`/search/people?q=${snapshot.followers[0]}`)).json()).toMatchObject({ total: 1, userIds: [snapshot.followers[0]] });
+    expect(await (await api.request("/search/people?q=999")).json()).toMatchObject({ total: 0 });
+    expect((await api.request("/search/people")).status).toBe(400);
+    expect(await (await api.request("/stats")).json()).toMatchObject({ accounts: 1, follows: { snapshots: 1 } });
+    expect(await (await api.request("/notifications")).json()).toEqual({ total: 0, offset: 0, items: [] });
+    expect((await api.request("/notifications?limit=0")).status).toBe(400);
+  });
+
   it("lists collection runs for the task center", async () => {
     expect(await (await api.request("/collector/runs")).json()).toEqual([]);
     expect((await api.request("/collector/runs?limit=0")).status).toBe(400);

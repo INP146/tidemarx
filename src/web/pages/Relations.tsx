@@ -1,3 +1,4 @@
+import { Link } from "wouter";
 import type { AccountSummary, RelationList, RelationPage, RelationState } from "../../shared/api";
 import { useApi } from "../api";
 import { Empty, ErrorBox, FilterMenu, type FilterOption, Header, Loading, Pager, personUrl, querySort, SORT_OPTIONS, SortMenu, sortParam, UserCell } from "../components";
@@ -62,7 +63,7 @@ export function RelationsPage({ account, list }: { account: AccountSummary; list
     <>
       <Header
         title={<AccountName userId={account.id} name={account.displayName || account.username} />}
-        subtitle={`@${account.username}`}
+        subtitle={<Link href={personUrl(account.id)}>@{account.username}</Link>}
         back={personUrl(account.id)}
         tabs={tabs}
         tabsLabel="列表"

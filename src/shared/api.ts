@@ -172,6 +172,44 @@ export interface PersonEventPage {
   items: PersonEvent[];
 }
 
+/** GET /api/search/people?q=&offset=&limit= 的响应：按 handle、名字、简介、ID 搜本地的人，最像的在前。 */
+export interface PeopleSearchPage {
+  total: number;
+  offset: number;
+  userIds: string[];
+}
+
+// ---- 整站的统计和通知（设计见 docs/modules.md「统计、通知」） ----
+
+/** GET /api/stats 的响应。 */
+export interface SiteStats {
+  /** 被追踪的账号数。 */
+  accounts: number;
+  /** 存了多少人的资料；unavailable：其中 X 上已经查不到的。 */
+  profiles: { total: number; unavailable: number };
+  /** 关注这一类：有快照的账号、快照、在名单里出现过的人、记下的关注和取关（不含基线）。 */
+  follows: { accounts: number; snapshots: number; people: number; followed: number; unfollowed: number };
+}
+
+/** 一个账号的一次有变化的快照。gained 含取关后又关注的。 */
+export interface FollowNotice {
+  kind: "follow-changes";
+  accountId: string;
+  snapshotId: number;
+  previousSnapshotId: number;
+  takenAt: string;
+  previousTakenAt: string;
+  follower: { gained: number; lost: number };
+  following: { gained: number; lost: number };
+}
+
+/** GET /api/notifications?offset=&limit= 的响应，从新到旧。以后别的类有自己的 kind。 */
+export interface NoticePage {
+  total: number;
+  offset: number;
+  items: FollowNotice[];
+}
+
 /** 失败时的响应（4xx）。message 直接给用户看。 */
 export interface ApiError {
   error: string;

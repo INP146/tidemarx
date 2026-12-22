@@ -1,4 +1,5 @@
 import type { BioLink, ProfilesResponse, UserProfile } from "../shared/api";
+import { normalizeHandle } from "../shared/collector";
 import type { DB } from "./db";
 import { LOOKUP_BATCH, type WorkerClient, type WorkerProfile, WorkerRejected, WorkerUnreachable } from "./worker/worker";
 
@@ -92,6 +93,48 @@ export function profileByHandle(db: DB, handle: string): UserProfile | undefined
     .prepare("SELECT * FROM profiles WHERE username = ? COLLATE NOCASE AND status = 'ok' AND seen_at IS NOT NULL ORDER BY seen_at DESC LIMIT 1")
     .get(handle) as ProfileRow | undefined;
   return row && toProfile(row);
+}
+
+/**
+ * 按 handle、名字、简介或用户 ID 搜本地的人（字母不分大小写）。越像在找这个人的越靠前：handle 或 ID 完全一样、
+ * handle 开头一样、名字开头一样、handle 或名字里有、只有简介里有；同一档里被追踪的账号在前，再按 handle。
+ * 被追踪的账号可能还没有资料（刚导入归档），用账号上记着的 handle 和名字。
+ */
+export function searchPeople(db: DB, input: string, offset: number, limit: number): { total: number; userIds: string[] } {
+  const text = input.trim();
+  // 认得粘贴来的主页链接；普通文字不能过 normalizeHandle，它会截掉 /、? 后面的部分。
+  const q = /^(https?:\/\/)?(www\.)?(x|twitter)\.com\//i.test(text) ? normalizeHandle(text) : text.replace(/^@/, "");
+  if (!q) return { total: 0, userIds: [] };
+  const escaped = q.replace(/[!%_]/g, "!$&");
+  const rows = db
+    .prepare(
+      `SELECT id, COUNT(*) OVER () AS total FROM (
+         SELECT id, tracked, username,
+                CASE WHEN id = @q OR username = @q COLLATE NOCASE THEN 0
+                     WHEN username LIKE @prefix ESCAPE '!' THEN 1
+                     WHEN name LIKE @prefix ESCAPE '!' THEN 2
+                     WHEN username LIKE @any ESCAPE '!' OR name LIKE @any ESCAPE '!' THEN 3
+                     WHEN description LIKE @any ESCAPE '!' THEN 4 END AS rank
+         FROM (
+           SELECT p.user_id AS id, COALESCE(p.username, a.username) AS username, COALESCE(p.display_name, a.display_name) AS name, p.description,
+                  a.account_id IS NOT NULL AS tracked
+           FROM profiles p LEFT JOIN accounts a ON a.account_id = p.user_id
+           UNION ALL
+           SELECT account_id, username, display_name, NULL, 1 FROM accounts WHERE account_id NOT IN (SELECT user_id FROM profiles)
+         )
+       ) WHERE rank IS NOT NULL
+       ORDER BY rank, tracked DESC, username COLLATE NOCASE, id LIMIT @limit OFFSET @offset`,
+    )
+    .all({ q, prefix: `${escaped}%`, any: `%${escaped}%`, offset, limit }) as { id: string; total: number }[];
+  return { total: rows[0]?.total ?? 0, userIds: rows.map((r) => r.id) };
+}
+
+/** 存了多少人的资料，其中多少 X 上已经查不到（统计页）。 */
+export function profileStats(db: DB): { total: number; unavailable: number } {
+  return db.prepare("SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE status = 'unavailable') AS unavailable FROM profiles").get() as {
+    total: number;
+    unavailable: number;
+  };
 }
 
 /** X 上查不到这些人：记下状态和查询时间，保留上次看到的资料。 */

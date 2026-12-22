@@ -1,12 +1,12 @@
 import type { Hono } from "hono";
 import { z } from "zod";
-import type { PersonEventPage, PersonSummary } from "../shared/api";
+import type { PeopleSearchPage, PersonEventPage, PersonSummary } from "../shared/api";
 import { userIdSchema } from "../shared/userId";
 import { accountSummary } from "./accountSummary";
 import type { DB } from "./db";
 import { followTimeline, hasFollowEvents } from "./follows/timeline";
-import { fail } from "./http";
-import { getProfile } from "./profiles";
+import { fail, pageQuerySchema } from "./http";
+import { getProfile, searchPeople } from "./profiles";
 
 // 一个人在全站的数据：各类数据在这里拼到一起，给详情页用（docs/modules.md「详情页」）。不限于被追踪的账号。
 
@@ -18,14 +18,25 @@ export function personSummary(db: DB, userId: string): PersonSummary | undefined
   return { userId, account, hasEvents };
 }
 
-const eventsQuerySchema = z.object({
+const eventsQuerySchema = pageQuerySchema.extend({
   /** 只看和这个人之间的。 */
   with: userIdSchema.optional(),
-  offset: z.coerce.number().int().min(0).default(0),
-  limit: z.coerce.number().int().min(1).max(1000).default(100),
 });
+const searchQuerySchema = pageQuerySchema.extend({ q: z.string().max(200) });
 
 export function addPeopleRoutes(api: Hono, db: DB) {
+  /** 搜本地的人（handle、名字、简介、ID），不会去查 X。 */
+  api.get("/search/people", (c) => {
+    const query = searchQuerySchema.safeParse(c.req.query());
+    if (!query.success) return fail(c, 400, "bad-request", z.prettifyError(query.error));
+    const { q, offset, limit } = query.data;
+    let found = searchPeople(db, q, offset, limit);
+    // 只有 ID、还没有资料的人（刚从归档导入的）搜不到名字，按完整的 ID 能找到。
+    const id = q.trim();
+    if (found.total === 0 && userIdSchema.safeParse(id).success && personSummary(db, id)) found = { total: 1, userIds: [id] };
+    return c.json({ ...found, offset } satisfies PeopleSearchPage);
+  });
+
   /** 只读库里的，不会因为打开一个地址就去查 X。 */
   api.get("/users/:userId", (c) => {
     const id = c.req.param("userId");

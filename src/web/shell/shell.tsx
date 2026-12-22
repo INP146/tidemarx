@@ -5,10 +5,11 @@ import { RightRail } from "../aside";
 import { DataChanged, errorMessage, StartTracking, uploadSnapshot, useApi } from "../api";
 import { personUrl } from "../components";
 import { restoreScroll } from "../history";
+import { Accounts } from "./accountsContext";
 import { useCollapsingTopbar } from "./collapsingTopbar";
 import { ImportToast, type ImportState, readZip } from "./importArchive";
 import { MobileBars, Sidebar } from "./nav";
-import { Accounts, Routes } from "./routes";
+import { Routes } from "./routes";
 import { TrackAccountDialog } from "./trackAccount";
 
 /** 外壳：左边导航（手机上是顶栏、底部导航和抽屉）、内容区、账号页的右栏，以及追踪账号（按 handle 添加、导入归档）。 */
@@ -24,10 +25,6 @@ export function Shell({ onImported }: { onImported: () => void }) {
   const list = accounts.status === "ok" ? accounts.data : [];
   const personId = /^\/users\/([^/]+)/.exec(location)?.[1];
   const tracked = list.find((a) => a.id === personId);
-  // 设置、任务，还有没被追踪的人的详情页，不属于某个账号：导航和账号切换沿用最近看过的账号（没看过就用第一个）。
-  const lastId = useRef<string | undefined>(undefined);
-  if (tracked) lastId.current = tracked.id;
-  const current = tracked ?? list.find((a) => a.id === lastId.current) ?? list[0];
 
   // 还没有快照的账号（按 handle 添加、等第一次采集）没有可放进右栏的东西。
   const aside = tracked && tracked.snapshots > 0 ? tracked : undefined;
@@ -60,11 +57,11 @@ export function Shell({ onImported }: { onImported: () => void }) {
     <Accounts.Provider value={accounts}>
       <DataChanged.Provider value={onImported}>
         <StartTracking.Provider value={startTracking}>
-          {/* 详情页和账号的各页是三栏（右栏见 ../aside.tsx，没有内容可放时空着），任务、设置等是两栏；
+          {/* 详情页和账号的各页是三栏（右栏见 ../aside.tsx，没有内容可放时空着），其余是两栏；
               两种主区总宽一样，换页时主栏不跳。 */}
           <div ref={shell} className={personId ? "x-shell has-aside" : "x-shell"}>
-            <Sidebar accounts={list} current={current} importing={importing} onTrack={startTracking} />
-            <MobileBars accounts={list} current={current} importing={importing} onTrack={startTracking} topbar={topbar} />
+            <Sidebar importing={importing} onTrack={startTracking} />
+            <MobileBars importing={importing} onTrack={startTracking} topbar={topbar} />
             <main className="x-content" ref={content}>
               <Routes />
             </main>
