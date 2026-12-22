@@ -56,7 +56,7 @@ function postSaver(db: DB) {
 const itemSaver = (db: DB) =>
   db.prepare("INSERT INTO post_timeline (account_id, item_id, kind, post_id, at, first_seen_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING");
 
-/** 存时间线的一页：按设置只留要的，没拿到内容的记进 post_gaps。返回新存下几条。整页在一个事务里。 */
+/** 存时间线的一页：按设置只留要的，没拿到内容的记进 post_gaps。返回新存下几条（不算置顶：它每页都带着，“看到几条”里也不算）。整页在一个事务里。 */
 export function savePage(db: DB, accountId: string, page: TimelinePage, settings: PostSettings, at: string): { added: number } {
   const posts = new Map(page.posts.map((p) => [p.id, p]));
   const wanted = page.items.filter((i) => {
@@ -90,7 +90,10 @@ export function savePage(db: DB, accountId: string, page: TimelinePage, settings
       clearGap.run(p.id, accountId);
     }
     let added = 0;
-    for (const i of wanted) added += saveItem.run(accountId, i.id, i.kind, i.postId, iso(i.at), at).changes;
+    for (const i of wanted) {
+      const { changes } = saveItem.run(accountId, i.id, i.kind, i.postId, iso(i.at), at);
+      if (!i.pinned) added += changes;
+    }
     for (const m of page.missing) {
       // 折叠的会话里都是回复，转发的原帖只有存转发时才要；解析不出来的不知道是哪种，都查。
       if (m.reason === "collapsed" && !settings.replies) continue;

@@ -97,6 +97,13 @@ describe("what gets stored", () => {
     expect((await state()).lastRun).toMatchObject({ status: "ok", itemsNew: 2 });
   });
 
+  it("stores a pinned post without counting it, so what is new never exceeds what was seen", async () => {
+    serve([page([post(9), post(2)], { pinned: [2] })]);
+    await enable();
+    expect(timeline()).toEqual([9, 2]);
+    expect(collector.runs(1, 0)[0]).toMatchObject({ itemsSeen: 1, itemsNew: 1 });
+  });
+
   it("leaves out the kinds that are switched off, along with what only they brought in", async () => {
     const it_ = page([post(9, { media: [photo] }), reply(7)], { reposts: [[8, post(1, { authorId: OTHER })]], missing: [{ id: id(5), reason: "collapsed" }, { id: id(4), reason: "repost" }] });
     serve([it_]);
