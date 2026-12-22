@@ -16,7 +16,7 @@ export function StatsPage() {
   );
 }
 
-function Numbers({ stats: { accounts, profiles, follows } }: { stats: SiteStats }) {
+function Numbers({ stats: { accounts, profiles, follows, posts } }: { stats: SiteStats }) {
   return (
     <>
       <Section title="账号和人">
@@ -41,6 +41,21 @@ function Numbers({ stats: { accounts, profiles, follows } }: { stats: SiteStats 
         />
         <p className="x-stats-note">关注和取关不含每个账号第一次快照里已有的人；两个追踪的账号之间的，两边各算一次。</p>
       </Section>
+      {/* 没存帖子的不显示一组 0。 */}
+      {(posts.stored > 0 || posts.accounts > 0) && (
+        <Section title="帖子">
+          <Rows
+            rows={[
+              ["存了帖子的账号", posts.accounts],
+              ["它们自己写的", posts.own],
+              ["它们转发的", posts.reposts],
+              ["存下内容的帖子（含被引用、被转发的原帖）", posts.stored],
+              ["图片和视频", posts.media],
+              ["还在等着补内容的", posts.gaps],
+            ]}
+          />
+        </Section>
+      )}
     </>
   );
 }

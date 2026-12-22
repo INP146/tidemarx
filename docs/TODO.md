@@ -38,7 +38,7 @@
 
 **内容**：把 tidemarx 改成以账号为中心、关注和帖子并列的存档（`docs/modules.md`），再把作者的另一个项目 ArchiveX 作为“帖子”并进来（`docs/posts.md`）。
 
-**什么时候做**：先按 `docs/modules.md` 的“分步”整理现有结构（还剩任务中心和备份命令，见该文档“从 ArchiveX 搬来的共用部分”），再做帖子。
+**什么时候做**：进行中，剩下的见 `docs/posts.md`“分步”；另外还有备份命令，见 `docs/modules.md`“从 ArchiveX 搬来的共用部分”。
 
 ### 帖子：先不做的
 

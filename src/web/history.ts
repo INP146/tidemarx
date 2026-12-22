@@ -61,6 +61,9 @@ export function trackHistory() {
   });
 }
 
+/** 现在这一页在本站历史里的序号，以及是不是后退、前进回到这里的。 */
+export const historyEntry = () => ({ index: current, returned: popped });
+
 /** 上一条历史是本站的页面时后退，否则换到 fallback。 */
 export function goBack(fallback: string, navigate: (to: string) => void) {
   if (current > 0) window.history.back();
