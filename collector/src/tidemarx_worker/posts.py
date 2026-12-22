@@ -326,7 +326,7 @@ def is_unavailable(payload: Any, post_id: str) -> bool:
 
 
 def to_post(t: Any, direct: bool) -> Post:
-    text = t.rawContent or ""
+    text = plain_text(t.rawContent or "")
     return Post(
         id=t.id_str,
         author_id=t.user.id_str,
@@ -340,6 +340,14 @@ def to_post(t: Any, direct: bool) -> Post:
         direct=direct,
         payload=dataclasses.replace(t, retweetedTweet=None, quotedTweet=None).json(),
     )
+
+
+def plain_text(text: str) -> str:
+    """X 给的普通帖子正文里 & < > 是转义过的（&amp; 等），长文的不是，twscrape 都原样给出，也不说是哪种。
+    转义过的正文里不会有单独的 < > &，有就是长文，不动它。"""
+    if re.search(r"[<>]|&(?!(?:amp|lt|gt);)", text):
+        return text
+    return text.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
 
 
 def to_media(media: Any) -> list[PostMedia]:

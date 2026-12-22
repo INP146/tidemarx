@@ -73,6 +73,16 @@ def ids(xs):
 # ---- 读页面 ----
 
 
+def test_text_is_unescaped_unless_it_was_never_escaped():
+    from tidemarx_worker.posts import plain_text
+
+    assert plain_text("a &amp;&amp; b &lt;3") == "a && b <3"
+    assert plain_text("&amp;lt; stays readable") == "&lt; stays readable"
+    assert plain_text("long form: a & b, literally &amp;") == "long form: a & b, literally &amp;"
+    [saved] = read_page(page(entry(x_tweet(9, text="Q&amp;A"))), ME).posts
+    assert saved.text == "Q&A"
+
+
 def test_reads_own_posts_reposts_and_the_originals_they_carry():
     p = read_page(page(entry(x_tweet(9)), entry(repost(8, x_tweet(1, "200")), None), entry(quote(7, x_tweet(2, "300")))), ME)
     assert [(int(i.id) - P, i.kind, int(i.post_id) - P) for i in p.items] == [(9, "post", 9), (8, "repost", 1), (7, "post", 7)]
