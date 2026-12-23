@@ -1,7 +1,7 @@
 import type { Step } from "../chain";
 
 /**
- * 0.2.0-rc4 → 开发中的下一版（next）。
+ * 0.2.0-rc4 → 0.2.0-rc5。
  * - 网页的库：帖子不再每个账号各自定时，改成按分组轮流同步（docs/posts.md「同步分组」）。
  *   - 加 post_groups，默认分组 6 小时一轮。
  *   - post_settings 加 group_id、via。开着帖子同步的账号按原来的间隔分组：6 小时的进默认分组，其他的建“每 N 小时”。
@@ -14,7 +14,7 @@ import type { Step } from "../chain";
  * 改 worker.db 时先看 hasWorker，表名前加 worker.。上面的清单跟着改，发布说明和下一个读代码的人都看它。
  */
 export const step: Step = {
-  from: "0.2.0-rc4", to: "next",
+  from: "0.2.0-rc4", to: "0.2.0-rc5",
   up: ({ db }) => {
     db.exec(`
       CREATE TABLE post_groups (
