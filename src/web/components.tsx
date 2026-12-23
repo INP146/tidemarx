@@ -254,7 +254,7 @@ export function ChangeStatus({ type, pill }: { type: ChangeType; pill?: boolean 
  * 列表里的一个人，照 X 网页版的用户列表：头像，名字（认证、锁推标记）和 @handle（when 接在 handle 后面，同 X 帖子里的“@handle · 时间”），
  * 可选的下面一行补充信息，再下面是简介。
  * 资料还没查到时先显示 ID。整行点进详情页；给了 accountId 时事件只看和这个账号有关的。known：资料还没有时也已经知道的名字（被追踪的账号）。右边放这一行的状态，
- * 悬停时出现 ↗ 到 X 上看（按 ID 打开，对方改了 handle 也打得开）；menu 是它旁边一直露着的“···”。
+ * ↗ 到 X 上看（按 ID 打开，对方改了 handle 也打得开）；menu 是它旁边的“···”。
  */
 export function UserCell(props: { accountId?: string; userId: string; known?: { username: string; displayName: string }; meta?: ReactNode; when?: ReactNode; aside?: ReactNode; menu?: ReactNode; compact?: boolean }) {
   const { accountId, userId, known } = props;

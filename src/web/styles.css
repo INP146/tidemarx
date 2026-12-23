@@ -2093,26 +2093,29 @@ p {
   color: var(--muted);
 }
 
-.x-ext {
+/* 用户行、帖子右上角的小图标按钮：在 X 上打开（.x-ext）和“···”（.x-cell-menu），大小和悬停效果一样。
+   负外边距让悬停的圆底不撑高这一行；占 20px，隔 8px 时两个圆底刚好挨着、不重叠。 */
+.x-ext,
+.x-cell-menu {
   display: inline-grid;
+  flex: 0 0 28px;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: -4px;
+  border-radius: 50%;
   color: var(--muted);
-  opacity: 0;
+  transition: background 0.15s ease;
 }
 
-.x-ext svg {
-  width: 14px;
-  height: 14px;
-}
-
-.x-list-row:hover .x-ext,
-.x-user-cell:hover .x-ext,
-.x-post:hover .x-ext,
-.x-ext:focus-visible {
-  opacity: 1;
+.x-ext svg,
+.x-cell-menu svg {
+  width: 16px;
+  height: 16px;
 }
 
 .x-ext:hover {
-  color: var(--accent);
+  background: var(--hover);
 }
 
 .deltas {
@@ -3255,12 +3258,6 @@ p {
   text-align: left;
 }
 
-/* 用户行右边的“···”：按钮照常大小，但不撑高这一行。 */
-.x-cell-menu {
-  margin: -8px -8px -8px 0;
-  color: var(--muted);
-}
-
 .x-auto-status {
   flex-basis: 100%;
   color: var(--muted);
@@ -3833,7 +3830,6 @@ p {
 
 .x-post-head .x-ext {
   margin-left: auto;
-  padding-left: 8px;
 }
 
 .x-post-byline {
