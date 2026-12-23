@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import { FiAlertTriangle, FiCheck } from "react-icons/fi";
-import type { AutoCollect, AutoCollectBody, TrialKind, TrialResult } from "../../../shared/collector";
-import { sendJson } from "../../api";
-import { Deltas, KIND_LABEL } from "../../components";
-import { formatCount, formatDate, formatTime } from "../../format";
-import { Notice } from "./parts";
+import type { AutoCollect, AutoCollectBody, TrialKind, TrialResult } from "../../shared/collector";
+import { sendJson } from "../api";
+import { Deltas, KIND_LABEL } from "../components";
+import { formatCount, formatDate, formatTime } from "../format";
+import { Notice } from "../pages/settings/parts";
 import { KindRow, scheduleOf, scheduleText, sourceBlocker, type Sources, useAction } from "./schedule";
 
 /** 关注的自动采集：开关和间隔、试跑结果和确认、现在就采集。 */

@@ -1,14 +1,15 @@
 import { useState } from "react";
-import { Link } from "wouter";
+import { FiMoreHorizontal } from "react-icons/fi";
 import type { AccountSummary } from "../../shared/api";
-import type { AutoCollect, CollectorOverview, PostCollect, TrackingBody } from "../../shared/collector";
-import { errorMessage, sendJson, useApi, useDataChanged, useStartTracking } from "../api";
+import type { AutoCollect, PostCollect, TrackingBody } from "../../shared/collector";
+import { errorMessage, sendJson, useDataChanged, useStartTracking } from "../api";
+import { CollectPanel, useCollector } from "../collect/collectPanel";
 import { Empty, ErrorBox, Header, Section, UserCell } from "../components";
 import { formatCount, formatTime } from "../format";
 
-/** 被追踪账号的列表：每个账号采集得怎么样、存了多少，点进去是详情页。采集的开关和间隔在设置页。停止追踪的单独一组。 */
+/** 被追踪账号的列表：每个账号采集得怎么样、存了多少，点进去是详情页。采集的开关和间隔在每行“···”的面板里。停止追踪的单独一组。 */
 export function AccountsPage({ accounts }: { accounts: AccountSummary[] }) {
-  const overview = useApi<CollectorOverview>("/collector");
+  const overview = useCollector();
   const startTracking = useStartTracking();
   const tracked = accounts.filter((a) => a.stoppedAt === null);
   const stopped = accounts.filter((a) => a.stoppedAt !== null);
@@ -29,18 +30,13 @@ export function AccountsPage({ accounts }: { accounts: AccountSummary[] }) {
       ) : (
         <div className="x-user-list">
           {tracked.map((a) => (
-            <UserCell
+            <TrackedAccount
               key={a.id}
-              userId={a.id}
-              known={a}
-              compact
-              meta={
-                <>
-                  <Counts account={a} />
-                  {overview.status === "ok" && (
-                    <CollectStatus auto={overview.data.autoCollect.find((x) => x.accountId === a.id)} posts={overview.data.posts.find((x) => x.accountId === a.id)} />
-                  )}
-                </>
+              account={a}
+              status={
+                overview.status === "ok"
+                  ? { auto: overview.data.autoCollect.find((x) => x.accountId === a.id), posts: overview.data.posts.find((x) => x.accountId === a.id) }
+                  : null
               }
             />
           ))}
@@ -59,6 +55,41 @@ export function AccountsPage({ accounts }: { accounts: AccountSummary[] }) {
   );
 }
 
+interface Status {
+  auto: AutoCollect | undefined;
+  posts: PostCollect | undefined;
+}
+
+/** 在追踪的账号：点“···”或者采集状态，就地打开采集设置的面板。 */
+function TrackedAccount({ account, status }: { account: AccountSummary; status: Status | null }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <UserCell
+      userId={account.id}
+      known={account}
+      compact
+      meta={
+        <>
+          <Counts account={account} />
+          {status && <CollectStatus {...status} onOpen={() => setOpen(true)} />}
+        </>
+      }
+      menu={
+        <CollectPanel
+          account={account}
+          open={open}
+          onOpenChange={setOpen}
+          trigger={
+            <button type="button" className="x-icon-button x-cell-menu" aria-label={`@${account.username} 的采集设置`} title="采集设置">
+              <FiMoreHorizontal />
+            </button>
+          }
+        />
+      }
+    />
+  );
+}
+
 function Counts({ account: a }: { account: AccountSummary }) {
   return (
     <div className="num">
@@ -70,7 +101,7 @@ function Counts({ account: a }: { account: AccountSummary }) {
   );
 }
 
-/** 停止追踪的账号：数据照样能看，可以恢复。恢复后自动采集仍是关的，去设置页打开。 */
+/** 停止追踪的账号：数据照样能看，可以恢复。恢复后自动采集仍是关的，在“···”里打开。 */
 function StoppedAccount({ account }: { account: AccountSummary }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -107,15 +138,15 @@ function StoppedAccount({ account }: { account: AccountSummary }) {
   );
 }
 
-/** 每一类开着的采集一行状态，点进设置页改；都没开时说一声。 */
-function CollectStatus({ auto, posts }: { auto: AutoCollect | undefined; posts: PostCollect | undefined }) {
+/** 每一类开着的采集一行状态，点了打开面板改；都没开时说一声。 */
+function CollectStatus({ auto, posts, onOpen }: Status & { onOpen: () => void }) {
   const rows = [auto && auto.phase.kind !== "off" && { text: followText(auto), last: auto.lastRun }, posts?.enabled && { text: postText(posts), last: posts.lastRun }].filter((r) => !!r);
   if (rows.length === 0) rows.push({ text: "没开自动采集", last: null });
   return rows.map(({ text, last }) => (
     <div key={text}>
-      <Link href="/settings" className="x-link num">
+      <button type="button" className="x-link-button x-collect-status num" onClick={onOpen}>
         {text}
-      </Link>
+      </button>
       {last?.status === "failed" && (
         <span className="x-text-danger">
           {" "}

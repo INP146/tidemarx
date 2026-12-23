@@ -3,7 +3,7 @@ import type { MediaStorage } from "../../../shared/api";
 import { sendJson, useApi } from "../../api";
 import { Section } from "../../components";
 import { formatBytes, formatCount } from "../../format";
-import { useAction } from "./schedule";
+import { useAction } from "../../collect/schedule";
 
 const POLL_MS = 5000;
 

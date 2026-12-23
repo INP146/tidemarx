@@ -14,6 +14,8 @@ export const KIND_LABEL: Record<RelationKind, string> = { follower: "关注者",
 
 /** 一个人的详情页（src/web/pages/Person.tsx）。withId：只看他和这个被追踪账号之间的事件，从某个账号的页面点进来时带上。 */
 export const personUrl = (userId: string, withId?: string) => (withId ? `/users/${userId}/events?with=${withId}` : `/users/${userId}`);
+/** 详情页，并且打开采集设置的面板（只有在追踪的账号有）。 */
+export const collectUrl = (accountId: string) => `/users/${accountId}?collect=1`;
 
 export const xUserUrl = (userId: string) => `https://x.com/i/user/${userId}`;
 
@@ -252,9 +254,9 @@ export function ChangeStatus({ type, pill }: { type: ChangeType; pill?: boolean 
  * 列表里的一个人，照 X 网页版的用户列表：头像，名字（认证、锁推标记）和 @handle（when 接在 handle 后面，同 X 帖子里的“@handle · 时间”），
  * 可选的下面一行补充信息，再下面是简介。
  * 资料还没查到时先显示 ID。整行点进详情页；给了 accountId 时事件只看和这个账号有关的。known：资料还没有时也已经知道的名字（被追踪的账号）。右边放这一行的状态，
- * 悬停时出现 ↗ 到 X 上看（按 ID 打开，对方改了 handle 也打得开）。
+ * 悬停时出现 ↗ 到 X 上看（按 ID 打开，对方改了 handle 也打得开）；menu 是它旁边一直露着的“···”。
  */
-export function UserCell(props: { accountId?: string; userId: string; known?: { username: string; displayName: string }; meta?: ReactNode; when?: ReactNode; aside?: ReactNode; compact?: boolean }) {
+export function UserCell(props: { accountId?: string; userId: string; known?: { username: string; displayName: string }; meta?: ReactNode; when?: ReactNode; aside?: ReactNode; menu?: ReactNode; compact?: boolean }) {
   const { accountId, userId, known } = props;
   const profile = useProfile(userId);
   const name = profileName(profile) ?? (known && (known.displayName || known.username));
@@ -262,6 +264,8 @@ export function UserCell(props: { accountId?: string; userId: string; known?: { 
   const href = personUrl(userId, accountId);
   const [, navigate] = useLocation();
   const open = (e: MouseEvent<HTMLElement>) => {
+    // 这一行打开的面板、对话框挂在 body 上，但 React 的事件照样冒泡到这里，不算点了这一行。
+    if (!e.currentTarget.contains(e.target as Node)) return;
     // 点到里面的链接、按钮，或者是在选文字，交给它们自己。
     if ((e.target as Element).closest("a, button") || window.getSelection()?.toString()) return;
     navigate(href);
@@ -293,6 +297,7 @@ export function UserCell(props: { accountId?: string; userId: string; known?: { 
             <a className="x-ext" href={xUserUrl(userId)} target="_blank" rel="noreferrer" title="在 X 上打开" aria-label="在 X 上打开">
               <FiExternalLink />
             </a>
+            {props.menu}
           </div>
         </div>
         {props.meta && <div className="x-user-cell-meta">{props.meta}</div>}

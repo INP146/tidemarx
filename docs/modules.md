@@ -81,9 +81,8 @@ zip 是一种来源，不属于关注。它能给关注一次快照，以后也�
 
 ### 详情页（`/users/:id`）
 
-已经做好顶部、帖子、回复、媒体、事件标签、来源筛选、概览和变化入口，见 `docs/architecture.md`“前端”。标签只显示有数据的；被追踪账号开着采集的那一类，没有数据也显示，并说明还没采到。还没做的：
+已经做好顶部、帖子、回复、媒体、事件标签、来源筛选、概览、变化和采集设置入口，见 `docs/architecture.md`“前端”。标签只显示有数据的；被追踪账号开着采集的那一类，没有数据也显示，并说明还没采到。还没做的：
 
-- **采集状态和操作**：上次采集、开关、立即同步等。现在都在设置页，账号页只显示状态。
 - **别的事件**：改名和资料的变化等也放进事件时间线。
 - **简介里的 @提及跳站内**：按 handle 在本地找得到人就进他的详情页，找不到才去 X。
 
@@ -120,7 +119,7 @@ ArchiveX 里服务于整体、和帖子无关的做法，在加帖子之前先�
 
 - `src/server/follows/` 是关注，`src/server/posts/` 是帖子；顶层是共用的。加一类：在 `collecting.ts` 的 `DATA_KINDS` 加上，写出它的 `KindCollector`，在 `collector.ts` 登记。
 - 前端没有照样分目录：帖子的显示在 `src/web/posts.tsx`，页面多半是拼各类数据的，都放在 `src/web/pages/`。
-- 设置页每类一行：`followCollect.tsx`、`postSync.tsx`，共用的开关和间隔在 `schedule.tsx`。
+- 采集设置的面板（`src/web/collect/`）每类一行：`followCollect.tsx`、`postSync.tsx`，共用的开关和间隔在 `schedule.tsx`。
 - 一个人在全站的数据：关注自己的部分在 `follows/timeline.ts`，各类在顶层的 `people.ts` 拼。
 
 ## 分步

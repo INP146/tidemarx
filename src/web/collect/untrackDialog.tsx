@@ -1,8 +1,8 @@
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { useEffect, useState } from "react";
-import type { AccountSummary } from "../../../shared/api";
-import type { TrackingBody } from "../../../shared/collector";
-import { errorMessage, sendJson } from "../../api";
+import type { AccountSummary } from "../../shared/api";
+import type { TrackingBody } from "../../shared/collector";
+import { errorMessage, sendJson } from "../api";
 
 /**
  * 停止追踪一个账号。什么数据都还没有的（加错了 handle）直接删掉；有的只是不再采集，数据留着，在“账号”页能恢复。

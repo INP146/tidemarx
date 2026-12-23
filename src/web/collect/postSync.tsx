@@ -1,9 +1,9 @@
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { type ReactNode, useState } from "react";
 import { FiCheck } from "react-icons/fi";
-import type { PostCollect, PostCollectBody, PostSyncBody } from "../../../shared/collector";
-import { sendJson } from "../../api";
-import { formatCount, formatTime } from "../../format";
+import type { PostCollect, PostCollectBody, PostSyncBody } from "../../shared/collector";
+import { sendJson } from "../api";
+import { formatCount, formatTime } from "../format";
 import { KindRow, scheduleOf, scheduleText, sourceBlocker, type Sources, useAction } from "./schedule";
 
 const WHAT = [

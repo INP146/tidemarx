@@ -24,7 +24,7 @@ export function HomePage({ filter }: { filter: FeedFilter }) {
             </>
           ) : (
             <>
-              还没有存下回复。要存哪几类在<Link href="/settings">设置</Link>里选。
+              还没有存下回复。要存哪几类在<Link href="/accounts">账号</Link>里各自的采集设置中选。
             </>
           )
         }

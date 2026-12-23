@@ -99,8 +99,7 @@ export function Shell({ onImported }: { onImported: () => void }) {
             onAdded={(account) => {
               setTracking(false);
               onImported();
-              // 从设置页添加的留在设置页，接着设置它的采集；别处添加的去它的详情页。
-              if (location !== "/settings") navigate(personUrl(account.id));
+              navigate(personUrl(account.id));
             }}
           />
           <ImportToast state={imp} onClose={closeToast} />

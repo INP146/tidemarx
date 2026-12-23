@@ -3,7 +3,8 @@ import { FiCalendar, FiExternalLink, FiMapPin, FiUsers, FiX } from "react-icons/
 import { Link } from "wouter";
 import type { AccountSummary, FeedFilter, HandleObservation, FollowBaseline, FollowEvent, PersonEventPage, PersonSummary, UserProfile } from "../../shared/api";
 import { useApi } from "../api";
-import { Empty, ErrorBox, Header, Loading, Pager, personUrl, xUserUrl } from "../components";
+import { CollectPanel } from "../collect/collectPanel";
+import { collectUrl, Empty, ErrorBox, Header, Loading, Pager, personUrl, xUserUrl } from "../components";
 import { formatCount, formatTime, formatWindow } from "../format";
 import { offsetParam, queryOffset, useQuery } from "../history";
 import { Feed } from "../posts";
@@ -39,7 +40,7 @@ function tabsOf({ account, posts }: PersonSummary): PersonTab[] {
 
 function Person({ person, tab }: { person: PersonSummary; tab?: PersonTab }) {
   const { userId, account } = person;
-  const [query] = useQuery();
+  const [query, setQuery] = useQuery();
   const withId = query.get("with") ?? undefined;
   const profile = useProfile(userId, true);
   const tabs = tabsOf(person);
@@ -62,6 +63,19 @@ function Person({ person, tab }: { person: PersonSummary; tab?: PersonTab }) {
             </a>
             {account && (
               <>
+                {account.stoppedAt === null && (
+                  // 开没开着记在地址里：别的页面（任务、还没有快照时的提示）可以直接链接到打开的面板。
+                  <CollectPanel
+                    account={account}
+                    open={query.has("collect")}
+                    onOpenChange={(open) => setQuery({ collect: open ? "1" : undefined })}
+                    trigger={
+                      <button type="button" className="x-outline-button">
+                        采集设置
+                      </button>
+                    }
+                  />
+                )}
                 <Link className="x-outline-button" href={`/users/${userId}/overview`}>
                   概览
                 </Link>
@@ -184,7 +198,7 @@ function PersonPosts({ person: { userId, account, posts }, filter }: { person: P
         empty={
           account?.posts.enabled ? (
             <>
-              还没有存下{TAB_LABEL[filter]}。同步的进度在<Link href="/tasks">任务</Link>里看，要存哪几类在<Link href="/settings">设置</Link>里选。
+              还没有存下{TAB_LABEL[filter]}。同步的进度在<Link href="/tasks">任务</Link>里看，要存哪几类在<Link href={collectUrl(userId)} replace>采集设置</Link>里选。
             </>
           ) : (
             `没有存下 Ta 的${TAB_LABEL[filter]}。`
@@ -227,7 +241,7 @@ function Events({ person, withId }: { person: PersonSummary; withId?: string }) 
               "这两个人之间没有记录。"
             ) : account ? (
               <>
-                还没有快照。在<Link href="/settings">设置</Link>里打开自动采集，或者导入这个账号的归档，之后的关注、取关会列在这里。
+                还没有快照。在<Link href={collectUrl(userId)} replace>采集设置</Link>里打开自动采集，或者导入这个账号的归档，之后的关注、取关会列在这里。
               </>
             ) : (
               "没有和被追踪账号有关的事件。"

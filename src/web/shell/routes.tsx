@@ -1,7 +1,7 @@
 import { useContext } from "react";
 import { Link, Redirect, Route, Switch, useSearch } from "wouter";
 import type { AccountSummary, FeedFilter } from "../../shared/api";
-import { Empty, ErrorBox, Loading, personUrl } from "../components";
+import { collectUrl, Empty, ErrorBox, Loading, personUrl } from "../components";
 import { AccountsPage } from "../pages/Accounts";
 import { ChangesPage } from "../pages/Changes";
 import { HomePage } from "../pages/Home";
@@ -124,7 +124,7 @@ function PendingAccount({ account }: { account: AccountSummary }) {
     <>
       <AccountHeader account={account} />
       <Empty>
-        还没有快照。在<Link href="/settings">设置</Link>里打开它的自动采集，第一次采集确认后就是追踪的起点；也可以用“追踪账号”导入它的归档。
+        还没有快照。在<Link href={collectUrl(account.id)}>采集设置</Link>里打开它的自动采集，第一次采集确认后就是追踪的起点；也可以用“追踪账号”导入它的归档。
       </Empty>
     </>
   );

@@ -1,10 +1,10 @@
 import { Switch } from "@base-ui/react/switch";
 import { type ReactNode, useState } from "react";
-import type { AccountSummary } from "../../../shared/api";
-import { type AutoCollect, COLLECT_INTERVALS, COLLECT_JITTERS, type CollectVia, type CollectorLogin } from "../../../shared/collector";
-import { errorMessage } from "../../api";
-import { timeZoneLabel } from "../../timeZone";
-import { ChoiceSelect } from "./parts";
+import type { AccountSummary } from "../../shared/api";
+import { type AutoCollect, COLLECT_INTERVALS, COLLECT_JITTERS, type CollectVia, type CollectorLogin } from "../../shared/collector";
+import { errorMessage } from "../api";
+import { timeZoneLabel } from "../timeZone";
+import { ChoiceSelect } from "../pages/settings/parts";
 
 // 一个账号的某一类采集（关注、帖子）共用的部分：用哪个号、间隔、浮动、对齐，和开关。
 
@@ -42,12 +42,12 @@ export interface Sources {
 export function sourceBlocker(via: CollectVia, { account, login, alts, workerUp }: Sources): string | null {
   if (!workerUp) return "采集服务没有运行";
   if (via === "self") {
-    if (!login) return `还没有添加 @${account.username} 自己的采集账号`;
-    if (login.status === "invalid") return `@${account.username} 的 cookie 失效了，先在下面更新`;
+    if (!login) return `还没有添加 @${account.username} 自己的采集账号，先去设置里添加`;
+    if (login.status === "invalid") return `@${account.username} 的 cookie 失效了，先去设置里更新`;
     return null;
   }
-  if (alts.length === 0) return "还没有小号，先在下面添加一个";
-  if (alts.every((l) => l.status === "invalid")) return "小号的 cookie 都失效了，先在下面更新";
+  if (alts.length === 0) return "还没有小号，先去设置里添加一个";
+  if (alts.every((l) => l.status === "invalid")) return "小号的 cookie 都失效了，先去设置里更新";
   return null;
 }
 

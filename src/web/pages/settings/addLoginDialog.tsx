@@ -76,7 +76,7 @@ export function AddLoginDialog(props: { open: boolean; onOpenChange: (open: bool
         </div>
         {target && (
           <Notice tone="warn" title={`@${target.username} 会经过非官方接口`}>
-            twscrape 发出的请求和网页版一样，但仍然有被限制的风险。添加后自动采集还是关着的，要在上面单独打开。
+            twscrape 发出的请求和网页版一样，但仍然有被限制的风险。添加后自动采集还是关着的，要在“账号”里单独打开。
           </Notice>
         )}
         {choice === "alt" && (

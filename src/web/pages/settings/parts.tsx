@@ -125,7 +125,7 @@ export function Notice({ tone, title, children }: { tone: "warn" | "danger"; tit
   );
 }
 
-/** 设置页的下拉选择（自动采集的用哪个号、间隔、浮动，时区）。 */
+/** 下拉选择（采集设置的用哪个号、间隔、浮动，设置页的时区）。 */
 export function ChoiceSelect<T extends number | string>(props: {
   label: string;
   items: { value: T; label: string; disabled?: boolean }[];

@@ -3,11 +3,11 @@ import { FiAlertTriangle, FiCheck, FiClock, FiLoader, FiSkipForward, FiX } from 
 import { Link } from "wouter";
 import { type CollectProgress, type CollectRun, type CollectRunPage, DATA_KINDS, type DataKind, type PostSyncBody, type TrialKind, type TrialResult } from "../../shared/collector";
 import { sendJson, useApi } from "../api";
-import { Deltas, Empty, ErrorBox, FilterPills, Header, KIND_LABEL, Loading, Pager, Section } from "../components";
+import { collectUrl, Deltas, Empty, ErrorBox, FilterPills, Header, KIND_LABEL, Loading, Pager, Section } from "../components";
 import { formatCount, formatDuration, formatTime } from "../format";
 import { choiceParam, offsetParam, queryChoice, queryOffset, useQuery } from "../history";
 import { AccountAvatar, AccountName } from "../profiles";
-import { useAction } from "./settings/schedule";
+import { useAction } from "../collect/schedule";
 
 // 任务中心：每一类采集的每一次运行，进行中的显示进度，失败的可以重试。数据见 GET /api/collector/runs。
 
@@ -64,7 +64,7 @@ export function TasksPage() {
               "没有符合条件的采集记录。"
             ) : (
               <>
-                还没有采集记录。在<Link href="/settings">设置</Link>里打开某个账号的采集后，每一次都会出现在这里。
+                还没有采集记录。在<Link href="/accounts">账号</Link>里打开某个账号的采集后，每一次都会出现在这里。
               </>
             )}
           </Empty>
@@ -285,8 +285,8 @@ function OutcomeBadge({ run }: { run: FollowTask }) {
   if (state.written) return <span className="x-badge is-on">已写入快照</span>;
   if (state.awaitingConfirm)
     return (
-      <Link href="/settings" className="x-badge is-warn">
-        等确认 · 去设置
+      <Link href={collectUrl(run.accountId)} className="x-badge is-warn">
+        等确认 · 去看结果
       </Link>
     );
   return <span className="x-badge">{run.purpose === "trial" ? "试跑结果已作废" : "没有写入"}</span>;

@@ -3183,29 +3183,82 @@ p {
   }
 }
 
-/* 自动采集：一个被追踪账号一组，下面关注、帖子各一行，和名字左对齐；试跑结果展开在行下面。 */
-.x-auto {
-  border-top: 1px solid var(--line);
+/* 采集设置的面板（src/web/collect/collectPanel.tsx）：账号列表的“···”和详情页的按钮弹出；关注、帖子各一行，试跑结果展开在行下面。
+   里面的下拉选择、确认对话框要叠在它上面（80、90）。 */
+.x-collect-positioner {
+  z-index: 70;
 }
 
-.x-auto-row {
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  padding: 12px var(--content-gutter) 4px;
+.x-collect-popup {
+  width: 440px;
+  max-width: var(--available-width);
+  max-height: var(--available-height);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 16px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+  outline: none;
+  transition: opacity 150ms ease-out;
 }
 
-.x-auto-copy {
+.x-collect-popup[data-starting-style],
+.x-collect-popup[data-ending-style] {
+  opacity: 0;
+}
+
+.x-collect-head,
+.x-collect-foot {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 6px;
-  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
-.x-auto-copy strong {
-  font-weight: 700;
+.x-collect-head {
+  margin-right: -8px;
+}
+
+.x-collect-title {
+  min-width: 0;
+  font-size: 17px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.x-collect-foot {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+
+.x-collect-foot .x-text-danger {
+  color: var(--danger);
+}
+
+.x-help p {
+  margin: 8px 0 0;
+}
+
+/* 面板窄：四个下拉两两一排。 */
+.x-collect-popup .x-auto-schedule {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.x-collect-status {
+  margin-left: 0;
+  text-align: left;
+}
+
+/* 用户行右边的“···”：按钮照常大小，但不撑高这一行。 */
+.x-cell-menu {
+  margin: -8px -8px -8px 0;
+  color: var(--muted);
 }
 
 .x-auto-status {
@@ -3234,16 +3287,11 @@ p {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
-  margin-left: calc(var(--content-gutter) + 52px);
-  padding: 10px var(--content-gutter) 10px 0;
+  padding: 12px 0;
 }
 
 .x-kind + .x-kind {
   border-top: 1px solid var(--line);
-}
-
-.x-kind:last-of-type {
-  padding-bottom: 16px;
 }
 
 .x-kind-head {
@@ -3305,7 +3353,6 @@ p {
 
 .x-trial-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -3692,19 +3739,10 @@ p {
   font-size: 12px;
 }
 
-@media (max-width: 700px) {
-  .x-kind {
-    margin-left: var(--content-gutter);
-  }
-
-  .x-trial-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .x-switch,
   .x-switch-thumb,
+  .x-collect-popup,
   .x-dialog,
   .x-dialog-backdrop {
     transition: none;

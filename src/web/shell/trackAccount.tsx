@@ -8,13 +8,13 @@ import { formatCount, formatTime } from "../format";
 import { DialogFrame, Notice } from "../pages/settings/parts";
 import { ProfileBio, ProfileMarks, UserAvatar } from "../profiles";
 
-/** 刚添加的账号打开采集时用的设置，和设置页里没设过的一样。 */
+/** 刚添加的账号打开采集时用的设置，和采集设置里没设过的一样。 */
 const DEFAULT_SCHEDULE = { enabled: true, via: "alt", intervalHours: 6, jitterPercent: 15, alignToDay: false } as const;
 
 /**
  * 追踪一个账号，两条路（见 docs/architecture.md“开始追踪一个账号”）：
  * - 按 handle：先找出这个人给用户看（本地有资料就用本地的，没有才用小号查 X），确认是要找的号再追踪（确认时不再请求 X）。
- *   确认时勾选要存哪几类，都不预先勾上；不勾也行，之后在设置里打开。
+ *   确认时勾选要存哪几类，都不预先勾上；不勾也行，之后在它的采集设置里打开。
  * - 导入归档：自己的号。归档里写着是谁的号，所以已经在追踪的账号的新归档也从这里导入。
  */
 export function TrackAccountDialog(props: {
@@ -78,7 +78,7 @@ export function TrackAccountDialog(props: {
       {added ? (
         <div className="x-form">
           <Notice tone="warn" title={`已经在追踪 @${added.account.username}，但有的没能打开`}>
-            {added.failed.join("；")}。之后可以在设置里打开。
+            {added.failed.join("；")}。之后可以在它的采集设置里打开。
           </Notice>
           <div className="x-dialog-actions">
             <button type="button" className="x-solid-button" onClick={() => props.onAdded(added.account)}>
@@ -150,19 +150,19 @@ export function TrackAccountDialog(props: {
           )}
           {preview.tracked ? (
             <Notice tone="warn" title={`@${preview.profile.username} 已经在追踪了`}>
-              在设置的“自动采集”里能找到它。
+              在“账号”里能找到它。
             </Notice>
           ) : preview.profile.protected ? (
             <Notice tone="warn" title="这是锁推账号">
-              小号看不到它的列表和帖子。追踪后要添加它自己的 cookie，并在“自动采集”里改成用它自己的号；也可以只导入它的归档。
+              小号看不到它的列表和帖子。追踪后要添加它自己的 cookie，并在它的“采集设置”里改成用它自己的号；也可以只导入它的归档。
             </Notice>
           ) : (
             <fieldset className="x-track-kinds">
-              <legend>用小号存哪些（之后可以在设置里改）</legend>
+              <legend>用小号存哪些（之后可以在它的采集设置里改）</legend>
               <Checkbox
                 id="follows"
                 label="关注"
-                hint="谁关注、取关了 Ta，Ta 关注、取关了谁。马上试跑一次，在设置里确认结果后才开始。"
+                hint="谁关注、取关了 Ta，Ta 关注、取关了谁。马上试跑一次，在它的采集设置里确认结果后才开始。"
                 checked={wanted.follows}
                 onChange={(follows) => setWanted((w) => ({ ...w, follows }))}
               />
