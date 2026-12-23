@@ -7,7 +7,7 @@ import { type EventDirection, eventDirectionSchema, type EventType, eventTypeSch
 import { useApi } from "../api";
 import { CollectPanel } from "../collect/collectPanel";
 import { collectUrl, Empty, ErrorBox, FilterGroups, type FilterOption, Header, Loading, Pager, personUrl, Tabs, xUserUrl } from "../components";
-import { formatCount, formatTime, formatWindow } from "../format";
+import { formatCount, formatExact, formatTime, formatWindow } from "../format";
 import { offsetParam, parseSet, queryOffset, setParam, useQuery } from "../history";
 import { Feed } from "../posts";
 import { ProfileBio, ProfileMarks, profileName, UserAvatar, useProfile } from "../profiles";
@@ -202,7 +202,7 @@ function Counts({ profile, person: { account, posts } }: { profile: UserProfile 
           if (n === null) return null;
           const text = (
             <>
-              <b>{formatCount(n)}</b> {label}
+              <b title={formatExact(n)}>{formatCount(n)}</b> {label}
             </>
           );
           return listed && path ? (
@@ -225,7 +225,7 @@ type CountRow = { label: string; onX: number | null; local: number | null; path?
 
 /** X 显示的和本站记录的数字对照，各写明是什么时候的。对不上是正常的，所以附上原因。悬停就打开，触屏和键盘上是点开。 */
 function CountsDetail({ rows, seenAt, takenAt }: { rows: CountRow[]; seenAt: string | null; takenAt: string | null }) {
-  const cell = (n: number | null) => (n === null ? "—" : formatCount(n));
+  const cell = (n: number | null) => (n === null ? "—" : formatExact(n));
   return (
     <Popover.Root>
       <Popover.Trigger className="x-counts-button" aria-label="数字的来源" openOnHover delay={100} closeDelay={100}>

@@ -22,7 +22,7 @@
   - `dateRangePicker.tsx`：日期范围选择器（概览、变化页；照 X 账号分析页的，月历用 react-day-picker，弹出层用 Base UI）；`overviewData.ts`：日期范围和快照范围对应哪些区间（`intervalsInRange`、`intervalsBetween`，概览和变化页共用），以及所选日子的时间段（`rangeBounds`）；纯函数，有测试，和 `segments.ts` 一样类型检查走 `tsconfig.node.json`。
   - `snapshotRangePicker.tsx`：变化页的“两次快照”选择器。
   - `charts.tsx`：图表（recharts）；`segments.ts`：图表按时间分段（快照区间合并成段、趋势取每段最后一点）和快照历史折叠没有变化的快照，纯函数，有测试（类型检查走 `tsconfig.node.json`），见 `docs/architecture.md`“多个数据源混用”；`changes.ts`：把每次快照的变化摊平成列表的行，以及“最近变化”取哪几条；`components.tsx`：共用组件（标题栏、指标格、区块、筛选按钮、X 风格的用户行 `UserCell` 和变化列表、分页等）。
-  - `api.ts`：访问 `/api` 的唯一入口和 `useApi`，登录、退出，接口返回“没登录”时通知外壳，全站设置的 context（`useSettings`）；`timeZone.ts`：按哪个时区算日子（全站设置里的，不用浏览器的本地时间）：`zoned`、`zonedDay`（`@date-fns/tz` 的 `TZDate`）和带时区的日期格式，见 `docs/architecture.md`“时区”；`format.ts`：时间区间和数字的显示；`history.ts`：给浏览器历史记站内序号（返回箭头据此决定后退还是去默认页）和离开时的滚动位置，以及放在地址里的页面状态（筛选、翻页）。
+  - `api.ts`：访问 `/api` 的唯一入口和 `useApi`，登录、退出，接口返回“没登录”时通知外壳，全站设置的 context（`useSettings`）；`timeZone.ts`：按哪个时区算日子（全站设置里的，不用浏览器的本地时间）：`zoned`、`zonedDay`（`@date-fns/tz` 的 `TZDate`）和带时区的日期格式，见 `docs/architecture.md`“时区”；`format.ts`：时间区间和数字的显示（数字默认缩写成 K、M、B，见 `docs/architecture.md`“前端”），有测试；`history.ts`：给浏览器历史记站内序号（返回箭头据此决定后退还是去默认页）和离开时的滚动位置，以及放在地址里的页面状态（筛选、翻页）。
   - `styles.css`：全部样式，颜色只在 `:root` 定义，图表也从这里读（风格见 `docs/architecture.md`“前端”）。
 - `src/server/`：后端。类型检查用 `tsconfig.server.json`（有 Node 类型，没有 DOM）。分四块：顶层是网页的接口和各类数据共用的部分，`follows/` 是关注这一类数据，`commands/` 是 `tidemarx` 的各个命令和它们共用的东西，`worker/` 是和 Python worker 打交道的部分。
   - `cli.ts`：`tidemarx` 命令的入口，分发子命令（`commands/` 里各个命令），由家目录得出路径后交给各命令（见 `docs/install.md`“统一的命令”）。留在顶层：打包后是 `dist/server/cli.js`，启动器和 npm 脚本都按这个位置找它。

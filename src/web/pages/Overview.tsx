@@ -10,7 +10,7 @@ import { SnapshotTimeline } from "../aside";
 import { gained, recentChanges } from "../changes";
 import { ChangeBars, ChangeLegend, TrendChart, type TrendStyle } from "../charts";
 import { ChangeList, Deltas, Empty, ErrorBox, FilterPills, Header, KIND_LABEL, Loading, personUrl, Section } from "../components";
-import { formatCount, formatDate, formatSigned, formatTime, formatWindow } from "../format";
+import { formatCount, formatDate, formatExact, formatSigned, formatTime, formatWindow } from "../format";
 import { DateRangePicker } from "../dateRangePicker";
 import { intervalsInRange, presetRange, rangeBounds, snapshotDay, type DateRange } from "../overviewData";
 import { AccountName } from "../profiles";
@@ -157,22 +157,23 @@ function Overview({ account, snapshots }: { account: AccountSummary; snapshots: 
 
         <dl className="x-overview-metrics" aria-label="账号指标">
           {KINDS.map((relation) => {
-            const value = latest ? formatCount(latest[relation].total) : "—";
+            const total = latest?.[relation].total;
             const up = intervals.reduce((sum, snapshot) => sum + gained(snapshot[relation]), 0);
             const down = intervals.reduce((sum, snapshot) => sum + snapshot[relation].unfollowed.length, 0);
-            return <OverviewMetric key={relation} label={KIND_LABEL[relation]} value={value}
+            return <OverviewMetric key={relation} label={KIND_LABEL[relation]} value={total}
               change={period && <Deltas up={up} down={down} />}
               note={period ?? (latest && formatDate(latest.takenAt))}
-              description={latest && `${formatTime(latest.takenAt)} 观测到的人数。${period ? ` 区间内观测到 ${formatCount(up)} 次关注（含取关后又关注）、${formatCount(down)} 次取关。` : ""}`}
+              description={latest && `${formatTime(latest.takenAt)} 观测到的人数。${period ? ` 区间内观测到 ${formatExact(up)} 次关注（含取关后又关注）、${formatExact(down)} 次取关。` : ""}`}
             />;
           })}
           <OverviewMetric
             label="关注者净变化"
-            value={intervalEnd && intervalStart ? formatSigned(intervalEnd.follower.total - intervalStart.follower.total) : "—"}
+            value={intervalEnd && intervalStart && intervalEnd.follower.total - intervalStart.follower.total}
+            signed
             note={period ?? "至少需要两份快照"}
             description="所选范围涉及的最后一份快照的关注者人数，减去第一个区间开始时那份快照的关注者人数。"
           />
-          <OverviewMetric label="快照" value={formatCount(chartSnapshots.length)} note={latest && `最近 ${formatDate(latest.takenAt)}`}
+          <OverviewMetric label="快照" value={chartSnapshots.length} note={latest && `最近 ${formatDate(latest.takenAt)}`}
             description="所选日期范围内包含的快照份数。" />
         </dl>
       </section>
@@ -234,16 +235,18 @@ function ChartSelect<T extends string>({ label, variant, placeholder, value, opt
   );
 }
 
-function OverviewMetric({ label, value, change, note, description }: {
-  label: string; value: string; change?: ReactNode; note?: ReactNode; description?: string;
+/** 卡片上的数字缩写，点开的说明里写全。value 为空时写“—”。 */
+function OverviewMetric({ label, value, signed, change, note, description }: {
+  label: string; value: number | undefined; signed?: boolean; change?: ReactNode; note?: ReactNode; description?: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const text = (format: (n: number) => string) => (value === undefined ? "—" : signed ? formatSigned(value, format) : format(value));
   return (
     <div className="x-overview-metric">
       <dt><button className="x-overview-metric-trigger" type="button" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>{label}</button></dt>
       <dd>
         <div className="x-overview-metric-value">
-          <strong>{value}</strong>
+          <strong>{text(formatCount)}</strong>
           {change}
         </div>
         {note && <span className="x-overview-metric-note">{note}</span>}
@@ -254,7 +257,7 @@ function OverviewMetric({ label, value, change, note, description }: {
           <form method="dialog"><button className="x-icon-button" aria-label="关闭"><FiX /></button></form>
         </div>
         <p className="x-overview-metric-note">{description ?? "此范围内没有快照。"}</p>
-        <div className="x-overview-metric-value"><strong>{value}</strong></div>
+        <div className="x-overview-metric-value"><strong>{text(formatExact)}</strong></div>
       </dialog>
     </div>
   );

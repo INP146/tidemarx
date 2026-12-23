@@ -6,16 +6,20 @@ const DATE_TIME = { year: "numeric", month: "numeric", day: "numeric", hour: "2-
 const DATE_ONLY = { year: "numeric", month: "numeric", day: "numeric" } as const;
 const MONTH_DAY = { month: "numeric", day: "numeric" } as const;
 const MONTH_DAY_TIME = { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" } as const;
-const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1, roundingMode: "trunc" });
+const compactLossless = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 9 });
 
 export const formatTime = (iso: string | number) => dateFormat(DATE_TIME).format(new Date(iso));
 export const formatDate = (iso: string | number) => dateFormat(DATE_ONLY).format(new Date(iso));
 export const formatMonthDay = (iso: string | number) => dateFormat(MONTH_DAY).format(new Date(iso));
 export const formatMonthDayTime = (iso: string | number) => dateFormat(MONTH_DAY_TIME).format(new Date(iso));
-export const formatCount = (n: number) => n.toLocaleString("zh-CN");
-/** 坐标轴用：一万以下写全，以上用 12.9K 这种缩写。 */
-export const formatAxis = (n: number) => (Math.abs(n) < 10000 ? formatCount(n) : compact.format(n));
-export const formatSigned = (n: number) => (n > 0 ? `+${formatCount(n)}` : n < 0 ? `−${formatCount(-n)}` : "0");
+/** 界面上的数字默认用这个：一千起缩写成 3K、12.9K、1.2M，多出的位数截掉，不进位。 */
+export const formatCount = (n: number) => compact.format(n);
+/** 写全的数字，只用在专门看明细的地方：ⓘ 面板、悬停提示、指标说明、采集的人数核对、翻页的范围。 */
+export const formatExact = (n: number) => n.toLocaleString("zh-CN");
+/** 坐标轴用：同样缩写，但不丢位数。纵轴范围收紧时相邻刻度只差几个人，截掉会变成一样的。 */
+export const formatAxis = (n: number) => compactLossless.format(n);
+export const formatSigned = (n: number, format = formatCount) => (n > 0 ? `+${format(n)}` : n < 0 ? `−${format(-n)}` : "0");
 
 /** 一次变化发生的时间区间。notBefore 为空表示基线：只知道不晚于 notAfter。 */
 export function formatWindow(notBefore: string | null, notAfter: string): string {

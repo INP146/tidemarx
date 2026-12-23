@@ -19,7 +19,7 @@ import type { NameType, ValueType } from "recharts/types/component/DefaultToolti
 import type { SnapshotChanges } from "../shared/api";
 import type { RelationKind } from "../shared/snapshot";
 import { KIND_LABEL } from "./components";
-import { formatAxis, formatCount, formatMonthDay, formatMonthDayTime, formatTime } from "./format";
+import { formatAxis, formatExact, formatMonthDay, formatMonthDayTime, formatTime } from "./format";
 import type { Segment, SegmentUnit } from "./segments";
 
 // SVG 直接引用 styles.css 的主题变量。
@@ -79,7 +79,7 @@ export function TrendChart({ unit, snapshots, kind, secondary, style }: {
               {series.map((relation) => {
                 const entry = p.payload?.find((item) => item.dataKey === relation);
                 return entry && <TooltipRow key={relation} color={relation === kind ? BLUE : GREEN}
-                  value={formatCount(Number(entry.value))} name={KIND_LABEL[relation]} />;
+                  value={formatExact(Number(entry.value))} name={KIND_LABEL[relation]} />;
               })}
             </ChartTooltip>
           )}
@@ -153,10 +153,10 @@ export function ChangeBars({ unit, segments, kind, range }: {
               <ChartTooltip active={p.active && !!d} title={d ? `${formatTime(d.from)} – ${formatTime(d.to)}` : ""}>
                 {d && (
                   <>
-                    <TooltipRow color={BLUE} value={`+${formatCount(d.followed)}`} name="关注" />
-                    {d.refollowed > 0 && <TooltipRow color={MUTED} value={formatCount(d.refollowed)} name="其中取关又关注" />}
-                    <TooltipRow color={RED} value={`−${formatCount(-d.unfollowed)}`} name="取关" />
-                    {d.intervals > 1 && <div className="tooltip-note">合并了 {formatCount(d.intervals)} 次快照之间的变化</div>}
+                    <TooltipRow color={BLUE} value={`+${formatExact(d.followed)}`} name="关注" />
+                    {d.refollowed > 0 && <TooltipRow color={MUTED} value={formatExact(d.refollowed)} name="其中取关又关注" />}
+                    <TooltipRow color={RED} value={`−${formatExact(-d.unfollowed)}`} name="取关" />
+                    {d.intervals > 1 && <div className="tooltip-note">合并了 {formatExact(d.intervals)} 次快照之间的变化</div>}
                     {range && (d.from < range.from || d.to > range.to) && (
                       <div className="tooltip-note">这段有一部分在所选日子之外，变化发生在哪一刻不知道，整段算进来</div>
                     )}

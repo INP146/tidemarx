@@ -3,7 +3,7 @@ import { FiAlertTriangle, FiCheck } from "react-icons/fi";
 import type { AutoCollect, AutoCollectBody, TrialKind, TrialResult } from "../../shared/collector";
 import { sendJson } from "../api";
 import { Deltas, KIND_LABEL } from "../components";
-import { formatCount, formatDate, formatTime } from "../format";
+import { formatCount, formatExact, formatDate, formatTime } from "../format";
 import { Notice } from "../pages/settings/parts";
 import { KindRow, scheduleOf, scheduleText, sourceBlocker, type Sources, useAction } from "./schedule";
 
@@ -128,13 +128,13 @@ function TrialKindCard({ label, kind, baseline }: { label: string; kind: TrialKi
       </div>
       <dl className="x-trial-stats">
         <dt>拉到</dt>
-        <dd className="num">{formatCount(kind.fetched)}</dd>
+        <dd className="num">{formatExact(kind.fetched)}</dd>
         <dt>资料显示</dt>
-        <dd className="num">{formatCount(kind.reported)}</dd>
+        <dd className="num">{formatExact(kind.reported)}</dd>
         <dt>缺口</dt>
         <dd>
-          <span className="num">{formatCount(kind.reported - kind.fetched)}</span>
-          {kind.previousGap !== null && <span className="muted"> · 上次 {formatCount(kind.previousGap)}</span>}
+          <span className="num">{formatExact(kind.reported - kind.fetched)}</span>
+          {kind.previousGap !== null && <span className="muted"> · 上次 {formatExact(kind.previousGap)}</span>}
         </dd>
         {!baseline && (
           <>

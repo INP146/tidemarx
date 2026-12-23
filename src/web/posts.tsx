@@ -4,7 +4,7 @@ import { Link, useLocation } from "wouter";
 import type { FeedItem, Post, PostMedia } from "../shared/api";
 import { Empty, ErrorBox, Loading, personUrl } from "./components";
 import { useFeed } from "./feed";
-import { formatAxis, formatCount, formatPostTime, formatTime } from "./format";
+import { formatCount, formatExact, formatPostTime, formatTime } from "./format";
 import { foldText, postText } from "./postText";
 import { ProfileMarks, profileName, RichText, UserAvatar, useProfile } from "./profiles";
 
@@ -152,7 +152,7 @@ export function PostDetail({ post }: { post: Post }) {
       <PostContent post={post} full />
       <p className="x-post-detail-time num">{formatTime(post.postedAt)}</p>
       <div className="x-post-numbers num">
-        {numbers.map(([n, label]) => n !== null && <span key={label}><b>{formatCount(n)}</b> {label}</span>)}
+        {numbers.map(([n, label]) => n !== null && <span key={label} title={`${formatExact(n)} ${label}`}><b>{formatCount(n)}</b> {label}</span>)}
         <small>{formatTime(post.seenAt)} 看到的数字</small>
       </div>
     </article>
@@ -345,10 +345,10 @@ function PostStatsRow({ post }: { post: Post }) {
   return (
     <div className="x-post-stats num">
       {items.map(({ icon, n, label }) => (
-        <span key={label} title={n === null ? undefined : `${formatCount(n)} ${label}（${formatTime(post.seenAt)} 看到的）`} aria-label={n === null ? undefined : `${formatCount(n)} ${label}`}>
+        <span key={label} title={n === null ? undefined : `${formatExact(n)} ${label}（${formatTime(post.seenAt)} 看到的）`} aria-label={n === null ? undefined : `${formatExact(n)} ${label}`}>
           {n !== null && (
             <>
-              {icon} {formatAxis(n)}
+              {icon} {formatCount(n)}
             </>
           )}
         </span>

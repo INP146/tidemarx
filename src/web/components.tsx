@@ -5,7 +5,7 @@ import { Link, useLocation } from "wouter";
 import type { ListSort } from "../shared/api";
 import type { RelationKind } from "../shared/snapshot";
 import { CHANGE_LABEL, type ChangeRow, type ChangeType } from "./changes";
-import { formatCount, formatWindow } from "./format";
+import { formatCount, formatExact, formatWindow } from "./format";
 import { goBack, switchTab } from "./history";
 import { ProfileBio, ProfileMarks, profileName, UserAvatar, useProfile } from "./profiles";
 import { UpdateBadge } from "./updateNotice";
@@ -375,7 +375,7 @@ export function Pager(props: { offset: number; pageSize: number; total: number; 
   return (
     <div className="x-pagination">
       <span className="num">
-        {formatCount(offset + 1)}–{formatCount(Math.min(offset + pageSize, total))} / {formatCount(total)}
+        {formatExact(offset + 1)}–{formatExact(Math.min(offset + pageSize, total))} / {formatExact(total)}
       </span>
       <div>
         <button type="button" aria-label="上一页" disabled={offset === 0} onClick={() => props.onChange(Math.max(0, offset - pageSize))}>

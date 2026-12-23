@@ -1,7 +1,7 @@
 import type { SiteStats } from "../../shared/api";
 import { useApi } from "../api";
 import { ErrorBox, Header, Loading, Section } from "../components";
-import { formatBytes, formatCount } from "../format";
+import { formatBytes, formatCount, formatExact } from "../format";
 
 /** 整站的数据有多少。单个账号的走势在它的概览里。 */
 export function StatsPage() {
@@ -68,7 +68,7 @@ function Rows({ rows }: { rows: [label: string, value: number | string][] }) {
       {rows.map(([label, value]) => (
         <div key={label}>
           <dt>{label}</dt>
-          <dd className="num">{typeof value === "number" ? formatCount(value) : value}</dd>
+          <dd className="num" title={typeof value === "number" ? formatExact(value) : undefined}>{typeof value === "number" ? formatCount(value) : value}</dd>
         </div>
       ))}
     </dl>

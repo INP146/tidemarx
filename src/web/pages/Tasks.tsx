@@ -4,7 +4,7 @@ import { Link } from "wouter";
 import { type CollectProgress, type CollectRun, type CollectRunPage, DATA_KINDS, type DataKind, type PostSyncBody, type TrialKind, type TrialResult } from "../../shared/collector";
 import { sendJson, useApi } from "../api";
 import { collectUrl, Deltas, Empty, ErrorBox, FilterPills, Header, KIND_LABEL, Loading, Pager, Section } from "../components";
-import { formatCount, formatDuration, formatTime } from "../format";
+import { formatCount, formatDuration, formatExact, formatTime } from "../format";
 import { choiceParam, offsetParam, queryChoice, queryOffset, useQuery } from "../history";
 import { AccountAvatar, AccountName } from "../profiles";
 import { useAction } from "../collect/schedule";
@@ -312,8 +312,8 @@ function KindResult({ label, kind, baseline }: { label: string; kind: TrialKind;
         {kind.refollowed > 0 && <span className="muted"> · 其中取关后又关注 {formatCount(kind.refollowed)}</span>}
         <span className={kind.complete ? "muted" : "x-text-danger"}>
           {" "}
-          · 拉到 {formatCount(kind.fetched)} / 资料 {formatCount(kind.reported)}
-          {kind.previousGap !== null && ` · 上次缺 ${formatCount(kind.previousGap)}`}
+          · 拉到 {formatExact(kind.fetched)} / 资料 {formatExact(kind.reported)}
+          {kind.previousGap !== null && ` · 上次缺 ${formatExact(kind.previousGap)}`}
           {!kind.complete && (
             <>
               {" "}
