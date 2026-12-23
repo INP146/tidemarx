@@ -1,6 +1,7 @@
 import { Popover } from "@base-ui/react/popover";
 import { type ReactNode, useEffect, useState } from "react";
-import { FiCalendar, FiExternalLink, FiInfo, FiMapPin, FiUsers, FiX } from "react-icons/fi";
+import { FiCalendar, FiExternalLink, FiInfo, FiMapPin, FiSliders, FiTrendingUp, FiUsers, FiX } from "react-icons/fi";
+import { LuDiff } from "react-icons/lu";
 import { Link } from "wouter";
 import type { FeedFilter, HandleObservation, FollowBaseline, FollowEvent, PersonEventPage, PersonSummary, UserProfile } from "../../shared/api";
 import { useApi } from "../api";
@@ -71,17 +72,17 @@ function Person({ person, tab }: { person: PersonSummary; tab?: PersonTab }) {
                     open={query.has("collect")}
                     onOpenChange={(open) => setQuery({ collect: open ? "1" : undefined })}
                     trigger={
-                      <button type="button" className="x-outline-button">
-                        采集设置
+                      <button type="button" className="x-icon-button" title="采集设置" aria-label="采集设置">
+                        <FiSliders />
                       </button>
                     }
                   />
                 )}
-                <Link className="x-outline-button" href={`/users/${userId}/overview`}>
-                  概览
+                <Link className="x-icon-button" href={`/users/${userId}/overview`} title="概览" aria-label="概览">
+                  <FiTrendingUp />
                 </Link>
-                <Link className="x-outline-button" href={`/users/${userId}/changes`}>
-                  变化
+                <Link className="x-icon-button" href={`/users/${userId}/changes`} title="变化" aria-label="变化">
+                  <LuDiff />
                 </Link>
               </>
             )}
