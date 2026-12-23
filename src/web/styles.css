@@ -3702,6 +3702,33 @@ p {
   color: #fff;
 }
 
+/* 帖子同步分组：一组一行，和采集账号的列表同样的间距。 */
+.x-group-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 36px;
+  align-items: center;
+  gap: 12px;
+  padding: 12px var(--content-gutter);
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+
+.x-group-row:last-child {
+  border-bottom: 0;
+}
+
+.x-group-row strong {
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+
+.x-group-accounts {
+  max-height: min(400px, 45dvh);
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
 /* 对话框（Base UI Dialog / AlertDialog） */
 .x-dialog-backdrop {
   position: fixed;

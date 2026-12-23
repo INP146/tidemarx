@@ -270,6 +270,20 @@ describe("collector routes", () => {
     await vi.waitFor(async () => expect(await (await api.request("/collector")).json()).toMatchObject({ posts: [{ running: null }] }));
   });
 
+  it("manages post groups and assigns accounts to them", async () => {
+    await post({ source: "archive", snapshot });
+    expect((await send("POST", "/collector/post-groups", { name: " ", intervalHours: 1 })).status).toBe(400);
+    expect((await send("POST", "/collector/post-groups", { name: "often", intervalHours: 2 })).status).toBe(400);
+    const { id } = (await (await send("POST", "/collector/post-groups", { name: " often ", intervalHours: 1 })).json()) as { id: number };
+    expect(await (await send("PUT", `/collector/post-groups/${id}`, { name: "often", intervalHours: 3 })).json()).toMatchObject({ id, name: "often", intervalHours: 3, accounts: 0 });
+    expect((await send("PUT", "/collector/post-groups/x", { name: "a", intervalHours: 3 })).status).toBe(400);
+    expect((await send("POST", "/collector/post-groups/assign", { accountIds: [], groupId: id })).status).toBe(400);
+    expect(await (await send("POST", "/collector/post-groups/assign", { accountIds: ["100"], groupId: id })).json()).toMatchObject({ failed: [{ accountId: "100" }] }); // 没有小号
+    expect((await send("DELETE", "/collector/post-groups/1")).status).toBe(409);
+    expect((await send("DELETE", `/collector/post-groups/${id}`)).status).toBe(200);
+    expect((await send("DELETE", `/collector/post-groups/${id}`)).status).toBe(404);
+  });
+
   it("maps collector errors to status codes and messages", async () => {
     await post({ source: "archive", snapshot });
     const noAlt = await send("PUT", "/collector/accounts/100/auto", { enabled: true, via: "alt", intervalHours: 6, jitterPercent: 15, alignToDay: false });

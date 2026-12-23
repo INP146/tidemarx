@@ -56,8 +56,8 @@ const pass = async (ms: number): Promise<[number, number][]> => {
     .reverse()
     .map((r) => [(Date.parse(r.startedAt) - from) / MINUTE, Number(r.accountId.slice(-2))]);
 };
-const group = (name: string, hours: number) =>
-  Number(db.prepare("INSERT INTO post_groups (name, interval_hours) VALUES (?, ?)").run(name, hours).lastInsertRowid);
+const group = (name: string, intervalHours: 1 | 3 | 6 | 12 | 24) => collector.postGroups.create({ name, intervalHours }).id;
+const groupOf = (n: number) => db.prepare("SELECT group_id FROM post_settings WHERE account_id = ?").pluck().get(acc(n));
 
 it("spreads a group evenly over its interval and keeps going round", async () => {
   for (const n of [1, 2, 3]) await join(n);
@@ -138,4 +138,66 @@ it("counts a manual sync, so the account goes to the back", async () => {
 
 it("rejects a group that does not exist", async () => {
   await expect(join(1, 99)).rejects.toMatchObject({ code: "no-such-group" });
+});
+
+it("assigns many accounts at once, each on its own, and syncs them one by one", async () => {
+  const fast = group("勤", 1);
+  for (const n of [1, 2, 3, 4]) saveAccount(db, acc(n), new Date(clock).toISOString());
+  for (const n of [1, 2]) worker.timelineFor.set(acc(n), () => empty);
+  collector.setTracking(acc(3), false);
+  // 4 设成用它自己的号，但还没有添加。
+  await collector.setPosts(acc(4), { groupId: null, via: "self", originals: true, replies: false, reposts: true, media: true });
+  const { failed } = await collector.assignPosts([acc(1), acc(2), acc(3), acc(4), acc(9)], fast);
+  await collector.settled();
+  expect(failed.map((f) => f.accountId)).toEqual([acc(3), acc(4), acc(9)]);
+  expect(failed[1]!.message).toContain("采集账号");
+  expect([1, 2, 4].map(groupOf)).toEqual([fast, fast, null]);
+  expect(collector.countRuns()).toBe(1); // 不一下子全开始
+  expect(await pass(MINUTE)).toEqual([[1, 2]]);
+
+  await collector.assignPosts([acc(1)], null);
+  expect(groupOf(1)).toBeNull();
+  await expect(collector.assignPosts([acc(1)], 99)).rejects.toMatchObject({ code: "no-such-group" });
+});
+
+it("keeps what an account stores and which login it uses when it is assigned", async () => {
+  await join(1);
+  await collector.setPosts(acc(1), { groupId: null, via: "alt", originals: true, replies: false, reposts: false, media: false });
+  await collector.assignPosts([acc(1)], DEFAULT_POST_GROUP);
+  await collector.settled();
+  expect((await collector.overview()).posts[0]).toMatchObject({ groupId: DEFAULT_POST_GROUP, replies: false, reposts: false, media: false });
+});
+
+it("reports every account when no alt can be used", async () => {
+  worker.logins = [];
+  for (const n of [1, 2]) saveAccount(db, acc(n), new Date(clock).toISOString());
+  expect((await collector.assignPosts([acc(1), acc(2)], DEFAULT_POST_GROUP)).failed).toHaveLength(2);
+});
+
+it("moves accounts back to the default group when theirs is deleted", async () => {
+  const fast = group("勤", 1);
+  await join(1, fast);
+  collector.postGroups.remove(fast);
+  expect(groupOf(1)).toBe(DEFAULT_POST_GROUP);
+  expect(() => collector.postGroups.remove(DEFAULT_POST_GROUP)).toThrow("不能删");
+});
+
+it("keeps names unique and applies a shorter interval right away", async () => {
+  const slow = group("慢", 24);
+  expect(() => group("慢", 6)).toThrow("已经有");
+  await join(1, slow);
+  expect(collector.postGroups.update(slow, { name: "慢", intervalHours: 3 })).toMatchObject({ name: "慢", intervalHours: 3 });
+  expect(() => collector.postGroups.update(slow, { name: "默认分组", intervalHours: 3 })).toThrow("已经有");
+  expect(await pass(3 * HOUR)).toEqual([[180, 1]]);
+});
+
+it("tells how many wait for a first sync, and when a group falls behind", async () => {
+  const mine = () => collector.postGroups.list()[0];
+  await join(1);
+  put(2);
+  expect(mine()).toMatchObject({ accounts: 2, neverSynced: 1, overdueHours: null });
+  clock += 7 * HOUR;
+  expect(mine()).toMatchObject({ overdueHours: null }); // 随机浮动的范围内
+  clock += 2 * HOUR;
+  expect(mine()).toMatchObject({ overdueHours: 9 });
 });

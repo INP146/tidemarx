@@ -200,6 +200,30 @@ export interface PostGroup {
   id: number;
   name: string;
   intervalHours: (typeof POST_GROUP_INTERVALS)[number];
+  /** 组里有几个账号，其中几个还没同步过。 */
+  accounts: number;
+  neverSynced: number;
+  /** 忙不过来：等得最久的账号已经几小时没同步，明显超过了周期。没有落后为空。 */
+  overdueHours: number | null;
+}
+
+/** POST /api/collector/post-groups 新建，PUT /api/collector/post-groups/:id 改名、改周期。删除（DELETE）时组里的账号回到默认分组。 */
+export const postGroupBodySchema = z.object({
+  name: z.string().trim().min(1, "分组要有名字").max(20, "名字最多 20 个字"),
+  intervalHours: z.union(POST_GROUP_INTERVALS.map((h) => z.literal(h))),
+});
+export type PostGroupBody = z.infer<typeof postGroupBodySchema>;
+
+/** POST /api/collector/post-groups/assign：把一批账号放进一个分组，groupId 为空是移出、不再同步。逐个检查，各自成败。 */
+export const assignPostGroupBodySchema = z.object({
+  accountIds: z.array(userIdSchema).min(1).max(10_000),
+  groupId: z.number().int().positive().nullable(),
+});
+export type AssignPostGroupBody = z.infer<typeof assignPostGroupBodySchema>;
+
+/** 没能放进去的账号和原因；其余的都已经生效。 */
+export interface AssignPostGroupResult {
+  failed: { accountId: string; message: string }[];
 }
 
 /**

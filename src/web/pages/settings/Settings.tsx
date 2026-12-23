@@ -2,16 +2,17 @@ import { useState } from "react";
 import { FiPlus } from "react-icons/fi";
 import type { AccountSummary, SiteSettings, TimeZoneBody } from "../../../shared/api";
 import type { CollectorOverview } from "../../../shared/collector";
-import { errorMessage, logout, sendJson, useApi, useSettings } from "../../api";
+import { errorMessage, logout, sendJson, useApi, useDataChanged, useSettings } from "../../api";
 import { browserTimeZone, timeZoneLabel } from "../../timeZone";
 import { Empty, ErrorBox, Header, Loading, Section } from "../../components";
 import { LoginRow } from "./logins";
 import { AddLoginDialog } from "./addLoginDialog";
 import { MediaSection } from "./mediaStorage";
 import { ChoiceSelect, Notice } from "./parts";
+import { PostGroupsSection } from "./postGroups";
 import { UpdateSection } from "./update";
 
-/** 设置页：全站的设置。每个账号采什么、多久一次在它自己的采集设置里（src/web/collect/）。 */
+/** 设置页：全站的设置。每个账号采什么、关注多久一次在它自己的采集设置里（src/web/collect/）。 */
 export function SettingsPage({ accounts }: { accounts: AccountSummary[] }) {
   const [nonce, setNonce] = useState(0);
   const reload = () => setNonce((n) => n + 1);
@@ -98,6 +99,8 @@ function LoginSection() {
 
 function SettingsBody({ accounts, overview, reload }: { accounts: AccountSummary[]; overview: CollectorOverview; reload: () => void }) {
   const workerUp = overview.worker.status === "ok";
+  // 账号进出分组会影响别处（有没有首页、详情页的标签），全站一起刷新，这一页也在内。
+  const dataChanged = useDataChanged();
   const [adding, setAdding] = useState(false);
   // 还没有自己采集账号的、在追踪的账号，添加时可以选它们。
   const selfCandidates = accounts.filter((a) => a.stoppedAt === null && !overview.logins.some((l) => l.role.kind === "self" && l.role.accountId === a.id));
@@ -120,7 +123,7 @@ function SettingsBody({ accounts, overview, reload }: { accounts: AccountSummary
         }
       >
         <p className="x-settings-intro">
-          小号用来查名字和头像，以及拉公开账号的列表和帖子；被追踪账号自己的登录只用来拉它自己的（锁推账号需要）。每个账号采什么、多久一次，在“账号”列表的“···”或它的详情页里设。cookie 只保存在采集服务里，添加后页面上不会再显示。
+          小号用来查名字和头像，以及拉公开账号的列表和帖子；被追踪账号自己的登录只用来拉它自己的（锁推账号需要）。每个账号采什么，在“账号”列表的“···”或它的详情页里设。cookie 只保存在采集服务里，添加后页面上不会再显示。
         </p>
         {!workerUp ? (
           <Empty>采集服务没有运行，看不到采集账号。</Empty>
@@ -134,6 +137,8 @@ function SettingsBody({ accounts, overview, reload }: { accounts: AccountSummary
           </div>
         )}
       </Section>
+
+      <PostGroupsSection accounts={accounts} overview={overview} reload={dataChanged} />
 
       <AddLoginDialog
         open={adding}

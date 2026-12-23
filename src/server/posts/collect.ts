@@ -1,4 +1,4 @@
-import type { CollectVia, PostCollect, PostCollectBody, PostRun } from "../../shared/collector";
+import type { AssignPostGroupResult, CollectVia, PostCollect, PostCollectBody, PostRun } from "../../shared/collector";
 import { type Collecting, CollectorError, DEFAULT_VIA, type KindCollector, type RunRow } from "../collecting";
 import type { DB } from "../db";
 import { PRIORITY } from "../poolQueue";
@@ -259,7 +259,7 @@ export function createPostCollector(db: DB, worker: WorkerClient, base: Collecti
         .pluck()
         .all(now()) as number[];
       waiting.forEach(drive);
-      for (const g of groups.list()) rotate(g.id);
+      groups.ids().forEach(rotate);
       fillGaps();
     },
     turnOff,
@@ -302,10 +302,47 @@ export function createPostCollector(db: DB, worker: WorkerClient, base: Collecti
       if (body.media !== before.media) setMediaWanted(db, accountId, body.media);
       if (body.groupId === null) turnOff(accountId);
       else if (body.groupId !== before.groupId) {
-        groups.membersChanged(body.groupId);
+        groups.reschedule(body.groupId);
         rotate(body.groupId);
       }
       return state(accountId);
+    },
+
+    /**
+     * 把一批账号放进一个分组，空是移出、不再同步。逐个检查，各自成败。存哪几类、用哪个池不变，没设过的用默认的。
+     * 最多马上开始一个，其余的由 tick 陆续轮到。
+     */
+    async assign(accountIds: readonly string[], groupId: number | null): Promise<AssignPostGroupResult> {
+      if (groupId !== null) groups.check(groupId);
+      const failed: AssignPostGroupResult["failed"] = [];
+      let altReady: Promise<void> | undefined;
+      const put = db.prepare(
+        `INSERT INTO post_settings (account_id, originals, replies, reposts, media, group_id, via) VALUES (?, 1, 1, 1, 1, ?, '${DEFAULT_VIA}')
+         ON CONFLICT (account_id) DO UPDATE SET group_id = excluded.group_id`,
+      );
+      for (const accountId of new Set(accountIds)) {
+        try {
+          base.requireAccount(accountId);
+          const before = settings(accountId);
+          if (groupId === before.groupId) continue;
+          if (groupId === null) {
+            turnOff(accountId);
+            continue;
+          }
+          base.requireTracked(accountId);
+          // 原来就在别的分组里的只是换个组，不用再检查。小号池对谁都一样，只查一次。
+          if (before.groupId === null) await (before.via === "alt" ? (altReady ??= base.requireSource(accountId, "alt")) : base.requireSource(accountId, "self"));
+          put.run(accountId, groupId);
+        } catch (e) {
+          if (!(e instanceof CollectorError)) throw e;
+          failed.push({ accountId, message: e.message });
+        }
+      }
+      if (groupId !== null) {
+        groups.reschedule(groupId);
+        rotate(groupId);
+      }
+      return { failed };
     },
 
     /** 现在就同步一次；full 是全量扫描，翻到 X 不再给为止。 */

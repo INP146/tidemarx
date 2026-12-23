@@ -183,6 +183,9 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
     /** 帖子的设置、立即同步。 */
     setPosts: posts.set,
     syncPosts: posts.sync,
+    assignPosts: posts.assign,
+    /** 帖子的同步分组：新建、修改、删除。 */
+    postGroups: posts.groups,
 
     /** 任务中心：每次采集，从新到旧。 */
     runs(limit: number, offset = 0, filter: RunFilter = {}): CollectRun[] {
