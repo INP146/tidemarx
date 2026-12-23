@@ -12,7 +12,7 @@ const WHAT = [
   { key: "reposts", label: "转发" },
 ] as const;
 
-/** 帖子的同步：开关和间隔、存哪几类、现在就同步、全量扫描。没有试跑，打开就开始第一次。 */
+/** 帖子的同步：开关和间隔、存哪几类、现在就同步、全量扫描。没有试跑，打开就开始第一次，所以存哪几类关着时也能先选好。 */
 export function PostSync({ posts, sources, reload }: { posts: PostCollect; sources: Sources; reload: () => void }) {
   const { busy, error, run } = useAction(reload);
   const [scanning, setScanning] = useState(false);
@@ -21,7 +21,7 @@ export function PostSync({ posts, sources, reload }: { posts: PostCollect; sourc
   const save = (part: Partial<PostCollectBody>) =>
     run(() => sendJson("PUT", url, { enabled: posts.enabled, ...scheduleOf(posts), originals, replies, reposts, media, ...part } satisfies PostCollectBody));
   const sync = (full: boolean) => run(() => sendJson("POST", `${url}/sync`, { full } satisfies PostSyncBody));
-  // 开着时至少留一种；图片和视频不算，它们跟着帖子。
+  // 至少留一种，关着时也一样（不然打不开）；图片和视频不算，它们跟着帖子。
   const only = WHAT.filter((w) => posts[w.key]).length === 1;
 
   return (
@@ -34,26 +34,28 @@ export function PostSync({ posts, sources, reload }: { posts: PostCollect; sourc
       busy={busy}
       onSave={(enabled, schedule) => save({ enabled, ...schedule })}
     >
-      {posts.enabled && (
-        <div className="x-kind-actions">
-          <div className="x-filter-group" role="group" aria-label="存哪些">
-            {WHAT.map((w) => (
-              <Toggle key={w.key} on={posts[w.key]} disabled={busy || (posts[w.key] && only)} onClick={() => save({ [w.key]: !posts[w.key] })}>
-                {w.label}
-              </Toggle>
-            ))}
-            <Toggle on={media} disabled={busy} onClick={() => save({ media: !media })}>
-              下载图片和视频
+      <div className="x-kind-actions">
+        <div className="x-filter-group" role="group" aria-label="存哪些">
+          {WHAT.map((w) => (
+            <Toggle key={w.key} on={posts[w.key]} disabled={busy || (posts[w.key] && only)} onClick={() => save({ [w.key]: !posts[w.key] })}>
+              {w.label}
             </Toggle>
-          </div>
-          <button type="button" className="x-outline-button" disabled={busy || posts.running !== null} onClick={() => sync(false)}>
-            现在同步
-          </button>
-          <button type="button" className="x-outline-button" disabled={busy || posts.running !== null} onClick={() => setScanning(true)}>
-            全量扫描…
-          </button>
+          ))}
+          <Toggle on={media} disabled={busy} onClick={() => save({ media: !media })}>
+            下载图片和视频
+          </Toggle>
         </div>
-      )}
+        {posts.enabled && (
+          <>
+            <button type="button" className="x-outline-button" disabled={busy || posts.running !== null} onClick={() => sync(false)}>
+              现在同步
+            </button>
+            <button type="button" className="x-outline-button" disabled={busy || posts.running !== null} onClick={() => setScanning(true)}>
+              全量扫描…
+            </button>
+          </>
+        )}
+      </div>
       {error && <p className="x-form-error">{error}</p>}
       <AlertDialog.Root open={scanning} onOpenChange={(o) => setScanning(o)}>
         <AlertDialog.Portal>

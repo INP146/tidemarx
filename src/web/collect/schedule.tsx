@@ -70,7 +70,7 @@ export function useAction(done: () => void) {
   return { busy, error, run: (action: () => Promise<unknown>) => void run(action) };
 }
 
-/** 某一类采集的一行：左边是哪一类和状态，右边开关；下面是选项（关着时只有用哪个号，其余打开后再调）。 */
+/** 某一类采集的一行：左边是哪一类和状态，右边开关；下面是选项，关着时也能先设好：打开就按它们开始第一次。 */
 export function KindRow(props: {
   label: string;
   status: ReactNode;
@@ -108,25 +108,21 @@ export function KindRow(props: {
       </div>
       <div className="x-auto-schedule">
         <ChoiceSelect label="用哪个号采集" items={viaItems} value={schedule.via} disabled={busy} onChange={(via) => change({ via })} />
-        {enabled && (
-          <>
-            <ChoiceSelect label="采集间隔" items={INTERVAL_ITEMS} value={schedule.intervalHours} disabled={busy} onChange={(intervalHours) => change({ intervalHours })} />
-            <ChoiceSelect
-              label="采集时间的随机浮动"
-              items={jitterItems(schedule.alignToDay)}
-              value={schedule.jitterPercent}
-              disabled={busy}
-              onChange={(jitterPercent) => change({ jitterPercent })}
-            />
-            <ChoiceSelect<(typeof ALIGN_ITEMS)[number]["value"]>
-              label={`对齐到整点（${timeZoneLabel()}的 ${slotHours(schedule.intervalHours)}）`}
-              items={[...ALIGN_ITEMS]}
-              value={schedule.alignToDay ? "aligned" : "free"}
-              disabled={busy}
-              onChange={(v) => change({ alignToDay: v === "aligned" })}
-            />
-          </>
-        )}
+        <ChoiceSelect label="采集间隔" items={INTERVAL_ITEMS} value={schedule.intervalHours} disabled={busy} onChange={(intervalHours) => change({ intervalHours })} />
+        <ChoiceSelect
+          label="采集时间的随机浮动"
+          items={jitterItems(schedule.alignToDay)}
+          value={schedule.jitterPercent}
+          disabled={busy}
+          onChange={(jitterPercent) => change({ jitterPercent })}
+        />
+        <ChoiceSelect<(typeof ALIGN_ITEMS)[number]["value"]>
+          label={`对齐到整点（${timeZoneLabel()}的 ${slotHours(schedule.intervalHours)}）`}
+          items={[...ALIGN_ITEMS]}
+          value={schedule.alignToDay ? "aligned" : "free"}
+          disabled={busy}
+          onChange={(v) => change({ alignToDay: v === "aligned" })}
+        />
       </div>
       {props.children}
     </div>
