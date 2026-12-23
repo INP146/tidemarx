@@ -128,7 +128,8 @@ export function goBack(fallback: string, navigate: (to: string) => void) {
 /**
  * 换页、换标签后调用：回来的（后退、前进，或者切回看过的标签）恢复离开时的位置，其余回到顶部（没看过的标签见 tabStart）。
  * 数据是异步加载的，回来时页面可能还不够高，所以每帧试一次，直到滚得到那里、
- * 用户自己动了、或者过了 3 秒。返回取消函数。
+ * 用户自己动了、或者过了 3 秒。换页时栏宽还在过渡的话（styles.css 的“外壳”）等它结束：宽度变了，内容的高度也跟着变。
+ * 返回取消函数。
  */
 export function restoreScroll(el: HTMLElement): () => void {
   scroller = el;
@@ -145,7 +146,8 @@ export function restoreScroll(el: HTMLElement): () => void {
     for (const type of INPUT_EVENTS) el.removeEventListener(type, stop);
   };
   const attempt = () => {
-    const reachable = el.scrollHeight - el.clientHeight >= top;
+    const resizing = (el.parentElement?.getAnimations().length ?? 0) > 0;
+    const reachable = !resizing && el.scrollHeight - el.clientHeight >= top;
     el.scrollTop = top;
     if (reachable || performance.now() > deadline) stop();
     else frame = requestAnimationFrame(attempt);

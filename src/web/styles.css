@@ -144,24 +144,59 @@ p {
 
 /* ---- 外壳 ---- */
 
+/* 换页时栏的布局变了（两栏、三栏、主栏加宽的三栏互换），这两个比例从旧值过渡到新值，各栏宽度由它们算出。
+   过渡的是比例而不是宽度：窗口变宽变窄时比例不变，宽度立刻跟上，不会慢半拍。 */
+@property --aside-open {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --main-widen {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
 /* 照 X 网页版：左栏按导航的宽度占位（导航宽度有过渡），再和末尾的空白平分剩下的宽度，
    所以导航收起、展开时主栏跟着平移。断点见“窄屏与手机”。
-   比 X 多一步：1265px 起窗口再变宽时，先两边各加 20px 页边距（右栏卡片外侧因此和内侧一样留 30px，
-   不贴屏幕边；X 这时直接一路加边距，不会停在没有边距的宽度），再加宽主栏，从 600px 加到 899px
-   （右栏刚收起、987px 宽时主栏的宽度：987 − 88 的图标栏），到了以后才继续加页边距。
-   两栏的页面主区跟着变，始终等于主栏加右栏，换页时主栏不跳。 */
+   三栏（.has-aside）的主栏 600px，两栏的主区 990px，等于三栏的主栏加右栏，换页时导航不动。
+   只有概览（.is-wide）比 X 多一步：1265px 起窗口再变宽时，先两边各加 20px 页边距（右栏卡片外侧因此和内侧一样留 30px，
+   不贴屏幕边），再加宽主栏，从 600px 加到 899px（右栏刚收起、987px 宽时主栏的宽度：987 − 88 的图标栏），
+   到了以后才继续加页边距。 */
 .x-shell {
+  --nav-width: 275px;
   --aside-width: 350px;
   --aside-gap: 30px;
   --aside-block: calc(var(--aside-gap) + var(--aside-width) + 10px);
   --main-gutter: 20px;
-  --main-width: clamp(600px, 100vw - 275px - var(--aside-block) - 2 * var(--main-gutter), 899px);
-  --content-width: calc(var(--main-width) + var(--aside-block));
+  --wide-width: clamp(600px, 100vw - var(--nav-width) - var(--aside-block) - 2 * var(--main-gutter), 899px);
+  --main-width: calc(600px + var(--main-widen) * (var(--wide-width) - 600px));
+  --two-column-width: min(990px, 100vw - var(--nav-width) - var(--page-margin));
+  --aside-open: 0;
+  --main-widen: 0;
   --page-margin: 16px;
   display: flex;
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
+  transition:
+    --aside-open 200ms ease-out,
+    --main-widen 200ms ease-out;
+}
+
+.x-shell.has-aside {
+  --aside-open: 1;
+}
+
+.x-shell.is-wide {
+  --main-widen: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .x-shell {
+    transition: none;
+  }
 }
 
 .x-shell::after {
@@ -171,15 +206,15 @@ p {
 
 /* 没有右栏时窗口一窄，内容区会一直伸到屏幕右边；末尾的空白至少留一点，分割线右边不贴屏幕边。
    有右栏时右栏自己带右边距；右栏收起后（987px 以下）同样留。手机上没有这块空白。 */
-.x-shell:not(.has-aside)::after {
-  min-width: var(--page-margin);
+.x-shell::after {
+  min-width: calc((1 - var(--aside-open)) * var(--page-margin));
 }
 
 .x-content {
   --content-gutter: 16px;
   --header-bar-height: 64px;
   container: content / inline-size;
-  flex: 0 1 var(--content-width);
+  flex: 0 1 calc(var(--aside-open) * var(--main-width) + (1 - var(--aside-open)) * var(--two-column-width));
   min-width: 0;
   height: 100vh;
   height: 100dvh;
@@ -199,11 +234,20 @@ p {
 
 /* 三栏时主栏不缩；放不下时（右栏变窄后的 988–1007px）同 X 让左栏缩，导航靠右，左边出屏一点。 */
 .x-shell.has-aside .x-content {
-  flex: 0 0 var(--main-width);
+  flex-shrink: 0;
 }
 
 .x-shell.has-aside .x-left-rail {
   flex-shrink: 1;
+}
+
+/* 右栏的位置一直在，两栏时宽度是 0。里面的右栏宽度不变、靠右，展开和收起时卡片不动，只是被主栏露出或盖住。 */
+.x-aside-slot {
+  display: flex;
+  flex: 0 0 calc(var(--aside-open) * var(--aside-block));
+  justify-content: flex-end;
+  min-width: 0;
+  overflow: clip;
 }
 
 .x-right-rail {
@@ -373,7 +417,7 @@ p {
   flex: 0 0 auto;
   flex-direction: column;
   align-items: flex-start;
-  width: 275px;
+  width: var(--nav-width);
   height: 100vh;
   height: 100dvh;
   padding: 0 12px 12px;
@@ -2792,13 +2836,12 @@ p {
 /* 断点照 X 首页量的：1265px 以下左栏收成图标，1078px 以下右栏缩到 290px（和主栏隔 20px），988px 以下右栏收起。 */
 @media (max-width: 1264px) {
   .x-shell {
-    --main-width: 600px;
-    --content-width: 990px;
+    --nav-width: 88px;
+    --wide-width: 600px;
   }
 
   .x-sidebar {
     align-items: center;
-    width: 88px;
     padding-right: 8px;
     padding-left: 8px;
   }
@@ -2841,15 +2884,16 @@ p {
 }
 
 @media (max-width: 987px) {
+  .x-content,
   .x-shell.has-aside .x-content {
-    flex: 0 1 var(--content-width);
+    flex: 0 1 990px;
   }
 
   .x-shell.has-aside .x-left-rail {
     flex-shrink: 0;
   }
 
-  .x-right-rail {
+  .x-aside-slot {
     display: none;
   }
 

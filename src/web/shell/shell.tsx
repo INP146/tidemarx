@@ -30,6 +30,8 @@ export function Shell({ onImported }: { onImported: () => void }) {
 
   // 帖子的页（首页、单帖）主栏也是 600px，右栏空着。
   const threeColumns = personId !== undefined || location === "/" || location === "/replies" || location === "/search" || location.startsWith("/posts/");
+  // 只有概览的主栏随窗口加宽（图表要宽度）；其余三栏的页照 X，主栏固定 600px。
+  const wide = /^\/users\/[^/]+\/overview$/.test(location);
   const hasPosts = list.some(storesPosts);
 
   // 还没有快照的账号（按 handle 添加、等第一次采集）没有可放进右栏的东西。
@@ -64,8 +66,8 @@ export function Shell({ onImported }: { onImported: () => void }) {
       <DataChanged.Provider value={onImported}>
         <StartTracking.Provider value={startTracking}>
           {/* 详情页、账号的各页和帖子的页是三栏（右栏见 ../aside.tsx，没有内容可放时空着），其余是两栏；
-              两种主区总宽一样，换页时主栏不跳。 */}
-          <div ref={shell} className={threeColumns ? "x-shell has-aside" : "x-shell"}>
+              布局变了时各栏的宽度有过渡，见 styles.css 的“外壳”。 */}
+          <div ref={shell} className={`x-shell${threeColumns ? " has-aside" : ""}${wide ? " is-wide" : ""}`}>
             <Sidebar importing={importing} onTrack={startTracking} hasPosts={hasPosts} />
             <MobileBars importing={importing} onTrack={startTracking} hasPosts={hasPosts} topbar={topbar} />
             <main className="x-content" ref={content}>
@@ -74,13 +76,13 @@ export function Shell({ onImported }: { onImported: () => void }) {
                 <Routes />
               </ErrorBoundary>
             </main>
-            {aside ? (
-              <ErrorBoundary resetKey={location} className="x-right-rail">
-                <RightRail account={aside} onChangesPage={location.endsWith("/changes")} />
-              </ErrorBoundary>
-            ) : (
-              threeColumns && <div className="x-right-rail" />
-            )}
+            <div className="x-aside-slot">
+              {aside && (
+                <ErrorBoundary resetKey={location} className="x-right-rail">
+                  <RightRail account={aside} onChangesPage={location.endsWith("/changes")} />
+                </ErrorBoundary>
+              )}
+            </div>
           </div>
           <input
             ref={fileInput}
