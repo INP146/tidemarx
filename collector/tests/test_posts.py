@@ -104,6 +104,13 @@ def test_reports_posts_a_collapsed_conversation_only_names():
     assert [(int(m.id) - P, m.reason) for m in p.missing] == [(4, "collapsed"), (5, "collapsed")]
 
 
+def test_lists_an_own_collapsed_post_whose_content_came_with_a_repost_or_quote():
+    page_ = page(entry(repost(9, x_tweet(4))), entry(quote(8, x_tweet(5))), entry(repost(7, x_tweet(2, "200"))), module([x_tweet(3), x_tweet(6)], all_ids=[2, 3, 4, 5, 6]))
+    p = read_page(page_, ME)
+    assert sorted((int(i.id) - P, i.kind) for i in p.items) == [(3, "post"), (4, "post"), (5, "post"), (6, "post"), (7, "repost"), (8, "post"), (9, "repost")]
+    assert p.missing == []
+
+
 def test_keeps_an_own_post_that_is_also_reposted_on_the_same_page():
     # twscrape 的 parse_tweets 只把它附在转发里给出。
     own = x_tweet(3)

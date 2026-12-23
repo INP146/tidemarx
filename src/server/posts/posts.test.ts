@@ -399,6 +399,58 @@ describe("filling in posts without content", () => {
     expect(gaps()).toEqual([]);
     expect(timeline()).toEqual([20, 9, 5]);
   });
+
+  it("puts an own post on the timeline when a repost or quote of it brings the content first", async () => {
+    serve([page([post(9)], { missing: missing(5, 6) })]);
+    await enable();
+    serve([{ ...page([post(21, { quotedId: id(6) })], { reposts: [[20, reply(5)]] }), posts: [post(21, { quotedId: id(6) }), reply(5, { direct: false }), reply(6, { direct: false })] }]);
+    await tick(6 * HOUR);
+    expect(gaps()).toEqual([]);
+    expect(timeline()).toEqual([21, 20, 9, 6, 5]);
+    expect((await state()).lastRun).toMatchObject({ itemsNew: 4 });
+  });
+
+  it("keeps waiting for such a post while its kind is switched off", async () => {
+    serve([page([post(9)], { missing: missing(5) })]);
+    await enable();
+    await collector.setPosts(ME, body({ replies: false }));
+    serve([page([], { reposts: [[20, reply(5)]] })]);
+    collector.syncPosts(ME, true);
+    await collector.settled();
+    expect(timeline()).toEqual([20, 9]);
+    expect(gaps()).toEqual([{ post_id: id(5), reason: "collapsed", status: "pending", attempts: 0 }]);
+  });
+
+  it.each(["before", "after"])("keeps the original of a repost that was first seen collapsed, reposted %s it was looked up", async (when) => {
+    worker.detailsFor = () => found({ posts: [reply(5, { authorId: OTHER })] });
+    const reposted: TimelinePage = {
+      items: [{ id: id(20), kind: "repost", postId: id(5), at: "2026-01-02T00:00:00Z", pinned: false }],
+      posts: [], profiles: [], missing: [{ id: id(5), reason: "repost" }],
+    };
+    serve([page([post(9)], { missing: missing(5) })]);
+    await enable();
+    if (when === "after") {
+      await tick();
+      expect(gaps()).toMatchObject([{ status: "ignored" }]);
+    }
+    serve([reposted]);
+    collector.syncPosts(ME, true);
+    await collector.settled();
+    expect(gaps()).toEqual([{ post_id: id(5), reason: "repost", status: "pending", attempts: 0 }]);
+    await tick(GAPS_EVERY_MS);
+    expect(gaps()).toEqual([]);
+    expect(stored()).toEqual([9, 5]);
+    expect(timeline()).toEqual([20, 9]);
+  });
+
+  it("puts an own post on the timeline too when it was both collapsed and reposted without content", async () => {
+    serve([page([post(9)], { reposts: [], missing: [...missing(5), { id: id(5), reason: "repost" }] })]);
+    await enable();
+    worker.detailsFor = () => found({ posts: [reply(5)] });
+    await tick();
+    expect(timeline()).toEqual([9, 5]);
+    expect(gaps()).toEqual([]);
+  });
 });
 
 describe("settings", () => {

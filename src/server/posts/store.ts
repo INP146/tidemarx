@@ -18,6 +18,8 @@ export interface PostSettings {
 export type GapReason = "collapsed" | "parse" | "repost";
 
 const isReply = (p: WorkerPost) => p.replyToId !== null || p.replyToUserId !== null;
+/** 设置里要不要存这条（不是转发的）。 */
+const wants = (p: WorkerPost, s: PostSettings) => (isReply(p) ? s.replies : s.originals);
 const iso = (t: string) => new Date(t).toISOString();
 
 /** 存一条帖子的内容和媒体（没有事务，由调用方包）。从 ArchiveX 导入的脚本也用它（scripts/archivexPosts.ts）。 */
@@ -63,7 +65,7 @@ export function savePage(db: DB, accountId: string, page: TimelinePage, settings
     if (i.kind === "repost") return settings.reposts;
     const post = posts.get(i.postId);
     if (!post) throw new Error(`采集服务给了条目 ${i.id}，却没有它的内容`);
-    return isReply(post) ? settings.replies : settings.originals;
+    return wants(post, settings);
   });
   // 要存的条目、它们的内容，和内容里引用的。
   const keep = new Map<string, WorkerPost>();
@@ -81,12 +83,26 @@ export function savePage(db: DB, accountId: string, page: TimelinePage, settings
     const saveItem = itemSaver(db);
     const storedPost = db.prepare("SELECT author_id, posted_at FROM posts WHERE post_id = ?");
     const clearGap = db.prepare("DELETE FROM post_gaps WHERE post_id = ? AND (account_id = ? OR reason = 'repost')");
+    const hasGap = db.prepare("SELECT 1 FROM post_gaps WHERE account_id = ? AND post_id = ?");
+    // 折叠时记下过、后来又被转发的，改记成转发的原帖：不然查到以后会当成会话里别人的帖子丢掉；已经丢掉的重新去查。
     const addGap = db.prepare(
-      "INSERT INTO post_gaps (account_id, post_id, reason, status, next_at, first_seen_at) VALUES (?, ?, ?, 'pending', ?, ?) ON CONFLICT DO NOTHING",
+      `INSERT INTO post_gaps (account_id, post_id, reason, status, next_at, first_seen_at) VALUES (?, ?, ?, 'pending', ?, ?)
+       ON CONFLICT (account_id, post_id) DO UPDATE SET reason = 'repost', status = CASE status WHEN 'ignored' THEN 'pending' ELSE status END,
+         next_at = CASE status WHEN 'ignored' THEN excluded.next_at ELSE next_at END
+       WHERE excluded.reason = 'repost' AND reason <> 'repost'`,
     );
     saveProfiles(db, page.profiles.filter((p) => authors.has(p.id)), at);
+    const owed: WorkerPost[] = [];
     for (const p of keep.values()) {
       savePost(p, settings.media, at);
+      if (p.authorId === accountId && hasGap.get(accountId, p.id)) {
+        // 等着补的自己的帖子，被自己转发、引用时带出了内容：不用再查，但要进时间线。这一类关着就留着，重新打开再补。
+        if (wants(p, settings)) owed.push(p);
+        else {
+          clearGap.run(p.id, null);
+          continue;
+        }
+      }
       clearGap.run(p.id, accountId);
     }
     let added = 0;
@@ -94,6 +110,7 @@ export function savePage(db: DB, accountId: string, page: TimelinePage, settings
       const { changes } = saveItem.run(accountId, i.id, i.kind, i.postId, iso(i.at), at);
       if (!i.pinned) added += changes;
     }
+    for (const p of owed) added += saveItem.run(accountId, p.id, "post", p.id, iso(p.postedAt), at).changes;
     for (const m of page.missing) {
       // 折叠的会话里都是回复，转发的原帖只有存转发时才要；解析不出来的不知道是哪种，都查。
       if (m.reason === "collapsed" && !settings.replies) continue;
@@ -130,7 +147,7 @@ export const dueGaps = (db: DB, accountId: string, at: string, limit: number): s
   db.prepare(`SELECT g.post_id FROM ${DUE} AND account_id = ? ORDER BY g.next_at, g.post_id LIMIT ?`).pluck().all(at, accountId, limit) as string[];
 
 /** 记下一批补档的结果。每条各记各的，一条出错不影响别的。 */
-export function saveDetails(db: DB, accountId: string, requested: readonly string[], r: PostDetailsResult, wantMedia: boolean, at: string): void {
+export function saveDetails(db: DB, accountId: string, requested: readonly string[], r: PostDetailsResult, settings: PostSettings, at: string): void {
   const asked = new Set(requested);
   const posts = new Map(r.posts.map((p) => [p.id, p]));
   db.transaction(() => {
@@ -143,7 +160,7 @@ export function saveDetails(db: DB, accountId: string, requested: readonly strin
     const store = (p: WorkerPost | undefined, seen: Set<string>) => {
       if (!p || seen.has(p.id)) return;
       seen.add(p.id);
-      savePost(p, wantMedia, at);
+      savePost(p, settings.media, at);
       authors.add(p.authorId);
       if (p.quotedId) store(posts.get(p.quotedId), seen);
     };
@@ -156,7 +173,8 @@ export function saveDetails(db: DB, accountId: string, requested: readonly strin
         continue;
       }
       store(p, new Set());
-      if (own && reasonOf.get(accountId, id) !== "repost") saveItem.run(accountId, id, "post", id, iso(p.postedAt), at);
+      // 自己转发的自己的帖子也是时间线上的一条，只是这一类可能没开。
+      if (own && (reasonOf.get(accountId, id) !== "repost" || wants(p, settings))) saveItem.run(accountId, id, "post", id, iso(p.postedAt), at);
       drop.run(accountId, id);
     }
     for (const id of r.unavailable) if (asked.has(id)) mark.run("unavailable", accountId, id);

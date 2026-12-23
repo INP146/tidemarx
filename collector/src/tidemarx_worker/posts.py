@@ -197,6 +197,9 @@ class Collected:
     def __contains__(self, post_id: str) -> bool:
         return post_id in self._posts
 
+    def get(self, post_id: str) -> Post | None:
+        return self._posts.get(post_id)
+
     def result(self) -> tuple[list[Post], list[Profile]]:
         return list(self._posts.values()), list(self._profiles.values())
 
@@ -236,7 +239,13 @@ def read_page(payload: dict, account_id: str) -> TimelinePage:
             missing.setdefault(original, MissingPost(id=original, reason="repost"))
     seen = {e.id for e in entries}
     for post_id in _conversation_ids(payload):
-        if post_id not in seen and post_id not in found:
+        if post_id in seen:
+            continue
+        # 折叠了、但被同一页的转发或引用带出了内容：是账号自己的就照样算一条，不然它进不了时间线。
+        if (post := found.get(post_id)) is not None:
+            if post.author_id == account_id and post_id not in items:
+                items[post_id] = TimelineItem(id=post_id, kind="post", post_id=post_id, at=post.posted_at, pinned=False)
+        else:
             missing.setdefault(post_id, MissingPost(id=post_id, reason="collapsed"))
     posts, profiles = found.result()
     # 同一页里别处带出了内容的不算没拿到。

@@ -202,7 +202,7 @@ export function createPostCollector(db: DB, worker: WorkerClient, base: Collecti
           const ids = dueGaps(db, accountId, now(), DETAILS_BATCH);
           const call = () => worker.postDetails(accountId, via, ids);
           const r = await (via === "alt" ? base.inAltQueue(PRIORITY.gaps, call) : call());
-          saveDetails(db, accountId, ids, r, settings(accountId).media, now());
+          saveDetails(db, accountId, ids, r, settings(accountId), now());
         } catch (e) {
           // 整批没查成（worker 没运行、cookie 失效等）：不算在这些帖子头上，下一轮再来。
           if (!(e instanceof WorkerRejected || e instanceof WorkerUnreachable)) console.error("补帖子失败", e);
