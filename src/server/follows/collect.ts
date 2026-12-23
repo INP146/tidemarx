@@ -1,17 +1,38 @@
 import type { SnapshotChanges } from "../../shared/api";
-import type { AutoCollect, AutoCollectBody, CollectProgress, CollectVia, FollowRun, TrialKind, TrialResult, TrialState } from "../../shared/collector";
+import { type AutoCollect, type AutoCollectBody, COLLECT_INTERVALS, COLLECT_JITTERS, type CollectProgress, type CollectVia, type FollowRun, type TrialKind, type TrialResult, type TrialState } from "../../shared/collector";
 import { type Snapshot, snapshotSchema } from "../../shared/snapshot";
-import { asInterval, asJitter, type Collecting, CollectorError, type KindCollector, type RunRow, type SettingRow } from "../collecting";
+import { type Collecting, CollectorError, DEFAULT_VIA, type KindCollector, type RunRow } from "../collecting";
 import type { DB } from "../db";
 import { PRIORITY } from "../poolQueue";
 import { saveProfiles } from "../profiles";
+import { alignedRunAt, nextRunAt } from "../schedule";
+import { getSettings } from "../settings";
 import { type CollectResult, type WorkerClient, WorkerRejected, WorkerUnreachable } from "../worker/worker";
 import { hasSnapshots, ImportRejected, importSnapshot, previewSnapshot } from "./store";
 
 // 关注这一类的自动采集：试跑、确认、定时采集。设计见 docs/architecture.md「以后的数据源」。
-// 比对和写入都交给 store（previewSnapshot / importSnapshot），这里不另算变化；开关、记录、排队在 ../collecting.ts。
+// 比对和写入都交给 store（previewSnapshot / importSnapshot），这里不另算变化；记录、排队在 ../collecting.ts。
 
 const KIND = "follows";
+
+const DEFAULT_INTERVAL: AutoCollect["intervalHours"] = 6;
+const DEFAULT_JITTER: AutoCollect["jitterPercent"] = 15;
+
+/** follow_settings 的一行。 */
+interface SettingRow {
+  via: CollectVia;
+  interval_hours: number;
+  jitter_percent: number;
+  align_to_day: 0 | 1;
+  phase: "off" | "trial" | "on";
+  next_run_at: string | null;
+}
+
+const asInterval = (h: number): AutoCollect["intervalHours"] =>
+  (COLLECT_INTERVALS as readonly number[]).includes(h) ? (h as AutoCollect["intervalHours"]) : DEFAULT_INTERVAL;
+
+const asJitter = (p: number): AutoCollect["jitterPercent"] =>
+  (COLLECT_JITTERS as readonly number[]).includes(p) ? (p as AutoCollect["jitterPercent"]) : DEFAULT_JITTER;
 
 /**
  * 列表看起来是否完整。资料里的人数（reported）通常比拉到的多几个：被封、停用、状态异常（刚解封、受限等）的号计数里还算着，列表里不返回
@@ -70,9 +91,29 @@ const outcomeOf = (r: RunRow) => (r.outcome === "ok" || r.outcome === "skipped" 
 const isComplete = (t: TrialResult) => t.follower.complete && t.following.complete;
 
 export function createFollowCollector(db: DB, worker: WorkerClient, base: Collecting) {
-  const { now, nextRun } = base;
-  const getSetting = (accountId: string) => base.getSetting(accountId, KIND);
-  const putSetting = (accountId: string, s: SettingRow) => base.putSetting(accountId, KIND, s);
+  const { now, random } = base;
+  const nextRun = (from: string, s: Pick<SettingRow, "interval_hours" | "jitter_percent" | "align_to_day">) =>
+    s.align_to_day
+      ? alignedRunAt(from, s.interval_hours, s.jitter_percent, random, getSettings(db).timeZone)
+      : nextRunAt(from, s.interval_hours, s.jitter_percent, random);
+  const getSetting = (accountId: string): SettingRow =>
+    (db
+      .prepare("SELECT via, interval_hours, jitter_percent, align_to_day, phase, next_run_at FROM follow_settings WHERE account_id = ?")
+      .get(accountId) as SettingRow | undefined) ?? {
+      via: DEFAULT_VIA,
+      interval_hours: DEFAULT_INTERVAL,
+      jitter_percent: DEFAULT_JITTER,
+      align_to_day: 0,
+      phase: "off",
+      next_run_at: null,
+    };
+  const putSetting = (accountId: string, s: SettingRow): void => {
+    db.prepare(
+      `INSERT INTO follow_settings (account_id, via, interval_hours, jitter_percent, align_to_day, phase, next_run_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (account_id) DO UPDATE SET via = excluded.via, interval_hours = excluded.interval_hours, jitter_percent = excluded.jitter_percent,
+         align_to_day = excluded.align_to_day, phase = excluded.phase, next_run_at = excluded.next_run_at`,
+    ).run(accountId, s.via, s.interval_hours, s.jitter_percent, s.align_to_day, s.phase, s.next_run_at);
+  };
   /** 进行中的采集的最新进度（runId → 进度）。只在内存里：进度是给人看的，不入库。 */
   const progress = new Map<number, CollectProgress>();
   /** 还在排小号池的队、没交给 worker 的 runId。 */
@@ -158,6 +199,12 @@ export function createFollowCollector(db: DB, worker: WorkerClient, base: Collec
     base.track(job.finally(() => progress.delete(runId)));
   }
 
+  /** 开始一次定时采集，并排好下一次。 */
+  function runScheduled(accountId: string, s: SettingRow): void {
+    putSetting(accountId, { ...s, next_run_at: nextRun(now(), s) });
+    startRun(accountId, "scheduled", s.via);
+  }
+
   function trialState(accountId: string): TrialState {
     const run = latestRun(accountId, "purpose = 'trial'");
     if (!run || run.finished_at === null) return { status: "running", startedAt: run?.started_at ?? now() };
@@ -189,7 +236,14 @@ export function createFollowCollector(db: DB, worker: WorkerClient, base: Collec
   return {
     // 列表要完整才能比对，拉到一半的续不上（游标会过期，列表也在变），重启后只能记为中断。
     recover: () => base.failUnfinished(KIND, "服务重启，这次采集中断了"),
-    startScheduled: (accountId: string, via: CollectVia) => startRun(accountId, "scheduled", via),
+    /** 到点的账号各采一次，先到点的先开始。 */
+    tick() {
+      const due = db
+        .prepare("SELECT * FROM follow_settings WHERE phase = 'on' AND (next_run_at IS NULL OR next_run_at <= ?) ORDER BY next_run_at, account_id")
+        .all(now()) as (SettingRow & { account_id: string })[];
+      for (const d of due) if (!base.running(d.account_id, KIND)) runScheduled(d.account_id, d);
+    },
+    via: (accountId: string) => getSetting(accountId).via,
     turnOff(accountId: string) {
       putSetting(accountId, { ...getSetting(accountId), phase: "off", next_run_at: null });
       dropTrialSnapshots(accountId);
@@ -242,6 +296,16 @@ export function createFollowCollector(db: DB, worker: WorkerClient, base: Collec
       } else {
         putSetting(accountId, { ...s, ...schedule });
       }
+      return autoCollect(accountId);
+    },
+
+    /** 不等到点，现在就采集一次：就是把下一次定时采集提前，之后的排期从现在算。 */
+    collectNow(accountId: string): AutoCollect {
+      base.requireAccount(accountId);
+      const s = getSetting(accountId);
+      if (s.phase !== "on") throw new CollectorError(409, "off", "先打开这个账号的关注采集，并确认试跑的结果");
+      if (base.running(accountId, KIND)) throw new CollectorError(409, "busy", "这个账号正在采集，等它结束");
+      runScheduled(accountId, s);
       return autoCollect(accountId);
     },
 

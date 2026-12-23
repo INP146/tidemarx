@@ -1,6 +1,6 @@
 import { gunzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PostCollectBody } from "../../shared/collector";
+import { DEFAULT_POST_GROUP, type PostCollectBody } from "../../shared/collector";
 import { saveAccount } from "../accounts";
 import { type Collector, createCollector } from "../collector";
 import { type DB, openDatabase } from "../db";
@@ -66,7 +66,7 @@ function serve(pages: TimelinePage[]) {
 }
 
 const body = (extra: Partial<PostCollectBody> = {}): PostCollectBody => ({
-  enabled: true, via: "alt", intervalHours: 6, jitterPercent: 0, alignToDay: false, originals: true, replies: true, reposts: true, media: true, ...extra,
+  groupId: DEFAULT_POST_GROUP, via: "alt", originals: true, replies: true, reposts: true, media: true, ...extra,
 });
 const enable = async (extra: Partial<PostCollectBody> = {}) => {
   await collector.setPosts(ME, body(extra));
@@ -308,11 +308,11 @@ describe("interruptions", () => {
     });
     await collector.setPosts(ME, body());
     await vi.waitFor(() => expect(cursors()).toEqual([null, "c1"]));
-    await collector.setPosts(ME, body({ enabled: false }));
+    await collector.setPosts(ME, body({ groupId: null }));
     release();
     await collector.settled();
     expect(timeline()).toEqual([15]);
-    expect(await state()).toMatchObject({ enabled: false, running: null, nextRunAt: null, lastRun: { status: "skipped" } });
+    expect(await state()).toMatchObject({ groupId: null, running: null, lastRun: { status: "skipped" } });
   });
 });
 
@@ -463,10 +463,10 @@ describe("settings", () => {
     await expect(collector.setPosts(ME, body())).rejects.toMatchObject({ code: "stopped" });
   });
 
-  it("runs on its own schedule, next to follows and not instead of it", async () => {
+  it("runs with its group, next to follows and not instead of it", async () => {
     serve([page([post(9)])]);
     await enable();
-    expect(await state()).toMatchObject({ enabled: true, nextRunAt: "2026-02-01T06:00:00.000Z" });
+    expect(await state()).toMatchObject({ groupId: DEFAULT_POST_GROUP });
     expect((await collector.overview()).autoCollect[0]).toMatchObject({ phase: { kind: "off" } });
     expect(collector.runs(10)).toEqual([
       { runId: 1, accountId: ME, username: `u${ME.slice(-3)}`, via: "alt", startedAt: "2026-02-01T00:00:00.000Z", latest: true, kind: "posts", purpose: "scheduled", pages: 1, itemsSeen: 1, itemsNew: 1, state: { status: "ok", finishedAt: "2026-02-01T00:00:00.000Z", message: null } },
@@ -481,7 +481,7 @@ describe("settings", () => {
     serve([page([post(9)])]);
     await enable();
     collector.setTracking(ME, false);
-    expect(await state()).toMatchObject({ enabled: false });
+    expect(await state()).toMatchObject({ groupId: null });
     expect(timeline()).toEqual([9]);
     expect(() => collector.deleteAccount(ME)).toThrow("不能在这里删");
   });
@@ -489,6 +489,6 @@ describe("settings", () => {
   it("leaves nothing behind when an account without posts is deleted", async () => {
     await enable();
     collector.deleteAccount(ME);
-    for (const t of ["accounts", "post_settings", "post_runs", "collect_runs", "auto_collect"]) expect(db.prepare(`SELECT COUNT(*) FROM ${t}`).pluck().get()).toBe(0);
+    for (const t of ["accounts", "post_settings", "post_runs", "collect_runs", "follow_settings"]) expect(db.prepare(`SELECT COUNT(*) FROM ${t}`).pluck().get()).toBe(0);
   });
 });

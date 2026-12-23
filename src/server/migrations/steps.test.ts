@@ -128,3 +128,37 @@ it("0.1.2 → next turns stored handles into observations and keeps every name",
   ]);
   db.close();
 });
+
+it("0.2.0-rc4 → next groups synced accounts by the interval they had, and leaves follows alone", () => {
+  const db = new Database(":memory:");
+  db.pragma("foreign_keys = OFF");
+  db.exec(fs.readFileSync(path.join(import.meta.dirname, "schemas", "0.2.0-rc4", "tidemarx.sql"), "utf8"));
+  const t = "2026-01-01T00:00:00.000Z";
+  const account = (n: number) => db.prepare("INSERT INTO accounts (account_id) VALUES (?)").run(u(n));
+  const auto = (n: number, kind: string, via: string, hours: number, phase: string) =>
+    db.prepare("INSERT INTO auto_collect VALUES (?, ?, ?, ?, 25, 1, ?, ?)").run(u(n), kind, via, hours, phase, phase === "on" ? t : null);
+  for (const n of [1, 2, 3, 4, 5, 6]) account(n);
+  auto(1, "posts", "alt", 6, "on");
+  auto(2, "posts", "self", 24, "on");
+  auto(3, "posts", "alt", 3, "on");
+  auto(4, "posts", "alt", 3, "on");
+  auto(5, "posts", "self", 12, "off"); // 关着的不进分组，也不为它建一个
+  auto(6, "follows", "self", 12, "on"); // 只看关注
+  auto(1, "follows", "alt", 24, "trial");
+  for (const n of [1, 2, 3, 5]) db.prepare("INSERT INTO post_settings VALUES (?, 1, 0, 1, 0, ?)").run(u(n), u(900)); // 4 没有这一行
+
+  CHAIN.steps.find((s) => s.from === "0.2.0-rc4")!.up({ db, hasWorker: false });
+
+  const rows = (sql: string) => db.prepare(sql).raw().all();
+  expect(rows("SELECT group_id, name, interval_hours, next_run_at FROM post_groups ORDER BY group_id")).toEqual([
+    [1, "默认分组", 6, null], [2, "每 3 小时", 3, null], [3, "每 24 小时", 24, null],
+  ]);
+  expect(rows("SELECT account_id, group_id, via, replies, media, caught_up_to FROM post_settings ORDER BY account_id")).toEqual([
+    [u(1), 1, "alt", 0, 0, u(900)], [u(2), 3, "self", 0, 0, u(900)], [u(3), 2, "alt", 0, 0, u(900)], [u(4), 2, "alt", 1, 1, null], [u(5), null, "self", 0, 0, u(900)],
+  ]);
+  expect(rows("SELECT * FROM follow_settings ORDER BY account_id")).toEqual([
+    [u(1), "alt", 24, 25, 1, "trial", null], [u(6), "self", 12, 25, 1, "on", t],
+  ]);
+  expect(db.pragma("foreign_key_check")).toEqual([]);
+  db.close();
+});

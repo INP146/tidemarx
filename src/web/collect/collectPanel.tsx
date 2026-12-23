@@ -106,7 +106,7 @@ function PanelBody({ account }: { account: AccountSummary }) {
   const reload = useDataChanged();
   if (overview.status === "loading") return <Loading />;
   if (overview.status === "error") return <ErrorBox message={overview.message} />;
-  const { autoCollect, posts, logins, worker } = overview.data;
+  const { autoCollect, posts, postGroups, logins, worker } = overview.data;
   const auto = autoCollect.find((x) => x.accountId === account.id);
   const post = posts.find((x) => x.accountId === account.id);
   if (!auto || !post) return <ErrorBox message="没有在追踪这个账号" />;
@@ -119,14 +119,14 @@ function PanelBody({ account }: { account: AccountSummary }) {
   return (
     <>
       <FollowCollect auto={auto} sources={sources} reload={reload} />
-      <PostSync posts={post} sources={sources} reload={reload} />
+      <PostSync posts={post} group={postGroups.find((g) => g.id === post.groupId)} sources={sources} reload={reload} />
       <details className="x-help">
         <summary>这些是什么</summary>
         <p>
           <strong>关注</strong>：定时拉关注者和关注列表，和上一次快照比对。第一次先试跑、只比对不写入，你确认结果后才开始。关闭时只能靠手动导入归档，两份之间关注了又取关的人看不到。
         </p>
         <p>
-          <strong>帖子</strong>：定时存下新的帖子，被引用、转发的原帖也存。图片和视频默认下载到这台机器上，X 上删了也还在；视频很占空间，不想要可以关掉。
+          <strong>帖子</strong>：几个小时一轮，存下新的帖子，被引用、转发的原帖也存。图片和视频默认下载到这台机器上，X 上删了也还在；视频很占空间，不想要可以关掉。
         </p>
         <p>
           <strong>用哪个号</strong>：默认用小号拉，被追踪的账号自己不发任何请求。小号看不到锁推账号，锁推账号要改成用它自己的号（遇到锁推时这次会跳过）。

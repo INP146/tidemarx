@@ -1,10 +1,10 @@
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { type ReactNode, useState } from "react";
 import { FiCheck } from "react-icons/fi";
-import type { PostCollect, PostCollectBody, PostSyncBody } from "../../shared/collector";
+import { DEFAULT_POST_GROUP, type PostCollect, type PostCollectBody, type PostGroup, type PostSyncBody } from "../../shared/collector";
 import { sendJson } from "../api";
 import { formatCount, formatTime } from "../format";
-import { KindRow, scheduleOf, scheduleText, sourceBlocker, type Sources, useAction } from "./schedule";
+import { KindRow, sourceBlocker, type Sources, useAction } from "./schedule";
 
 const WHAT = [
   { key: "originals", label: "原创和引用" },
@@ -12,14 +12,15 @@ const WHAT = [
   { key: "reposts", label: "转发" },
 ] as const;
 
-/** 帖子的同步：开关和间隔、存哪几类、现在就同步、全量扫描。没有试跑，打开就开始第一次，所以存哪几类关着时也能先选好。 */
-export function PostSync({ posts, sources, reload }: { posts: PostCollect; sources: Sources; reload: () => void }) {
+/** 帖子的同步：开关（打开就进默认分组）、存哪几类、现在就同步、全量扫描。没有试跑，打开就开始第一次，所以存哪几类关着时也能先选好。 */
+export function PostSync({ posts, group, sources, reload }: { posts: PostCollect; group: PostGroup | undefined; sources: Sources; reload: () => void }) {
   const { busy, error, run } = useAction(reload);
   const [scanning, setScanning] = useState(false);
   const url = `/collector/accounts/${posts.accountId}/posts`;
-  const { originals, replies, reposts, media } = posts;
+  const { groupId, via, originals, replies, reposts, media } = posts;
+  const enabled = groupId !== null;
   const save = (part: Partial<PostCollectBody>) =>
-    run(() => sendJson("PUT", url, { enabled: posts.enabled, ...scheduleOf(posts), originals, replies, reposts, media, ...part } satisfies PostCollectBody));
+    run(() => sendJson("PUT", url, { groupId, via, originals, replies, reposts, media, ...part } satisfies PostCollectBody));
   const sync = (full: boolean) => run(() => sendJson("POST", `${url}/sync`, { full } satisfies PostSyncBody));
   // 至少留一种，关着时也一样（不然打不开）；图片和视频不算，它们跟着帖子。
   const only = WHAT.filter((w) => posts[w.key]).length === 1;
@@ -27,12 +28,13 @@ export function PostSync({ posts, sources, reload }: { posts: PostCollect; sourc
   return (
     <KindRow
       label="帖子"
-      status={statusText(posts, sources)}
-      enabled={posts.enabled}
-      schedule={scheduleOf(posts)}
+      status={statusText(posts, group, sources)}
+      enabled={enabled}
+      via={via}
       sources={sources}
       busy={busy}
-      onSave={(enabled, schedule) => save({ enabled, ...schedule })}
+      onToggle={(on) => save({ groupId: on ? DEFAULT_POST_GROUP : null })}
+      onVia={(v) => save({ via: v })}
     >
       <div className="x-kind-actions">
         <div className="x-filter-group" role="group" aria-label="存哪些">
@@ -45,7 +47,7 @@ export function PostSync({ posts, sources, reload }: { posts: PostCollect; sourc
             下载图片和视频
           </Toggle>
         </div>
-        {posts.enabled && (
+        {enabled && (
           <>
             <button type="button" className="x-outline-button" disabled={busy || posts.running !== null} onClick={() => sync(false)}>
               现在同步
@@ -95,9 +97,9 @@ function Toggle({ on, disabled, onClick, children }: { on: boolean; disabled: bo
   );
 }
 
-function statusText(posts: PostCollect, sources: Sources): ReactNode {
+function statusText(posts: PostCollect, group: PostGroup | undefined, sources: Sources): ReactNode {
   const { running, lastRun } = posts;
-  if (!posts.enabled) {
+  if (posts.groupId === null) {
     return sourceBlocker(posts.via, sources) ?? (sources.account.posts.stored > 0 ? `关闭，已经存下的 ${formatCount(sources.account.posts.stored)} 条都留着` : "关闭。打开后先拉最近约 100 条，更早的用全量扫描");
   }
   if (running) {
@@ -110,8 +112,8 @@ function statusText(posts: PostCollect, sources: Sources): ReactNode {
   }
   return (
     <>
-      {scheduleText(posts)}
-      {posts.nextRunAt && ` · 下次 ${formatTime(posts.nextRunAt)}`}
+      {group && `${group.name}，${group.intervalHours} 小时一轮`}
+      {!lastRun && " · 等着第一次同步"}
       {lastRun && (
         <>
           {" "}

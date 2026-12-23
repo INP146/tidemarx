@@ -93,7 +93,7 @@ it("brings posts, quoted posts, reposts and settings over, with collection left 
     { item_id: id(4), kind: "repost", post_id: id(3) },
   ]);
   expect(all("SELECT originals, replies, reposts, media, caught_up_to FROM post_settings")).toEqual([{ originals: 1, replies: 0, reposts: 1, media: 1, caught_up_to: id(4) }]);
-  expect(all("SELECT * FROM auto_collect")).toEqual([]);
+  expect(all("SELECT account_id FROM post_settings WHERE group_id IS NOT NULL")).toEqual([]);
   expect(getProfile(db, B)).toMatchObject({ username: "user2", displayName: "Someone" });
   // 数字 ID 一位不变，嵌套的内容不重复存。
   const payload = gunzipSync(db.prepare("SELECT body FROM post_payloads WHERE post_id = ?").pluck().get(id(1)) as Buffer).toString();

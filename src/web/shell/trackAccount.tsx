@@ -1,14 +1,14 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { FiExternalLink } from "react-icons/fi";
 import type { AccountSummary } from "../../shared/api";
-import { type AccountPreview, type AutoCollectBody, handleSchema, normalizeHandle, type PostCollectBody } from "../../shared/collector";
+import { type AccountPreview, type AutoCollectBody, DEFAULT_POST_GROUP, handleSchema, normalizeHandle, type PostCollectBody } from "../../shared/collector";
 import { errorMessage, sendJson } from "../api";
 import { Checkbox, xUserUrl } from "../components";
 import { formatCount, formatTime } from "../format";
 import { DialogFrame, Notice } from "../pages/settings/parts";
 import { ProfileBio, ProfileMarks, UserAvatar } from "../profiles";
 
-/** 刚添加的账号打开采集时用的设置，和采集设置里没设过的一样。 */
+/** 刚添加的账号打开关注采集时用的设置，和采集设置里没设过的一样。 */
 const DEFAULT_SCHEDULE = { enabled: true, via: "alt", intervalHours: 6, jitterPercent: 15, alignToDay: false } as const;
 
 /**
@@ -68,7 +68,7 @@ export function TrackAccountDialog(props: {
       const failed: string[] = [];
       const enable = (label: string, action: Promise<unknown>) => action.catch((e: unknown) => failed.push(`${label}：${errorMessage(e)}`));
       if (wanted.follows) await enable("关注", sendJson("PUT", `${base}/auto`, DEFAULT_SCHEDULE satisfies AutoCollectBody));
-      if (wanted.posts) await enable("帖子", sendJson("PUT", `${base}/posts`, { ...DEFAULT_SCHEDULE, originals: true, replies: true, reposts: true, media: true } satisfies PostCollectBody));
+      if (wanted.posts) await enable("帖子", sendJson("PUT", `${base}/posts`, { groupId: DEFAULT_POST_GROUP, via: "alt", originals: true, replies: true, reposts: true, media: true } satisfies PostCollectBody));
       if (failed.length > 0) setAdded({ account, failed });
       else props.onAdded(account);
     });

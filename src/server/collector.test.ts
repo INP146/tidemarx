@@ -667,7 +667,7 @@ describe("tracking a public account by handle", () => {
     collector.deleteAccount(SOMEONE);
     expect(accountExists(db, SOMEONE)).toBe(false);
     expect(db.prepare("SELECT COUNT(*) FROM collect_runs WHERE account_id = ?").pluck().get(SOMEONE)).toBe(0);
-    expect(db.prepare("SELECT COUNT(*) FROM auto_collect WHERE account_id = ?").pluck().get(SOMEONE)).toBe(0);
+    expect(db.prepare("SELECT COUNT(*) FROM follow_settings WHERE account_id = ?").pluck().get(SOMEONE)).toBe(0);
     await expectRejected(() => collector.deleteAccount(SOMEONE), "not-found");
   });
 

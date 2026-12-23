@@ -1,20 +1,21 @@
 import type { CollectVia, PostCollect, PostCollectBody, PostRun } from "../../shared/collector";
-import { asInterval, asJitter, type Collecting, CollectorError, type KindCollector, type RunRow } from "../collecting";
+import { type Collecting, CollectorError, DEFAULT_VIA, type KindCollector, type RunRow } from "../collecting";
 import type { DB } from "../db";
 import { PRIORITY } from "../poolQueue";
 import { DETAILS_BATCH, type TimelinePage, type TimelineResult, type WorkerClient, WorkerRejected, WorkerUnreachable } from "../worker/worker";
+import { createPostGroups } from "./groups";
 import { setMediaWanted } from "./media";
 import { accountWithDueGaps, countGaps, dueGaps, hasPosts, pendingGaps, type PostSettings, saveDetails, savePage } from "./store";
 
-// 帖子这一类的自动同步：一页一页地拉，拉到就入库并记下游标；什么时候停；出错和限流时怎么接着来；补档。
-// 设计见 docs/posts.md「一次只拉几页」「增量同步什么时候停」。
+// 帖子这一类的自动同步：一页一页地拉，拉到就入库并记下游标；什么时候停；出错和限流时怎么接着来；补档。轮到谁在 groups.ts。
+// 设计见 docs/posts.md「调度」「增量同步什么时候停」。
 // 状态只在库里（post_runs、post_gaps），定时器每次从库里找要接着做的，所以重启不用特别恢复。
 
 const KIND = "posts";
 
 /** 第一次打开只拉最近几页（每页约 20 条），更早的由用户自己做全量扫描。 */
 export const FIRST_PAGES = 5;
-/** 连续出错几次以后隔几分钟再试；用完这次同步就算失败，等下一次定时同步从头翻。 */
+/** 连续出错几次以后隔几分钟再试；用完这次同步就算失败，等下次轮到它从头翻。 */
 export const RETRY_MINUTES = [1, 5, 15, 30, 60] as const;
 /** 游标放了这么久才用（或者服务重启过），就不能全信它，见 step。 */
 const STALE_MS = 30 * 60_000;
@@ -45,10 +46,18 @@ export function reachedStop(page: TimelinePage, stopAt: string | null): boolean 
   return stopAt !== null && items.length > 0 && items.every((i) => BigInt(i.id) <= BigInt(stopAt));
 }
 
-const DEFAULTS: PostSettings = { originals: true, replies: true, reposts: true, media: true };
+/** 一个账号的帖子设置和进度。 */
+interface Settings extends PostSettings {
+  groupId: number | null;
+  via: CollectVia;
+  caughtUpTo: string | null;
+}
+
+const DEFAULTS: Settings = { originals: true, replies: true, reposts: true, media: true, groupId: null, via: DEFAULT_VIA, caughtUpTo: null };
 
 export function createPostCollector(db: DB, worker: WorkerClient, base: Collecting) {
-  const { now, nextRun } = base;
+  const { now } = base;
+  const groups = createPostGroups(db, base);
   const later = (ms: number) => new Date(Date.parse(now()) + ms).toISOString();
   /** 正在推进的同步。 */
   const active = new Set<number>();
@@ -59,12 +68,12 @@ export function createPostCollector(db: DB, worker: WorkerClient, base: Collecti
   let gapsBusy = false;
   let gapsAt = 0;
 
-  const settings = (accountId: string): PostSettings & { caughtUpTo: string | null } => {
+  const settings = (accountId: string): Settings => {
     const r = db.prepare("SELECT * FROM post_settings WHERE account_id = ?").get(accountId) as
-      | { originals: 0 | 1; replies: 0 | 1; reposts: 0 | 1; media: 0 | 1; caught_up_to: string | null }
+      | { originals: 0 | 1; replies: 0 | 1; reposts: 0 | 1; media: 0 | 1; group_id: number | null; via: CollectVia; caught_up_to: string | null }
       | undefined;
-    if (!r) return { ...DEFAULTS, caughtUpTo: null };
-    return { originals: r.originals === 1, replies: r.replies === 1, reposts: r.reposts === 1, media: r.media === 1, caughtUpTo: r.caught_up_to };
+    if (!r) return DEFAULTS;
+    return { originals: r.originals === 1, replies: r.replies === 1, reposts: r.reposts === 1, media: r.media === 1, groupId: r.group_id, via: r.via, caughtUpTo: r.caught_up_to };
   };
 
   const RUNS = "SELECT * FROM collect_runs JOIN post_runs USING (run_id)";
@@ -213,27 +222,26 @@ export function createPostCollector(db: DB, worker: WorkerClient, base: Collecti
     );
   }
 
-  /** 关掉：没跑完的也停下，已经存下的留着。 */
+  /** 开始轮到的那个账号，没有轮到谁就什么都不做。 */
+  function rotate(groupId: number): void {
+    const next = groups.takeNext(groupId);
+    if (next) startRun(next.accountId, "scheduled", next.via);
+  }
+
+  /** 移出分组，不再同步：没跑完的也停下，已经存下的留着。 */
   function turnOff(accountId: string): void {
-    base.putSetting(accountId, KIND, { ...base.getSetting(accountId, KIND), phase: "off", next_run_at: null });
+    db.prepare("UPDATE post_settings SET group_id = NULL WHERE account_id = ?").run(accountId);
     const running = latestRun(accountId, "finished_at IS NULL");
     if (running) finish(running.run_id, "skipped", "同步关掉了，这次没有跑完");
   }
 
   function state(accountId: string): PostCollect {
-    const s = base.getSetting(accountId, KIND);
-    const { caughtUpTo: _, ...what } = settings(accountId);
+    const { caughtUpTo: _, ...own } = settings(accountId);
     const running = latestRun(accountId, "finished_at IS NULL");
     const last = latestRun(accountId, "finished_at IS NOT NULL");
     return {
       accountId,
-      via: s.via,
-      intervalHours: asInterval(s.interval_hours),
-      jitterPercent: asJitter(s.jitter_percent),
-      alignToDay: s.align_to_day === 1,
-      ...what,
-      enabled: s.phase === "on",
-      nextRunAt: s.phase === "on" ? s.next_run_at : null,
+      ...own,
       running: running
         ? { startedAt: running.started_at, full: running.purpose === "full", pages: running.pages, itemsNew: running.items_new, waitingUntil: running.next_at }
         : null,
@@ -245,16 +253,18 @@ export function createPostCollector(db: DB, worker: WorkerClient, base: Collecti
   return {
     // 没跑完的不用收尾：游标在库里，tick 接着拉。
     recover() {},
-    startScheduled: (accountId: string, via: CollectVia) => startRun(accountId, "scheduled", via),
     tick() {
       const waiting = db
         .prepare(`SELECT run_id FROM collect_runs JOIN post_runs USING (run_id) WHERE finished_at IS NULL AND (next_at IS NULL OR next_at <= ?) ORDER BY run_id`)
         .pluck()
         .all(now()) as number[];
       waiting.forEach(drive);
+      for (const g of groups.list()) rotate(g.id);
       fillGaps();
     },
     turnOff,
+    via: (accountId: string) => settings(accountId).via,
+    groups,
 
     /** 任务中心里的一次同步。 */
     run(r: RunRow): PostRun {
@@ -275,36 +285,34 @@ export function createPostCollector(db: DB, worker: WorkerClient, base: Collecti
     hasData: (accountId: string) => hasPosts(db, accountId),
     state,
 
-    /** 开关和设置。打开时马上开始第一次同步。 */
+    /** 在哪个分组里（空 = 不同步）、用哪个池、存哪几类。加入分组时，从没同步过的马上开始，不等 tick。 */
     async set(accountId: string, body: PostCollectBody): Promise<PostCollect> {
       base.requireAccount(accountId);
-      const s = base.getSetting(accountId, KIND);
-      if (body.enabled) base.requireTracked(accountId);
-      if (body.enabled && (s.phase !== "on" || body.via !== s.via)) await base.requireSource(accountId, body.via);
-      const schedule = { via: body.via, interval_hours: body.intervalHours, jitter_percent: body.jitterPercent, align_to_day: body.alignToDay ? 1 : 0 } as const;
-      const hadMedia = settings(accountId).media;
-      db.prepare(
-        `INSERT INTO post_settings (account_id, originals, replies, reposts, media) VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT (account_id) DO UPDATE SET originals = excluded.originals, replies = excluded.replies, reposts = excluded.reposts, media = excluded.media`,
-      ).run(accountId, ...[body.originals, body.replies, body.reposts, body.media].map(Number));
-      if (body.media !== hadMedia) setMediaWanted(db, accountId, body.media);
-      if (!body.enabled) {
-        base.putSetting(accountId, KIND, { ...schedule, phase: "off", next_run_at: null });
-        turnOff(accountId);
-        return state(accountId);
+      const before = settings(accountId);
+      if (body.groupId !== null) {
+        base.requireTracked(accountId);
+        groups.check(body.groupId);
+        if (before.groupId === null || body.via !== before.via) await base.requireSource(accountId, body.via);
       }
-      const from = s.phase === "on" ? (latestRun(accountId, "1")?.started_at ?? now()) : now();
-      const next = nextRun(from, { ...s, ...schedule });
-      base.putSetting(accountId, KIND, { ...schedule, phase: "on", next_run_at: next < now() ? now() : next });
-      if (s.phase !== "on" && !base.running(accountId, KIND)) startRun(accountId, "scheduled", body.via);
+      db.prepare(
+        `INSERT INTO post_settings (account_id, originals, replies, reposts, media, group_id, via) VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (account_id) DO UPDATE SET originals = excluded.originals, replies = excluded.replies, reposts = excluded.reposts, media = excluded.media,
+           group_id = excluded.group_id, via = excluded.via`,
+      ).run(accountId, ...[body.originals, body.replies, body.reposts, body.media].map(Number), body.groupId, body.via);
+      if (body.media !== before.media) setMediaWanted(db, accountId, body.media);
+      if (body.groupId === null) turnOff(accountId);
+      else if (body.groupId !== before.groupId) {
+        groups.membersChanged(body.groupId);
+        rotate(body.groupId);
+      }
       return state(accountId);
     },
 
     /** 现在就同步一次；full 是全量扫描，翻到 X 不再给为止。 */
     sync(accountId: string, full: boolean): PostCollect {
       base.requireAccount(accountId);
-      const s = base.getSetting(accountId, KIND);
-      if (s.phase !== "on") throw new CollectorError(409, "off", "先打开这个账号的帖子同步");
+      const s = settings(accountId);
+      if (s.groupId === null) throw new CollectorError(409, "off", "先打开这个账号的帖子同步");
       if (base.running(accountId, KIND)) throw new CollectorError(409, "busy", "这个账号正在同步，等它结束");
       startRun(accountId, full ? "full" : "manual", s.via);
       return state(accountId);

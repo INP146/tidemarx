@@ -6,7 +6,7 @@ import { errorMessage } from "../api";
 import { timeZoneLabel } from "../timeZone";
 import { ChoiceSelect } from "../pages/settings/parts";
 
-// 一个账号的某一类采集（关注、帖子）共用的部分：用哪个号、间隔、浮动、对齐，和开关。
+// 一个账号的某一类采集（关注、帖子）共用的部分：开关和用哪个号；以及关注的间隔、浮动、对齐。
 
 export type Schedule = Pick<AutoCollect, "via" | "intervalHours" | "jitterPercent" | "alignToDay">;
 export const scheduleOf = ({ via, intervalHours, jitterPercent, alignToDay }: Schedule): Schedule => ({ via, intervalHours, jitterPercent, alignToDay });
@@ -70,24 +70,25 @@ export function useAction(done: () => void) {
   return { busy, error, run: (action: () => Promise<unknown>) => void run(action) };
 }
 
-/** 某一类采集的一行：左边是哪一类和状态，右边开关；下面是选项，关着时也能先设好：打开就按它们开始第一次。 */
+/** 某一类采集的一行：左边是哪一类和状态，右边开关；下面是选项，关着时也能先设好：打开就按它们开始第一次。options 是用哪个号右边的其他选项。 */
 export function KindRow(props: {
   label: string;
   status: ReactNode;
   enabled: boolean;
-  schedule: Schedule;
+  via: CollectVia;
   sources: Sources;
   busy: boolean;
-  onSave: (enabled: boolean, schedule: Schedule) => void;
+  onToggle: (enabled: boolean) => void;
+  onVia: (via: CollectVia) => void;
+  options?: ReactNode;
   children?: ReactNode;
 }) {
-  const { enabled, schedule, sources, busy, onSave } = props;
-  const change = (part: Partial<Schedule>) => onSave(enabled, { ...schedule, ...part });
+  const { enabled, sources, busy } = props;
   // 打开需要选的池能用；关闭总是可以。开着时换池，后端会先检查新池；关着时换池只是记下，打开时再检查。
   const viaItems = (["alt", "self"] as const).map((v) => ({
     value: v,
     label: VIA_LABEL[v],
-    disabled: v !== schedule.via && enabled && sourceBlocker(v, sources) !== null,
+    disabled: v !== props.via && enabled && sourceBlocker(v, sources) !== null,
   }));
   return (
     <div className="x-kind">
@@ -99,32 +100,42 @@ export function KindRow(props: {
         <Switch.Root
           className="x-switch"
           checked={enabled}
-          disabled={busy || (!enabled && sourceBlocker(schedule.via, sources) !== null)}
-          onCheckedChange={(checked) => onSave(checked, schedule)}
+          disabled={busy || (!enabled && sourceBlocker(props.via, sources) !== null)}
+          onCheckedChange={props.onToggle}
           aria-label={`采集 @${sources.account.username} 的${props.label}`}
         >
           <Switch.Thumb className="x-switch-thumb" />
         </Switch.Root>
       </div>
       <div className="x-auto-schedule">
-        <ChoiceSelect label="用哪个号采集" items={viaItems} value={schedule.via} disabled={busy} onChange={(via) => change({ via })} />
-        <ChoiceSelect label="采集间隔" items={INTERVAL_ITEMS} value={schedule.intervalHours} disabled={busy} onChange={(intervalHours) => change({ intervalHours })} />
-        <ChoiceSelect
-          label="采集时间的随机浮动"
-          items={jitterItems(schedule.alignToDay)}
-          value={schedule.jitterPercent}
-          disabled={busy}
-          onChange={(jitterPercent) => change({ jitterPercent })}
-        />
-        <ChoiceSelect<(typeof ALIGN_ITEMS)[number]["value"]>
-          label={`对齐到整点（${timeZoneLabel()}的 ${slotHours(schedule.intervalHours)}）`}
-          items={[...ALIGN_ITEMS]}
-          value={schedule.alignToDay ? "aligned" : "free"}
-          disabled={busy}
-          onChange={(v) => change({ alignToDay: v === "aligned" })}
-        />
+        <ChoiceSelect label="用哪个号采集" items={viaItems} value={props.via} disabled={busy} onChange={props.onVia} />
+        {props.options}
       </div>
       {props.children}
     </div>
+  );
+}
+
+/** 关注什么时候采：间隔、浮动、对齐。 */
+export function ScheduleSelects({ schedule, busy, onChange }: { schedule: Schedule; busy: boolean; onChange: (schedule: Schedule) => void }) {
+  const change = (part: Partial<Schedule>) => onChange({ ...schedule, ...part });
+  return (
+    <>
+      <ChoiceSelect label="采集间隔" items={INTERVAL_ITEMS} value={schedule.intervalHours} disabled={busy} onChange={(intervalHours) => change({ intervalHours })} />
+      <ChoiceSelect
+        label="采集时间的随机浮动"
+        items={jitterItems(schedule.alignToDay)}
+        value={schedule.jitterPercent}
+        disabled={busy}
+        onChange={(jitterPercent) => change({ jitterPercent })}
+      />
+      <ChoiceSelect<(typeof ALIGN_ITEMS)[number]["value"]>
+        label={`对齐到整点（${timeZoneLabel()}的 ${slotHours(schedule.intervalHours)}）`}
+        items={[...ALIGN_ITEMS]}
+        value={schedule.alignToDay ? "aligned" : "free"}
+        disabled={busy}
+        onChange={(v) => change({ alignToDay: v === "aligned" })}
+      />
+    </>
   );
 }

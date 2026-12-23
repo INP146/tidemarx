@@ -189,13 +189,33 @@ export const autoCollectBodySchema = z.object({
 });
 export type AutoCollectBody = z.infer<typeof autoCollectBodySchema>;
 
+/** 同步分组的周期可选值（小时）：组里的账号多久轮一遍。 */
+export const POST_GROUP_INTERVALS = [1, 3, 6, 12, 24] as const;
+
+/** 默认分组：一直都在，不能删。 */
+export const DEFAULT_POST_GROUP = 1;
+
+/** 帖子的同步分组：组里的账号匀着轮流同步，intervalHours 一轮（docs/posts.md「同步分组」）。 */
+export interface PostGroup {
+  id: number;
+  name: string;
+  intervalHours: (typeof POST_GROUP_INTERVALS)[number];
+}
+
 /**
- * PUT /api/collector/accounts/:accountId/posts：帖子的自动同步。没有试跑：帖子一页一页地收，不用和以前的比对，打开就开始第一次同步。
- * 四个开关是存哪些；关掉的以后不存，已经存下的留着。
+ * PUT /api/collector/accounts/:accountId/posts：帖子放在哪个同步分组里（空 = 不同步）、用哪个池。
+ * 没有试跑：帖子一页一页地收，不用和以前的比对，从没同步过的加入后先同步。四个开关是存哪些；关掉的以后不存，已经存下的留着。
  */
-export const postCollectBodySchema = autoCollectBodySchema
-  .extend({ originals: z.boolean(), replies: z.boolean(), reposts: z.boolean(), media: z.boolean() })
-  .refine((b) => !b.enabled || b.originals || b.replies || b.reposts, "至少选一种要存的帖子");
+export const postCollectBodySchema = z
+  .object({
+    groupId: z.number().int().positive().nullable(),
+    via: z.enum(COLLECT_VIAS),
+    originals: z.boolean(),
+    replies: z.boolean(),
+    reposts: z.boolean(),
+    media: z.boolean(),
+  })
+  .refine((b) => b.groupId === null || b.originals || b.replies || b.reposts, "至少选一种要存的帖子");
 export type PostCollectBody = z.infer<typeof postCollectBodySchema>;
 
 /** POST /api/collector/accounts/:accountId/posts/sync：现在就同步一次。full：全量扫描，翻到 X 不再给为止。 */
@@ -288,17 +308,13 @@ export interface AutoCollect {
 /** 一个被追踪账号的帖子同步。 */
 export interface PostCollect {
   accountId: string;
+  /** 在哪个同步分组里；空 = 不同步。 */
+  groupId: number | null;
   via: CollectVia;
-  intervalHours: AutoCollect["intervalHours"];
-  jitterPercent: AutoCollect["jitterPercent"];
-  alignToDay: boolean;
   originals: boolean;
   replies: boolean;
   reposts: boolean;
   media: boolean;
-  /** 关着为空。 */
-  nextRunAt: string | null;
-  enabled: boolean;
   /** 正在进行的一次。waitingUntil：小号被限流或出错后等着重试，到这个时间再继续。 */
   running: { startedAt: string; full: boolean; pages: number; itemsNew: number; waitingUntil: string | null } | null;
   /** partial：同步完了，但有些帖子还没拿到内容，之后慢慢补。 */
@@ -380,4 +396,6 @@ export interface CollectorOverview {
   autoCollect: AutoCollect[];
   /** 帖子的同步，同样每个账号一项。 */
   posts: PostCollect[];
+  /** 帖子的同步分组，默认分组在最前。 */
+  postGroups: PostGroup[];
 }

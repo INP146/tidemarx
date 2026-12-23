@@ -15,6 +15,7 @@ import { listAccounts } from "../../accountSummary";
 import { createApi } from "../../app";
 import { createAuth, hashPassword } from "../../auth";
 import { createCollector } from "../../collector";
+import { DEFAULT_POST_GROUP } from "../../../shared/collector";
 import { compareDataVersions } from "../chain";
 import { type DB, openDatabase } from "../../db";
 import { currentList, importSnapshot, listSnapshots } from "../../follows/store";
@@ -148,7 +149,7 @@ export async function writeFixture(dataDir: string): Promise<void> {
       cursor: null,
       retryAt: null,
     }));
-    await collector.setPosts(PUBLIC, { enabled: true, via: "alt", intervalHours: 12, jitterPercent: 15, alignToDay: false, originals: true, replies: true, reposts: true, media: true });
+    await collector.setPosts(PUBLIC, { groupId: DEFAULT_POST_GROUP, via: "alt", originals: true, replies: true, reposts: true, media: true });
     await collector.settled();
 
     fs.writeFileSync(path.join(dataDir, FACTS_FILE), `${JSON.stringify(await readFacts(db), null, 2)}\n`);
@@ -198,11 +199,12 @@ export async function readFacts(db: DB) {
     })),
     runs: collector.runs(20).map((r) => ({ accountId: r.accountId, purpose: r.purpose, via: r.via, status: r.state.status })),
     posts: overview.posts
-      .filter((p) => p.enabled || p.lastRun)
+      .filter((p) => p.groupId !== null || p.lastRun)
       .map((p) => ({
         accountId: p.accountId,
         via: p.via,
-        intervalHours: p.intervalHours,
+        // 0.2.0-rc4 及以前每个账号各有间隔，之后是所在分组的周期；升级时频率不变。
+        intervalHours: overview.postGroups.find((g) => g.id === p.groupId)?.intervalHours,
         store: { originals: p.originals, replies: p.replies, reposts: p.reposts, media: p.media },
         lastRun: p.lastRun?.status ?? null,
         gaps: p.pendingGaps,
