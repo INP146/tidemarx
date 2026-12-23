@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { postText } from "./postText";
+import { foldText, postText } from "./postText";
 
 const base = { text: "", links: [], replyTo: null, quotedId: null, media: [] };
 const photo = { id: 1, local: false, kind: "photo" as const, url: "https://pbs.twimg.com/media/a.jpg", altText: null, width: 1, height: 1 };
@@ -25,5 +25,26 @@ describe("postText", () => {
     expect(postText({ ...base, links, quotedId: "12", text: "read https://t.co/news https://t.co/quote" }).body).toBe("read https://t.co/news https://t.co/quote");
     // 引用的短链后面还跟着自己图片的短链。
     expect(postText({ ...base, links, quotedId: "123", media: [photo], text: "hm https://t.co/quote https://t.co/pic" }).body).toBe("hm");
+  });
+});
+
+describe("foldText", () => {
+  it("folds after 280 weighted characters: CJK and emoji count as 2, the rest as 1", () => {
+    expect(foldText("潮".repeat(140))).toBeNull();
+    expect(foldText("潮".repeat(141))).toBe("潮".repeat(140));
+    expect(foldText("a ".repeat(140))).toBeNull();
+    expect(foldText(`${"a ".repeat(140)}b`)).toBe("a ".repeat(140).trimEnd());
+    expect(foldText(`${"潮".repeat(100)}${"\n".repeat(80)}`)).toBeNull();
+    for (const emoji of ["🌊", "👍🏽", "👩‍👩‍👧‍👦", "🇯🇵", "❤️", "1️⃣"]) {
+      expect(foldText(emoji.repeat(140))).toBeNull();
+      expect(foldText(emoji.repeat(141))).toBe(emoji.repeat(140));
+    }
+  });
+
+  it("does not cut a word, mention or link in half, unless it is one very long run", () => {
+    const head = "潮".repeat(135);
+    for (const whole of ["breakwater", "@north_pier", "#breakwater", "https://t.co/abcdefghij"]) expect(foldText(`${head} ${whole} 后面`)).toBe(head);
+    expect(foldText(`${"潮".repeat(138)} abc more`)).toBe(`${"潮".repeat(138)} abc`);
+    expect(foldText("a".repeat(400))).toBe("a".repeat(280));
   });
 });

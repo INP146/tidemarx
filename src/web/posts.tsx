@@ -5,7 +5,7 @@ import type { FeedItem, Post, PostMedia } from "../shared/api";
 import { Empty, ErrorBox, Loading, personUrl } from "./components";
 import { useFeed } from "./feed";
 import { formatAxis, formatCount, formatPostTime, formatTime } from "./format";
-import { postText } from "./postText";
+import { foldText, postText } from "./postText";
 import { ProfileMarks, profileName, RichText, UserAvatar, useProfile } from "./profiles";
 
 // 帖子的显示，照 X 网页版的时间线（布局搬自 ArchiveX 的 post-timeline.tsx）。只读：没有点赞、收藏这些按钮。
@@ -149,7 +149,7 @@ export function PostDetail({ post }: { post: Post }) {
           <XLink postId={post.id} />
         </div>
       </div>
-      <PostContent post={post} />
+      <PostContent post={post} full />
       <p className="x-post-detail-time num">{formatTime(post.postedAt)}</p>
       <div className="x-post-numbers num">
         {numbers.map(([n, label]) => n !== null && <span key={label}><b>{formatCount(n)}</b> {label}</span>)}
@@ -190,19 +190,47 @@ function XLink({ postId }: { postId: string }) {
   );
 }
 
-/** 正文、媒体、引用的帖子。nested：已经在引用卡片里，不再往下画卡片。 */
-function PostContent({ post, nested }: { post: Post; nested?: boolean }) {
+/**
+ * 正文、媒体、引用的帖子。nested：已经在引用卡片里，不再往下画卡片。
+ * full：正文写全（单帖页的主角），其余地方太长的折叠。
+ */
+function PostContent({ post, nested, full }: { post: Post; nested?: boolean; full?: boolean }) {
   const { replyingTo, body } = postText(post);
   return (
     <>
       {post.replyTo && <ReplyingTo post={post} handles={replyingTo} plain={nested} />}
-      {body && (
-        <p className="x-post-text">
-          <RichText text={body} links={post.links} />
-        </p>
-      )}
+      {body && <PostBody post={post} body={body} fold={full ? "never" : nested ? "always" : "expandable"} />}
       {post.media.length > 0 && <MediaGrid media={post.media} />}
       {post.quotedId && !nested && (post.quoted ? <QuoteCard post={post.quoted} /> : <div className="x-post-quote x-post-gone">引用的帖子没有存下来。<a href={xPostUrl(post.quotedId)} target="_blank" rel="noreferrer">去 X 上看</a></div>)}
+    </>
+  );
+}
+
+/** 展开过的帖子。点进别的页再返回时还是展开的，高度没变，才回得到原来的滚动位置。 */
+const expandedPosts = new Set<string>();
+
+/** 正文，太长的折叠（同 X）。never：总是全文，链接也写全。expandable：点“显示更多”就地展开；always：引用卡片，不展开，点卡片进那条帖子看全文。 */
+function PostBody({ post, body, fold }: { post: Post; body: string; fold: "never" | "expandable" | "always" }) {
+  const [expanded, setExpanded] = useState(() => expandedPosts.has(post.id));
+  const head = fold === "never" || (fold === "expandable" && expanded) ? null : foldText(body);
+  return (
+    <>
+      <p className="x-post-text">
+        <RichText text={head ?? body} links={post.links} fullLinks={fold === "never"} />
+        {head !== null && "…"}
+      </p>
+      {head !== null && fold === "expandable" && (
+        <button
+          type="button"
+          className="x-post-more"
+          onClick={() => {
+            expandedPosts.add(post.id);
+            setExpanded(true);
+          }}
+        >
+          显示更多
+        </button>
+      )}
     </>
   );
 }

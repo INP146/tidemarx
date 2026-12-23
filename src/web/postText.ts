@@ -21,3 +21,33 @@ export function postText(post: Pick<Post, "text" | "links" | "replyTo" | "quoted
   }
   return { replyingTo: [...new Set(lead.match(/@\w+/g) ?? [])], body };
 }
+
+/** 正文超过这么多就折叠，同 X：280 个加权字符，约 140 个汉字。 */
+const FOLD_WEIGHT = 280;
+/** X 按 1 计的字符（twitter-text 的配置：拉丁等字母、常用标点），其余（中日韩等）按 2 计。 */
+const LIGHT = /[\u0000-\u10ff\u2000-\u200d\u2010-\u201f\u2032-\u2037]/;
+/** 一个 emoji 不管由几个码位组成（肤色、组合、旗帜）都按 2 计。 */
+const EMOJI = /\p{Emoji_Presentation}|\ufe0f|\u20e3/u;
+/** 不从中间切开的：网址、@提及、#话题、字母拼写的单词和数字。正好切在它们中间时退到开头。 */
+const UNBROKEN = /https?:\/\/[\x21-\x7e]+|[@#]?[\w\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}'’-]+/gu;
+/** 没有空格的超长一串照样切开，免得退掉太多。 */
+const MAX_UNBROKEN = 40;
+
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+const weigh = (g: string) => (EMOJI.test(g) ? 2 : [...g].reduce((sum, c) => sum + (LIGHT.test(c) ? 1 : 2), 0));
+
+/** 折叠后显示的开头；不用折叠时为 null。短链是 23 个字符，正好是 X 给网址算的权重，不用另外处理。 */
+export function foldText(body: string): string | null {
+  let weight = 0;
+  for (const { segment, index } of graphemes.segment(body)) {
+    weight += weigh(segment);
+    if (weight <= FOLD_WEIGHT) continue;
+    let end = index;
+    for (const m of body.matchAll(UNBROKEN)) {
+      if (m.index >= index) break;
+      if (m.index > 0 && index < m.index + m[0].length && index - m.index <= MAX_UNBROKEN) end = m.index;
+    }
+    return body.slice(0, end).trimEnd();
+  }
+  return null;
+}

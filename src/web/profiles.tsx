@@ -173,9 +173,9 @@ export const ProfileBio = ({ profile }: { profile: UserProfile }) => (
 
 /**
  * X 上的一段文字（简介、帖子正文）。网址以 X 给的为准：原文里是 t.co 短链，按 links 换成显示文字（X 截断好的），链接到原地址；
- * 对不上的短链原样显示、链接到短链本身。其余文字里的 @提及和 #话题变成到 X 的链接。
+ * fullLinks：不用截断好的，写全原地址（只去掉协议）。对不上的短链原样显示、链接到短链本身。其余文字里的 @提及和 #话题变成到 X 的链接。
  */
-export function RichText({ text, links }: { text: string; links: BioLink[] }) {
+export function RichText({ text, links, fullLinks }: { text: string; links: BioLink[]; fullLinks?: boolean }) {
   const known = new Map(links.map((l) => [l.shortUrl, l]));
   const parts: ReactNode[] = [];
   let last = 0;
@@ -187,7 +187,7 @@ export function RichText({ text, links }: { text: string; links: BioLink[] }) {
     const link = known.get(m[0]);
     parts.push(
       <a key={`u${m.index}`} className="x-bio-link" href={link?.url ?? m[0]} target="_blank" rel="noreferrer" title={link?.url}>
-        {link?.display ?? m[0]}
+        {link ? (fullLinks ? link.url.replace(/^https?:\/\//, "") : link.display) : m[0]}
       </a>,
     );
     last = m.index + m[0].length;

@@ -4073,6 +4073,20 @@ p {
   white-space: pre-wrap;
 }
 
+.x-post-more {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.x-post-more:hover {
+  text-decoration: underline;
+}
+
 .x-post-quote {
   margin-top: 12px;
   overflow: hidden;
