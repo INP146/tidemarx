@@ -2287,6 +2287,11 @@ p {
   font-weight: 700;
 }
 
+.x-person-counts small {
+  display: block;
+  font-size: 13px;
+}
+
 .x-person-counts a:hover {
   text-decoration: underline;
 }

@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { FiCalendar, FiExternalLink, FiMapPin, FiUsers, FiX } from "react-icons/fi";
 import { Link } from "wouter";
-import type { AccountSummary, FeedFilter, HandleObservation, FollowBaseline, FollowEvent, PersonEventPage, PersonSummary, UserProfile } from "../../shared/api";
+import type { FeedFilter, HandleObservation, FollowBaseline, FollowEvent, PersonEventPage, PersonSummary, UserProfile } from "../../shared/api";
 import { useApi } from "../api";
 import { CollectPanel } from "../collect/collectPanel";
 import { collectUrl, Empty, ErrorBox, Header, Loading, Pager, personUrl, xUserUrl } from "../components";
@@ -105,7 +105,7 @@ function Person({ person, tab }: { person: PersonSummary; tab?: PersonTab }) {
           )}
           <span className="num">ID {userId}</span>
         </div>
-        <Counts profile={profile} account={account} />
+        <Counts profile={profile} person={person} />
         {account?.stoppedAt && (
           <p className="x-person-note">
             {formatTime(account.stoppedAt)} 停止追踪，不再采集。在<Link href="/accounts">账号</Link>里可以恢复。
@@ -155,31 +155,41 @@ function Banner({ url }: { url: string | null }) {
   return <div className="x-banner">{url && !broken && <img src={`${url}/1500x500`} alt="" referrerPolicy="no-referrer" onError={() => setBroken(true)} />}</div>;
 }
 
-/** X 资料里显示的数字，写明什么时候看到的。被追踪的账号有完整名单，数字点进去；没被追踪的没有，不能点。 */
-function Counts({ profile, account }: { profile: UserProfile | undefined; account: AccountSummary | null }) {
+/**
+ * 每个数字两份：上面是 X 资料里显示的，下面小字是本站有的（最近一次快照的名单人数、存下的帖子数），最后一行写明各是什么时候的。
+ * 两边对不上是正常的（时间不同，被封、停用的号 X 还算着），所以都写出来，不互相顶替：没有的那份显示“—”或者不写。
+ * 被追踪的账号有完整名单，数字点进去；没被追踪的没有，不能点。
+ */
+function Counts({ profile, person: { account, posts } }: { profile: UserProfile | undefined; person: PersonSummary }) {
   const listed = account && account.snapshots > 0 ? account : null;
-  const count = (n: number | null | undefined, label: string, path?: string) => {
-    if (n === null || n === undefined) return null;
+  // 同 X 的算法：帖子数里有回复和转发。
+  const stored = posts.posts + posts.replies;
+  const count = (label: string, onX: number | null | undefined, local: string | null, path?: string) => {
+    const known = onX !== null && onX !== undefined;
+    if (!known && local === null) return null;
     const text = (
       <>
-        <b>{formatCount(n)}</b> {label}
+        <span>
+          <b>{known ? formatCount(onX) : "—"}</b> {label}
+        </span>
+        {local !== null && <small>{local}</small>}
       </>
     );
-    return listed && path ? <Link href={`/users/${listed.id}/${path}`}>{text}</Link> : <span>{text}</span>;
+    return listed && path ? <Link href={`/users/${listed.id}/${path}`}>{text}</Link> : <div>{text}</div>;
   };
-  const known = profile !== undefined && profile.followersCount !== null;
+  const notes = [
+    profile?.seenAt && profile.followersCount !== null && `X 上的数字：${formatTime(profile.seenAt)} 看到`,
+    listed?.lastTakenAt && `名单：${formatTime(listed.lastTakenAt)} 快照`,
+    profile?.status === "unavailable" && `${formatTime(profile.checkedAt)} 查过，X 上没有这个人`,
+  ].filter(Boolean);
   return (
     <>
       <div className="x-person-counts num">
-        {/* 资料里还没有数字时，被追踪的账号先用最近一次快照的人数。 */}
-        {count(known ? profile.followingCount : listed?.following, "正在关注", "following")}
-        {count(known ? profile.followersCount : listed?.followers, "关注者", "followers")}
-        {known && count(profile.postsCount, "帖子")}
+        {count("正在关注", profile?.followingCount, listed && `名单 ${formatCount(listed.following)}`, "following")}
+        {count("关注者", profile?.followersCount, listed && `名单 ${formatCount(listed.followers)}`, "followers")}
+        {count("帖子", profile?.postsCount, stored > 0 || account?.posts.enabled ? `已存 ${formatCount(stored)}` : null)}
       </div>
-      <p className="x-person-note">
-        {known && profile.seenAt ? `${formatTime(profile.seenAt)} 在 X 上看到的数字` : listed?.lastTakenAt && `${formatTime(listed.lastTakenAt)} 快照里的人数`}
-        {profile?.status === "unavailable" && ` · ${formatTime(profile.checkedAt)} 查过，X 上没有这个人`}
-      </p>
+      <p className="x-person-note">{notes.join(" · ")}</p>
     </>
   );
 }
