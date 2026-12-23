@@ -10,7 +10,7 @@ import { goBack, switchTab } from "./history";
 import { ProfileBio, ProfileMarks, profileName, UserAvatar, useProfile } from "./profiles";
 import { UpdateBadge } from "./updateNotice";
 
-export const KIND_LABEL: Record<RelationKind, string> = { follower: "关注者", following: "正在关注" };
+export const KIND_LABEL: Record<RelationKind, string> = { follower: "关注者", following: "关注" };
 
 /** 一个人的详情页（src/web/pages/Person.tsx）。withId：只看他和这个被追踪账号之间的事件，从某个账号的页面点进来时带上。 */
 export const personUrl = (userId: string, withId?: string) => (withId ? `/users/${userId}/events?with=${withId}` : `/users/${userId}`);

@@ -30,7 +30,7 @@ const PAGE_SIZE = 100;
 
 const KIND_OPTIONS: readonly { value: RelationKind; label: string }[] = [
   { value: "follower", label: "关注者" },
-  { value: "following", label: "正在关注" },
+  { value: "following", label: "关注" },
 ];
 const TYPE_OPTIONS: readonly { value: ChangeType; label: string }[] = [
   { value: "followed", label: "新关注" },
@@ -59,7 +59,7 @@ function queryPair(query: URLSearchParams): SnapshotPair | undefined {
 }
 
 /**
- * 全部变化的明细，右上角的筛选菜单按关系（关注者、正在关注，可再限定互关）和类型勾选，每组至少留一项。
+ * 全部变化的明细，右上角的筛选菜单按关系（关注者、关注，可再限定互关）和类型勾选，每组至少留一项。
  * 旁边的排列方式按快照时间从新到旧（默认）或从旧到新；同一次快照里的先后不变。
  * 筛选、排列和翻页在地址里（`?kind=&mutual=1&type=&sort=oldest&offset=`），点进某人再返回时还在。
  * 范围二选一（选了一种就清掉另一种），同样在地址里：日期范围（`?from=&to=`）列出和这几天有重叠的区间里的变化，

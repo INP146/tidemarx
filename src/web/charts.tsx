@@ -153,7 +153,7 @@ export function ChangeBars({ unit, segments, kind, range }: {
               <ChartTooltip active={p.active && !!d} title={d ? `${formatTime(d.from)} – ${formatTime(d.to)}` : ""}>
                 {d && (
                   <>
-                    <TooltipRow color={BLUE} value={`+${formatExact(d.followed)}`} name="关注" />
+                    <TooltipRow color={BLUE} value={`+${formatExact(d.followed)}`} name="新关注" />
                     {d.refollowed > 0 && <TooltipRow color={MUTED} value={formatExact(d.refollowed)} name="其中取关又关注" />}
                     <TooltipRow color={RED} value={`−${formatExact(-d.unfollowed)}`} name="取关" />
                     {d.intervals > 1 && <div className="tooltip-note">合并了 {formatExact(d.intervals)} 次快照之间的变化</div>}

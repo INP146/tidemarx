@@ -39,11 +39,11 @@ export function ImportToast({ state, onClose }: { state: ImportState; onClose: (
           <strong>已导入 @{state.snapshot.account.username}</strong>
           {state.result.changes.baseline ? (
             <span className="muted">
-              基线 · 关注者 {formatCount(state.result.changes.follower.total)} · 正在关注 {formatCount(state.result.changes.following.total)}
+              基线 · 关注者 {formatCount(state.result.changes.follower.total)} · 关注 {formatCount(state.result.changes.following.total)}
             </span>
           ) : (
             <span className="muted">
-              关注者 <Deltas up={state.result.changes.follower.followed.length} down={state.result.changes.follower.unfollowed.length} /> · 正在关注{" "}
+              关注者 <Deltas up={state.result.changes.follower.followed.length} down={state.result.changes.follower.unfollowed.length} /> · 关注{" "}
               <Deltas up={state.result.changes.following.followed.length} down={state.result.changes.following.unfollowed.length} />
             </span>
           )}
@@ -61,7 +61,7 @@ export function ImportToast({ state, onClose }: { state: ImportState; onClose: (
 
 /** 比最新快照更早的归档：只核对，不写入。 */
 function CheckBody({ username, check }: { username: string; check: SnapshotCheck }) {
-  const problems = (["follower", "following"] as const).flatMap((kind) => describe(kind === "follower" ? "关注者" : "正在关注", check[kind]));
+  const problems = (["follower", "following"] as const).flatMap((kind) => describe(kind === "follower" ? "关注者" : "关注", check[kind]));
   return (
     <div className="x-toast-body">
       <strong>

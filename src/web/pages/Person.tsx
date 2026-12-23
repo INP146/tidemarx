@@ -184,7 +184,7 @@ function Counts({ profile, person: { account, posts } }: { profile: UserProfile 
   const stored = posts.posts + posts.replies;
   const storedPosts = stored > 0 || account?.posts.enabled ? stored : null;
   const rows: CountRow[] = [
-    { label: "正在关注", onX: profile?.followingCount ?? null, local: listed?.following ?? null, path: "following" },
+    { label: "关注", onX: profile?.followingCount ?? null, local: listed?.following ?? null, path: "following" },
     { label: "关注者", onX: profile?.followersCount ?? null, local: listed?.followers ?? null, path: "followers" },
     { label: "帖子", onX: profile?.postsCount ?? null, local: storedPosts },
   ];

@@ -11,7 +11,7 @@ const PAGE_SIZE = 100;
 /** 列表页的四个 tab：地址里的一段、tab 上的字、空列表时的提示、每行的时间说明。 */
 export const RELATION_LISTS: { list: RelationList; path: string; label: string; empty: string; when: string }[] = [
   { list: "follower", path: "followers", label: "关注者", empty: "现在没有人关注这个账号。", when: "关注发生在" },
-  { list: "following", path: "following", label: "正在关注", empty: "这个账号现在没有关注任何人。", when: "关注发生在" },
+  { list: "following", path: "following", label: "关注", empty: "这个账号现在没有关注任何人。", when: "关注发生在" },
   { list: "mutual", path: "mutual", label: "互关", empty: "现在没有互关的人。", when: "成为互关在" },
   { list: "seen", path: "seen", label: "出现过", empty: "还没有出现过任何人。", when: "第一次出现在" },
 ];
@@ -26,7 +26,7 @@ const STATE_OPTIONS: readonly { value: RelationState; label: string }[] = [
 const STATES = STATE_OPTIONS.map((o) => o.value);
 
 /**
- * 当前的关注者、正在关注、互关列表，或出现过的所有人（顶部 tab 切换），服务端分页。tab 下面的工具栏同变化页：左边人数，右边排列方式
+ * 当前的关注者、关注、互关列表，或出现过的所有人（顶部 tab 切换），服务端分页。tab 下面的工具栏同变化页：左边人数，右边排列方式
  * （默认越靠前越晚关注，互关是越晚成为互关，出现过是越晚第一次出现；从旧到新整个倒过来）。
  * 出现过的人另有筛选菜单，按过去有过的（每次快照之后，含现在）和现在的关系状态勾选，每组至少留一项，由服务端筛。
  * 筛选、排列和翻页在地址里（`?past=&now=&sort=oldest&offset=`），点进某人再返回时还在。

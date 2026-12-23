@@ -68,7 +68,7 @@ export function makePrompt(version: string, baseTag: string | undefined, target:
 先阅读 AGENTS.md、docs/release.md、docs/install.md 以及 docs/ 下的设计文档，按需阅读 src/、collector/ 的源码和测试，
 核对当前工作区实际已经实现的能力（含未提交的改动）。
 在模板中填写“主要变更”（按用户能感知的功能梳理：导入 X 的账号数据归档、用小号定时采集、新增/取关/取关后又关注的记录和筛选、
-概览的指标和图表、关注者和正在关注的列表、网页登录、安装和后台服务），说明自动采集走非官方接口（twscrape）可能让 X 账号受限、
+概览的指标和图表、关注者和关注的列表、网页登录、安装和后台服务），说明自动采集走非官方接口（twscrape）可能让 X 账号受限、
 默认关闭；以及“升级与兼容”（系统要求、数据放在哪里、以后怎么升级）。按实际代码判断，不要写没有实现的功能。
 ${common}
 `;

@@ -96,7 +96,7 @@ function Counts({ account: a }: { account: AccountSummary }) {
     <div className="num">
       {a.snapshots === 0
         ? a.posts.stored === 0 && "还没有数据"
-        : `${formatCount(a.followers)} 关注者 · ${formatCount(a.following)} 正在关注 · ${formatCount(a.snapshots)} 次快照，最近 ${formatTime(a.lastTakenAt!)}`}
+        : `${formatCount(a.followers)} 关注者 · ${formatCount(a.following)} 关注 · ${formatCount(a.snapshots)} 次快照，最近 ${formatTime(a.lastTakenAt!)}`}
       {a.posts.stored > 0 && `${a.snapshots > 0 ? " · " : ""}${formatCount(a.posts.stored)} 条帖子`}
     </div>
   );

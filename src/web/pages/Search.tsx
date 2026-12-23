@@ -63,7 +63,7 @@ export function SearchPage({ hasPosts }: { hasPosts: boolean }) {
       ) : q.trim() ? (
         <People q={q} offset={queryOffset(query.get("offset"))} onPage={(v) => setQuery({ offset: offsetParam(v) })} />
       ) : (
-        <Empty>搜索本地见过的人：追踪的账号，和它们的关注者、正在关注。</Empty>
+        <Empty>搜索本地见过的人：追踪的账号，和它们的关注者和关注的人。</Empty>
       )}
     </>
   );
