@@ -206,12 +206,12 @@ function Counts({ profile, person: { account, posts } }: { profile: UserProfile 
 /** path：有名单的，点进去的地址。null 是不知道，和 0 不同。 */
 type CountRow = { label: string; onX: number | null; local: number | null; path?: string };
 
-/** X 显示的和本站记录的数字对照，各写明是什么时候的。对不上是正常的，所以附上原因。 */
+/** X 显示的和本站记录的数字对照，各写明是什么时候的。对不上是正常的，所以附上原因。悬停就打开，触屏和键盘上是点开。 */
 function CountsDetail({ rows, seenAt, takenAt }: { rows: CountRow[]; seenAt: string | null; takenAt: string | null }) {
   const cell = (n: number | null) => (n === null ? "—" : formatCount(n));
   return (
     <Popover.Root>
-      <Popover.Trigger className="x-counts-button" aria-label="数字的来源" title="数字的来源">
+      <Popover.Trigger className="x-counts-button" aria-label="数字的来源" openOnHover delay={100} closeDelay={100}>
         <FiInfo aria-hidden />
       </Popover.Trigger>
       <Popover.Portal>

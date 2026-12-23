@@ -2297,12 +2297,15 @@ p {
   border-radius: 50%;
   color: var(--muted);
   font-size: 16px;
-  transition: background 0.15s ease;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
 }
 
 .x-counts-button:hover,
 .x-counts-button[data-popup-open] {
   background: var(--hover);
+  color: var(--text);
 }
 
 .x-counts-positioner {
