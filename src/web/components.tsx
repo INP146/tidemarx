@@ -102,6 +102,8 @@ export interface FilterOption {
   label: string;
   /** 选项下面一行灰色的小字。 */
   hint?: string;
+  /** 方框左边的条数。 */
+  count?: number;
   checked: boolean;
   disabled?: boolean;
   onChange: (checked: boolean) => void;
@@ -148,28 +150,39 @@ function MenuButton(props: { icon: ReactNode; label: string; active: boolean; ch
   );
 }
 
+interface FilterProps {
+  groups: readonly { label: string; options: readonly FilterOption[] }[];
+  active: boolean;
+  onReset: () => void;
+}
+
 /** 筛选菜单：一个漏斗图标，点开是分组的勾选项。 */
-export function FilterMenu(props: { groups: readonly { label: string; options: readonly FilterOption[] }[]; active: boolean; onReset: () => void }) {
+export function FilterMenu(props: FilterProps) {
   return (
     <MenuButton icon={<FiFilter />} label="筛选" active={props.active}>
-      {() => (
-        <>
-          {props.groups.map((g) => (
-            <fieldset key={g.label} className="x-filter-menu-group">
-              <legend>{g.label}</legend>
-              {g.options.map((o) => (
-                <Checkbox key={o.id} {...o} />
-              ))}
-            </fieldset>
-          ))}
-          {props.active && (
-            <button type="button" className="x-filter-menu-reset" onClick={props.onReset}>
-              清除筛选
-            </button>
-          )}
-        </>
-      )}
+      {() => <FilterGroups {...props} />}
     </MenuButton>
+  );
+}
+
+/** 筛选菜单的内容：分组的勾选项，有筛选时最下面是“清除筛选”。 */
+export function FilterGroups(props: FilterProps) {
+  return (
+    <>
+      {props.groups.map((g) => (
+        <fieldset key={g.label} className="x-filter-menu-group">
+          <legend>{g.label}</legend>
+          {g.options.map((o) => (
+            <Checkbox key={o.id} {...o} />
+          ))}
+        </fieldset>
+      ))}
+      {props.active && (
+        <button type="button" className="x-filter-menu-reset" onClick={props.onReset}>
+          清除筛选
+        </button>
+      )}
+    </>
   );
 }
 
@@ -222,6 +235,7 @@ export function Checkbox(o: FilterOption) {
         <span>{o.label}</span>
         {o.hint && <small>{o.hint}</small>}
       </span>
+      {o.count !== undefined && <span className="x-check-count num">{formatCount(o.count)}</span>}
       <input type="checkbox" checked={o.checked} disabled={o.disabled} onChange={(e) => o.onChange(e.target.checked)} />
       <span className="x-check-box" aria-hidden>
         <FiCheck />

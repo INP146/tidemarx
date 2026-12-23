@@ -210,7 +210,9 @@ describe("collector routes", () => {
 
     const events = await (await api.request(`/users/${someone}/events?with=100&limit=1`)).json();
     expect(events).toMatchObject({ offset: 0, items: [{ kind: "follow", type: "follow", notBefore: null }] });
-    expect(await (await api.request("/users/999/events")).json()).toEqual({ total: 0, offset: 0, items: [] });
+    expect(await (await api.request("/users/999/events")).json()).toMatchObject({ total: 0, offset: 0, items: [] });
+    expect(await (await api.request("/users/100/events?type=followed,unfollowed&direction=in")).json()).toMatchObject({ total: 0, counts: { all: 1, type: { baseline: 1 } } });
+    expect((await api.request("/users/100/events?type=nope")).status).toBe(400);
     expect((await api.request("/users/100/events?with=abc")).status).toBe(400);
     expect((await api.request("/users/100/events?limit=0")).status).toBe(400);
   });

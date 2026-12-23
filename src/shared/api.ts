@@ -184,9 +184,20 @@ export interface FollowBaseline {
 /** 事件时间线里的一条。以后别的类有自己的 kind。 */
 export type PersonEvent = FollowEvent | FollowBaseline;
 
-/** GET /api/users/:userId/events?with=&offset=&limit= 的响应，从新到旧。 */
+/** 事件是谁做的：out 是这个人对别人，in 是别人对这个人。第一次快照两边都有，两种都算。 */
+export const eventDirectionSchema = z.enum(["out", "in"]);
+export type EventDirection = z.infer<typeof eventDirectionSchema>;
+
+/** 事件的类型，互不重叠。baseline：第一次看到时已经在关注（含被追踪账号的第一次快照）。 */
+export const eventTypeSchema = z.enum(["followed", "unfollowed", "refollowed", "baseline"]);
+export type EventType = z.infer<typeof eventTypeSchema>;
+
+/** GET /api/users/:userId/events?with=&direction=&type=&offset=&limit= 的响应，从新到旧。 */
 export interface PersonEventPage {
+  /** 筛选之后的条数。 */
   total: number;
+  /** 筛选菜单上的条数：all 不筛选；每个选项的条数按另一组现在的筛选算。 */
+  counts: { all: number; direction: Record<EventDirection, number>; type: Record<EventType, number> };
   offset: number;
   items: PersonEvent[];
 }

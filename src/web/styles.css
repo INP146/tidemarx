@@ -587,7 +587,7 @@ p {
   height: 53px;
 }
 
-.x-tabs a {
+.x-tabs :is(a, button) {
   display: flex;
   justify-content: center;
   color: var(--muted);
@@ -596,16 +596,16 @@ p {
   transition: background 0.15s ease;
 }
 
-.x-tabs a:hover {
+.x-tabs :is(a, button):hover {
   background: var(--hover);
 }
 
-.x-tabs a.is-active {
+.x-tabs :is(a, button).is-active {
   color: var(--text);
   font-weight: 700;
 }
 
-.x-tabs a span {
+.x-tabs :is(a, button) span {
   position: relative;
   display: flex;
   align-items: center;
@@ -613,7 +613,7 @@ p {
   min-width: 56px;
 }
 
-.x-tabs a.is-active span::after {
+.x-tabs :is(a, button).is-active span::after {
   position: absolute;
   right: 0;
   bottom: 0;
@@ -622,6 +622,22 @@ p {
   border-radius: 9999px;
   background: var(--accent);
   content: "";
+}
+
+/* “事件”标签右边的箭头（src/web/pages/Person.tsx 的 EventsTab），点开是筛选菜单。 */
+.x-tab-chevron {
+  margin-left: 4px;
+  color: var(--muted);
+  font-size: 16px;
+  transition: transform 0.15s ease;
+}
+
+.x-tab-chevron.is-filtered {
+  color: var(--accent);
+}
+
+[aria-expanded="true"] .x-tab-chevron {
+  transform: rotate(180deg);
 }
 
 .x-header-copy {
@@ -1557,6 +1573,28 @@ p {
   box-shadow:
     rgba(101, 119, 134, 0.2) 0 0 15px,
     rgba(101, 119, 134, 0.15) 0 0 3px 1px;
+}
+
+/* 放在 Base UI 弹出层里的，位置由弹出层定。 */
+.x-filter-menu.is-popup {
+  position: static;
+  max-height: var(--available-height);
+  overflow-y: auto;
+  color: var(--text);
+  outline: none;
+}
+
+.x-filter-menu-summary {
+  margin: 0;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.x-check-count {
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .x-filter-menu-group {

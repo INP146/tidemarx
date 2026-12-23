@@ -1,4 +1,4 @@
-import type { FollowBaseline, FollowEvent } from "../../shared/api";
+import { type EventDirection, eventDirectionSchema, type EventType, eventTypeSchema, type FollowBaseline, type FollowEvent, type PersonEventPage } from "../../shared/api";
 import type { RelationKind } from "../../shared/snapshot";
 import type { DB } from "../db";
 
@@ -156,6 +156,30 @@ export function followTimeline(db: DB, userId: string, other?: string): (FollowE
     events.splice(at === -1 ? events.length : at, 0, baseline);
   }
   return events;
+}
+
+const typeOf = (e: FollowEvent | FollowBaseline): EventType =>
+  e.kind === "follow-baseline" ? "baseline" : e.type === "unfollow" ? "unfollowed" : e.notBefore === null ? "baseline" : e.again ? "refollowed" : "followed";
+
+/** 按方向和类型筛选一个人的事件（不给 = 不限），并数出筛选菜单上每个选项的条数（含义见 PersonEventPage）。 */
+export function filterTimeline<E extends FollowEvent | FollowBaseline>(
+  events: readonly E[],
+  userId: string,
+  filter: { direction?: readonly EventDirection[]; type?: readonly EventType[] },
+): { items: E[]; counts: PersonEventPage["counts"] } {
+  const directions = filter.direction ?? eventDirectionSchema.options;
+  const types = filter.type ?? eventTypeSchema.options;
+  const counts: PersonEventPage["counts"] = { all: events.length, direction: { out: 0, in: 0 }, type: { followed: 0, unfollowed: 0, refollowed: 0, baseline: 0 } };
+  const items = events.filter((e) => {
+    const type = typeOf(e);
+    const own: readonly EventDirection[] = e.kind === "follow-baseline" ? ["out", "in"] : [e.from === userId ? "out" : "in"];
+    const directionOk = own.some((d) => directions.includes(d));
+    const typeOk = types.includes(type);
+    if (typeOk) for (const d of own) counts.direction[d]++;
+    if (directionOk) counts.type[type]++;
+    return directionOk && typeOk;
+  });
+  return { items, counts };
 }
 
 const timeOf = (e: FollowEvent | FollowBaseline) => (e.kind === "follow" ? e.notAfter : e.takenAt);

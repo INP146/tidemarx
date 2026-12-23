@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Snapshot } from "../../shared/snapshot";
 import { type DB, openDatabase } from "../db";
 import { importSnapshot } from "./store";
-import { type FollowRecord, followTimeline, hasFollowEvents, mergeFollows } from "./timeline";
+import { filterTimeline, type FollowRecord, followTimeline, hasFollowEvents, mergeFollows } from "./timeline";
 
 const day = (n: number) => `2026-01-${String(n).padStart(2, "0")}T00:00:00.000Z`;
 
@@ -117,6 +117,20 @@ describe("followTimeline", () => {
       { kind: "follow", type: "follow", from: B, to: "300", notBefore: day(8), notAfter: day(9), again: false },
       { kind: "follow-baseline", accountId: "300", takenAt: day(9), followers: 1, following: 0 },
     ]);
+  });
+
+  it("filters by direction and type, counting each option under the other group's filter", () => {
+    snap(A, 9, [X, "2"], ["3", B]); // X 又关注了
+    const events = followTimeline(db, A); // X 又关注、A 关注 B、X 取关、第一次快照
+    const all = filterTimeline(events, A, {});
+    expect(all.items).toEqual(events);
+    expect(all.counts).toEqual({ all: 4, direction: { out: 2, in: 3 }, type: { followed: 1, unfollowed: 1, refollowed: 1, baseline: 1 } });
+
+    const incoming = filterTimeline(events, A, { direction: ["in"], type: ["unfollowed", "refollowed"] });
+    expect(incoming.items.map((e) => e.kind === "follow" && [e.type, e.from])).toEqual([["follow", X], ["unfollow", X]]);
+    expect(incoming.counts).toEqual({ all: 4, direction: { out: 0, in: 2 }, type: { followed: 0, unfollowed: 1, refollowed: 1, baseline: 1 } });
+    // 第一次快照两个方向都有。
+    for (const d of ["in", "out"] as const) expect(filterTimeline(events, A, { direction: [d], type: ["baseline"] }).items).toHaveLength(1);
   });
 
   it("knows who has anything to show", () => {

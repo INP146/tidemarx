@@ -2,18 +2,12 @@ import type { Hono } from "hono";
 import { z } from "zod";
 import { importBodySchema, listSortSchema, type RelationPage, relationListSchema, relationStateSchema } from "../../shared/api";
 import type { DB } from "../db";
-import { fail, pageQuerySchema } from "../http";
+import { fail, listParam, pageQuerySchema } from "../http";
 import { currentEntries, ImportRejected, importOrCheck, listSnapshots, mutualEntries, seenEntries, seenStates } from "./store";
 
 // 关注这一类的接口，由 app.ts 挂上去（登录、账号是否存在在那里先检查过）。
 
-/** 逗号分隔的关系状态（`mutual,none`），不写 = 不限。 */
-const statesParam = z
-  .string()
-  .transform((s) => s.split(","))
-  .pipe(z.array(relationStateSchema).min(1))
-  .optional();
-const relationQuerySchema = pageQuerySchema.extend({ sort: listSortSchema.default("newest"), past: statesParam, now: statesParam });
+const relationQuerySchema = pageQuerySchema.extend({ sort: listSortSchema.default("newest"), past: listParam(relationStateSchema), now: listParam(relationStateSchema) });
 
 export function addFollowImportRoute(api: Hono, db: DB) {
   /** 浏览器上传的归档快照：比最新快照新的导入，更早的只核对。采集服务拉到的快照由 collector 在后端直接导入，比对和写入是同一份 importSnapshot。 */

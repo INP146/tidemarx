@@ -1,14 +1,14 @@
 import { Popover } from "@base-ui/react/popover";
-import { type ReactNode, useEffect, useState } from "react";
-import { FiCalendar, FiExternalLink, FiInfo, FiMapPin, FiSliders, FiTrendingUp, FiUsers, FiX } from "react-icons/fi";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import { FiCalendar, FiChevronDown, FiExternalLink, FiInfo, FiMapPin, FiSliders, FiTrendingUp, FiUsers, FiX } from "react-icons/fi";
 import { LuDiff } from "react-icons/lu";
 import { Link } from "wouter";
-import type { FeedFilter, HandleObservation, FollowBaseline, FollowEvent, PersonEventPage, PersonSummary, UserProfile } from "../../shared/api";
+import { type EventDirection, eventDirectionSchema, type EventType, eventTypeSchema, type FeedFilter, type FollowBaseline, type FollowEvent, type HandleObservation, type PersonEventPage, type PersonSummary, type UserProfile } from "../../shared/api";
 import { useApi } from "../api";
 import { CollectPanel } from "../collect/collectPanel";
-import { collectUrl, Empty, ErrorBox, Header, Loading, Pager, personUrl, xUserUrl } from "../components";
+import { collectUrl, Empty, ErrorBox, FilterGroups, type FilterOption, Header, Loading, Pager, personUrl, xUserUrl } from "../components";
 import { formatCount, formatTime, formatWindow } from "../format";
-import { offsetParam, queryOffset, useQuery } from "../history";
+import { offsetParam, parseSet, queryOffset, setParam, useQuery } from "../history";
 import { Feed } from "../posts";
 import { ProfileBio, ProfileMarks, profileName, UserAvatar, useProfile } from "../profiles";
 import { dateFormat } from "../timeZone";
@@ -51,6 +51,21 @@ function Person({ person, tab }: { person: PersonSummary; tab?: PersonTab }) {
   const tabUrl = (t: PersonTab) => (t === tabs[0] && !withId ? `/users/${userId}` : t === "events" ? (withId ? personUrl(userId, withId) : `/users/${userId}/events`) : `/users/${userId}${t === "posts" ? "" : `/${t}`}`);
   const name = profileName(profile) ?? (account?.displayName || null);
   const username = profile?.username ?? account?.username;
+
+  /** eventsTab：正在看事件时，“事件”这一格换成带筛选菜单的（由 Events 给，条数在它那里）。 */
+  const renderTabs = (eventsTab?: ReactNode) => (
+    <nav className="x-tabs" aria-label="这个人的数据">
+      {(tabs.includes(active) ? tabs : [active, ...tabs]).map((t) =>
+        t === "events" && eventsTab ? (
+          <Fragment key={t}>{eventsTab}</Fragment>
+        ) : (
+          <Link key={t} href={tabUrl(t)} className={t === active ? "is-active" : undefined} aria-current={t === active ? "page" : undefined} replace>
+            <span>{TAB_LABEL[t]}</span>
+          </Link>
+        ),
+      )}
+    </nav>
+  );
 
   return (
     <>
@@ -114,14 +129,14 @@ function Person({ person, tab }: { person: PersonSummary; tab?: PersonTab }) {
           </p>
         )}
       </section>
-      <nav className="x-tabs" aria-label="这个人的数据">
-        {(tabs.includes(active) ? tabs : [active, ...tabs]).map((t) => (
-          <Link key={t} href={tabUrl(t)} className={t === active ? "is-active" : undefined} aria-current={t === active ? "page" : undefined} replace>
-            <span>{TAB_LABEL[t]}</span>
-          </Link>
-        ))}
-      </nav>
-      {active === "events" ? <Events person={person} withId={withId} /> : <PersonPosts key={active} person={person} filter={active} />}
+      {active === "events" ? (
+        <Events key={userId} person={person} withId={withId} renderTabs={renderTabs} />
+      ) : (
+        <>
+          {renderTabs()}
+          <PersonPosts key={active} person={person} filter={active} />
+        </>
+      )}
     </>
   );
 }
@@ -274,23 +289,63 @@ function PersonPosts({ person: { userId, account, posts }, filter }: { person: P
   );
 }
 
-/** 和这个人有关的全部事件，从新到旧；给了 withId 时只看和那个人之间的（只由地址里的 `?with=` 决定）。 */
-function Events({ person, withId }: { person: PersonSummary; withId?: string }) {
+const DIRECTIONS = eventDirectionSchema.options;
+const EVENT_TYPES = eventTypeSchema.options;
+const DIRECTION_LABEL: Record<EventDirection, string> = { out: "Ta 关注、取关别人", in: "别人关注、取关 Ta" };
+const EVENT_TYPE_LABEL: Record<EventType, string> = { followed: "新关注", unfollowed: "取关", refollowed: "取关又关注", baseline: "已经在关注" };
+
+/**
+ * 和这个人有关的事件，从新到旧；给了 withId 时只看和那个人之间的（只由地址里的 `?with=` 决定）。
+ * 方向和类型在“事件”标签的菜单里筛，同样在地址里（`?direction=&type=`），由服务端筛。
+ */
+function Events({ person, withId, renderTabs }: { person: PersonSummary; withId?: string; renderTabs: (eventsTab: ReactNode) => ReactNode }) {
   const { userId, account } = person;
   const [query, setQuery] = useQuery();
   const offset = queryOffset(query.get("offset"));
-  const page = useApi<PersonEventPage>(`/users/${userId}/events?offset=${offset}&limit=${PAGE_SIZE}${withId ? `&with=${withId}` : ""}`);
+  const directions = parseSet(query.get("direction"), DIRECTIONS);
+  const types = parseSet(query.get("type"), EVENT_TYPES);
+  const filtered = directions.length < DIRECTIONS.length || types.length < EVENT_TYPES.length;
+  const params = Object.entries({ with: withId, direction: setParam(directions, DIRECTIONS), type: setParam(types, EVENT_TYPES) });
+  const page = useApi<PersonEventPage>(`/users/${userId}/events?offset=${offset}&limit=${PAGE_SIZE}${params.map(([k, v]) => (v ? `&${k}=${v}` : "")).join("")}`);
   const total = page.status === "ok" ? page.data.total : 0;
+  // 换筛选、翻页要重新请求，这时菜单还开着：先留着上一次的条数，不闪。
+  const last = useRef<PersonEventPage>(undefined);
+  if (page.status === "ok") last.current = page.data;
+  const counts = last.current?.counts;
+  // 换筛选时回到第一页。
+  const options = <T extends string>(param: "direction" | "type", all: readonly T[], picked: readonly T[], labels: Record<T, string>, count?: Record<T, number>) =>
+    all.map(
+      (v): FilterOption => ({
+        id: v,
+        label: labels[v],
+        count: count?.[v],
+        checked: picked.includes(v),
+        disabled: picked.length === 1 && picked[0] === v,
+        onChange: (on) => setQuery({ [param]: setParam(on ? [...picked, v] : picked.filter((p) => p !== v), all), offset: undefined }),
+      }),
+    );
 
   return (
     <>
+      {renderTabs(
+        <EventsTab filtered={filtered} summary={last.current && `${filtered ? "筛选后 " : "共 "}${formatCount(last.current.total)} 条`}>
+          <FilterGroups
+            groups={[
+              { label: "方向", options: options("direction", DIRECTIONS, directions, DIRECTION_LABEL, counts?.direction) },
+              { label: "类型", options: options("type", EVENT_TYPES, types, EVENT_TYPE_LABEL, counts?.type) },
+            ]}
+            active={filtered}
+            onReset={() => setQuery({ direction: undefined, type: undefined, offset: undefined })}
+          />
+        </EventsTab>,
+      )}
       {withId && (
         <div className="x-range-summary">
           <div className="x-range-summary-text">
             <strong>
               只看和 <Mention userId={withId} /> 有关的
             </strong>
-            {page.status === "ok" && offset === 0 && <Standing events={page.data.items} />}
+            {page.status === "ok" && offset === 0 && !filtered && <Standing events={page.data.items} />}
           </div>
           <button type="button" className="x-icon-button x-filter-button" aria-label="看全部事件" title="看全部事件" onClick={() => setQuery({ with: undefined, offset: undefined })}>
             <FiX aria-hidden />
@@ -302,7 +357,9 @@ function Events({ person, withId }: { person: PersonSummary; withId?: string }) 
       {page.status === "ok" &&
         (total === 0 ? (
           <Empty>
-            {withId ? (
+            {page.data.counts.all > 0 ? (
+              "没有符合条件的事件。"
+            ) : withId ? (
               "这两个人之间没有记录。"
             ) : account ? (
               <>
@@ -314,11 +371,11 @@ function Events({ person, withId }: { person: PersonSummary; withId?: string }) 
           </Empty>
         ) : (
           <>
-            <div className="x-filters">
-              <span className="x-filter-count">
-                共 {formatCount(total)} 条{!account && !withId && "，只包括和被追踪账号有关的"}
-              </span>
-            </div>
+            {!account && !withId && (
+              <div className="x-filters">
+                <span className="x-filter-count">没有追踪 Ta，只包括和被追踪账号有关的事件</span>
+              </div>
+            )}
             {page.data.items.map((e) =>
               e.kind === "follow" ? <FollowRow key={`${e.from}/${e.to}/${e.type}/${e.notAfter}`} event={e} userId={userId} /> : <BaselineRow key="baseline" event={e} />,
             )}
@@ -326,6 +383,28 @@ function Events({ person, withId }: { person: PersonSummary; withId?: string }) 
           </>
         ))}
     </>
+  );
+}
+
+/** 正在看的“事件”标签：点一下打开筛选菜单（同 X 首页“正在关注”标签的箭头），最上面是条数。有筛选时箭头变成强调色。 */
+function EventsTab({ filtered, summary, children }: { filtered: boolean; summary?: string; children: ReactNode }) {
+  return (
+    <Popover.Root>
+      <Popover.Trigger className="is-active" aria-current="page" title="筛选事件">
+        <span>
+          {TAB_LABEL.events}
+          <FiChevronDown className={filtered ? "x-tab-chevron is-filtered" : "x-tab-chevron"} aria-label={filtered ? "已筛选" : undefined} aria-hidden={!filtered} />
+        </span>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner className="x-counts-positioner" side="bottom" align="center" sideOffset={4} collisionPadding={16}>
+          <Popover.Popup className="x-filter-menu is-popup" aria-label="筛选事件">
+            <p className="x-filter-menu-summary num">{summary ?? "加载中…"}</p>
+            {children}
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }
 

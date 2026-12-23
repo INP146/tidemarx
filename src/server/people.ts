@@ -1,12 +1,12 @@
 import type { Hono } from "hono";
 import { z } from "zod";
-import type { PeopleSearchPage, PersonEventPage, PersonSummary } from "../shared/api";
+import { eventDirectionSchema, eventTypeSchema, type PeopleSearchPage, type PersonEventPage, type PersonSummary } from "../shared/api";
 import { userIdSchema } from "../shared/userId";
 import { accountSummary } from "./accountSummary";
 import type { DB } from "./db";
-import { followTimeline, hasFollowEvents } from "./follows/timeline";
+import { filterTimeline, followTimeline, hasFollowEvents } from "./follows/timeline";
 import { handleHistory, handleTakenOver } from "./handles";
-import { fail, pageQuerySchema } from "./http";
+import { fail, listParam, pageQuerySchema } from "./http";
 import { countPersonPosts } from "./posts/read";
 import { getProfile, searchPeople } from "./profiles";
 
@@ -24,6 +24,8 @@ export function personSummary(db: DB, userId: string): PersonSummary | undefined
 const eventsQuerySchema = pageQuerySchema.extend({
   /** 只看和这个人之间的。 */
   with: userIdSchema.optional(),
+  direction: listParam(eventDirectionSchema),
+  type: listParam(eventTypeSchema),
 });
 const searchQuerySchema = pageQuerySchema.extend({ q: z.string().max(200) });
 
@@ -48,14 +50,14 @@ export function addPeopleRoutes(api: Hono, db: DB) {
     return person ? c.json(person) : fail(c, 404, "not-found", `没有这个人的数据：${id}`);
   });
 
-  /** 和这个人有关的全部事件，从新到旧。没有数据的人是空的，不是错误。 */
+  /** 和这个人有关的事件，从新到旧，可按方向和类型筛选。没有数据的人是空的，不是错误。 */
   api.get("/users/:userId/events", (c) => {
     const id = c.req.param("userId");
     if (!userIdSchema.safeParse(id).success) return fail(c, 400, "bad-request", `用户 ID 格式不对：${id}`);
     const query = eventsQuerySchema.safeParse(c.req.query());
     if (!query.success) return fail(c, 400, "bad-request", z.prettifyError(query.error));
-    const { with: other, offset, limit } = query.data;
-    const all = followTimeline(db, id, other);
-    return c.json({ total: all.length, offset, items: all.slice(offset, offset + limit) } satisfies PersonEventPage);
+    const { with: other, direction, type, offset, limit } = query.data;
+    const { items, counts } = filterTimeline(followTimeline(db, id, other), id, { direction, type });
+    return c.json({ total: items.length, counts, offset, items: items.slice(offset, offset + limit) } satisfies PersonEventPage);
   });
 }
