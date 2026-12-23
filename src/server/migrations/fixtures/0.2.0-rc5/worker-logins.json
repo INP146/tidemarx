@@ -1,0 +1,16 @@
+[
+  {
+    "user_id": "1800000000000000001",
+    "pool": "self",
+    "username": "fixture_me",
+    "display_name": "Fixture Me",
+    "added_at": "2026-12-23T15:14:22.077585+00:00"
+  },
+  {
+    "user_id": "1800000000000000900",
+    "pool": "alt",
+    "username": "fixture_alt",
+    "display_name": "Fixture Alt",
+    "added_at": "2026-12-23T15:14:22.070466+00:00"
+  }
+]
