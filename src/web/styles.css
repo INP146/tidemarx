@@ -944,8 +944,9 @@ p {
   color: var(--analytics-outline);
 }
 
+/* 对话框里也有下拉，要在它（.x-dialog，91）上面。 */
 .x-overview-select-positioner {
-  z-index: 80;
+  z-index: 95;
 }
 
 .x-overview-select-popup {
