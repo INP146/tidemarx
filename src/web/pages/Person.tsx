@@ -1,5 +1,6 @@
+import { Popover } from "@base-ui/react/popover";
 import { type ReactNode, useEffect, useState } from "react";
-import { FiCalendar, FiExternalLink, FiMapPin, FiUsers, FiX } from "react-icons/fi";
+import { FiCalendar, FiExternalLink, FiInfo, FiMapPin, FiUsers, FiX } from "react-icons/fi";
 import { Link } from "wouter";
 import type { FeedFilter, HandleObservation, FollowBaseline, FollowEvent, PersonEventPage, PersonSummary, UserProfile } from "../../shared/api";
 import { useApi } from "../api";
@@ -156,41 +157,94 @@ function Banner({ url }: { url: string | null }) {
 }
 
 /**
- * 每个数字两份：上面是 X 资料里显示的，下面小字是本站有的（最近一次快照的名单人数、存下的帖子数），最后一行写明各是什么时候的。
- * 两边对不上是正常的（时间不同，被封、停用的号 X 还算着），所以都写出来，不互相顶替：没有的那份显示“—”或者不写。
- * 被追踪的账号有完整名单，数字点进去；没被追踪的没有，不能点。
+ * 关注数、关注者数、帖子数，同 X 只有一行；本站另有自己的数字时，两份对照放在旁边按钮的弹出层里（CountsDetail）。
+ * 显示 X 资料里的；还不知道时，人数用最近一次快照的。存下的帖子不是全部，不拿来顶替帖子数。
+ * 被追踪的账号有完整名单，人数点进去；没被追踪的没有，不能点。
  */
 function Counts({ profile, person: { account, posts } }: { profile: UserProfile | undefined; person: PersonSummary }) {
   const listed = account && account.snapshots > 0 ? account : null;
   // 同 X 的算法：帖子数里有回复和转发。
   const stored = posts.posts + posts.replies;
-  const count = (label: string, onX: number | null | undefined, local: string | null, path?: string) => {
-    const known = onX !== null && onX !== undefined;
-    if (!known && local === null) return null;
-    const text = (
-      <>
-        <span>
-          <b>{known ? formatCount(onX) : "—"}</b> {label}
-        </span>
-        {local !== null && <small>{local}</small>}
-      </>
-    );
-    return listed && path ? <Link href={`/users/${listed.id}/${path}`}>{text}</Link> : <div>{text}</div>;
-  };
+  const storedPosts = stored > 0 || account?.posts.enabled ? stored : null;
+  const rows: CountRow[] = [
+    { label: "正在关注", onX: profile?.followingCount ?? null, local: listed?.following ?? null, path: "following" },
+    { label: "关注者", onX: profile?.followersCount ?? null, local: listed?.followers ?? null, path: "followers" },
+    { label: "帖子", onX: profile?.postsCount ?? null, local: storedPosts },
+  ];
+  const seenAt = rows.some((r) => r.onX !== null) ? (profile?.seenAt ?? null) : null;
+  const hasLocal = rows.some((r) => r.local !== null);
   const notes = [
-    profile?.seenAt && profile.followersCount !== null && `X 上的数字：${formatTime(profile.seenAt)} 看到`,
-    listed?.lastTakenAt && `名单：${formatTime(listed.lastTakenAt)} 快照`,
+    !hasLocal && seenAt && `${formatTime(seenAt)} 在 X 上看到的数字`,
     profile?.status === "unavailable" && `${formatTime(profile.checkedAt)} 查过，X 上没有这个人`,
   ].filter(Boolean);
   return (
     <>
       <div className="x-person-counts num">
-        {count("正在关注", profile?.followingCount, listed && `名单 ${formatCount(listed.following)}`, "following")}
-        {count("关注者", profile?.followersCount, listed && `名单 ${formatCount(listed.followers)}`, "followers")}
-        {count("帖子", profile?.postsCount, stored > 0 || account?.posts.enabled ? `已存 ${formatCount(stored)}` : null)}
+        {rows.map(({ label, onX, local, path }) => {
+          const n = onX ?? (path ? local : null);
+          if (n === null) return null;
+          const text = (
+            <>
+              <b>{formatCount(n)}</b> {label}
+            </>
+          );
+          return listed && path ? (
+            <Link key={label} href={`/users/${listed.id}/${path}`}>
+              {text}
+            </Link>
+          ) : (
+            <span key={label}>{text}</span>
+          );
+        })}
+        {hasLocal && <CountsDetail rows={rows} seenAt={seenAt} takenAt={listed?.lastTakenAt ?? null} />}
       </div>
       <p className="x-person-note">{notes.join(" · ")}</p>
     </>
+  );
+}
+
+/** path：有名单的，点进去的地址。null 是不知道，和 0 不同。 */
+type CountRow = { label: string; onX: number | null; local: number | null; path?: string };
+
+/** X 显示的和本站记录的数字对照，各写明是什么时候的。对不上是正常的，所以附上原因。 */
+function CountsDetail({ rows, seenAt, takenAt }: { rows: CountRow[]; seenAt: string | null; takenAt: string | null }) {
+  const cell = (n: number | null) => (n === null ? "—" : formatCount(n));
+  return (
+    <Popover.Root>
+      <Popover.Trigger className="x-counts-button" aria-label="数字的来源" title="数字的来源">
+        <FiInfo aria-hidden />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner className="x-counts-positioner" side="bottom" align="center" sideOffset={4} collisionPadding={16}>
+          <Popover.Popup className="x-counts-popup" aria-label="数字的来源">
+            <table className="num">
+              <thead>
+                <tr>
+                  <td />
+                  <th scope="col">X 显示</th>
+                  <th scope="col">本站记录</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.label}>
+                    <th scope="row">{r.label}</th>
+                    <td>{cell(r.onX)}</td>
+                    <td>{cell(r.local)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="x-counts-notes">
+              {seenAt && <p>X 的数字是 {formatTime(seenAt)} 看到的。</p>}
+              {takenAt && <p>本站的人数来自 {formatTime(takenAt)} 的快照。</p>}
+              {seenAt && takenAt && <p>两边时间不同，X 也可能还算着被封、停用的账号，所以人数常常差几个。</p>}
+              {rows.some((r) => !r.path && r.local !== null) && <p>本站的帖子只算存下的，含回复和转发。</p>}
+            </div>
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }
 
