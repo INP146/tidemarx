@@ -457,7 +457,7 @@ describe("settings", () => {
   it("needs a login, tracking, and at least one kind", async () => {
     worker.logins = [];
     await expect(collector.setPosts(ME, body())).rejects.toMatchObject({ code: "no-alt" });
-    expect(() => collector.syncPosts(ME, false)).toThrow("先打开");
+    expect(() => collector.syncPosts(ME, false)).toThrow("同步分组");
     worker.logins = [altLogin("900", "spare")];
     collector.setTracking(ME, false);
     await expect(collector.setPosts(ME, body())).rejects.toMatchObject({ code: "stopped" });

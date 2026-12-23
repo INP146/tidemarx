@@ -1,10 +1,11 @@
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { type ReactNode, useState } from "react";
 import { FiCheck } from "react-icons/fi";
-import { DEFAULT_POST_GROUP, type PostCollect, type PostCollectBody, type PostGroup, type PostSyncBody } from "../../shared/collector";
+import type { PostCollect, PostCollectBody, PostGroup, PostSyncBody } from "../../shared/collector";
 import { sendJson } from "../api";
 import { formatCount, formatTime } from "../format";
-import { KindRow, sourceBlocker, type Sources, useAction } from "./schedule";
+import { ChoiceSelect } from "../pages/settings/parts";
+import { groupText, KindRow, sourceBlocker, type Sources, useAction } from "./schedule";
 
 const WHAT = [
   { key: "originals", label: "原创和引用" },
@@ -12,13 +13,21 @@ const WHAT = [
   { key: "reposts", label: "转发" },
 ] as const;
 
-/** 帖子的同步：开关（打开就进默认分组）、存哪几类、现在就同步、全量扫描。没有试跑，打开就开始第一次，所以存哪几类关着时也能先选好。 */
-export function PostSync({ posts, group, sources, reload }: { posts: PostCollect; group: PostGroup | undefined; sources: Sources; reload: () => void }) {
+/** 下拉里“不同步”的值；分组的 ID 从 1 开始。 */
+const NO_GROUP = 0;
+
+/** 帖子的同步：放在哪个同步分组（不在分组里就是不同步）、存哪几类、现在就同步、全量扫描。没有试跑，第一次加入分组就开始，所以存哪几类不同步时也能先选好。 */
+export function PostSync({ posts, groups, sources, reload }: { posts: PostCollect; groups: PostGroup[]; sources: Sources; reload: () => void }) {
   const { busy, error, run } = useAction(reload);
   const [scanning, setScanning] = useState(false);
   const url = `/collector/accounts/${posts.accountId}/posts`;
   const { groupId, via, originals, replies, reposts, media } = posts;
   const enabled = groupId !== null;
+  const blocked = !enabled && sourceBlocker(via, sources) !== null;
+  const groupItems = [
+    { value: NO_GROUP, label: "不同步" },
+    ...groups.map((g) => ({ value: g.id, label: groupText(g), disabled: blocked })),
+  ];
   const save = (part: Partial<PostCollectBody>) =>
     run(() => sendJson("PUT", url, { groupId, via, originals, replies, reposts, media, ...part } satisfies PostCollectBody));
   const sync = (full: boolean) => run(() => sendJson("POST", `${url}/sync`, { full } satisfies PostSyncBody));
@@ -28,13 +37,13 @@ export function PostSync({ posts, group, sources, reload }: { posts: PostCollect
   return (
     <KindRow
       label="帖子"
-      status={statusText(posts, group, sources)}
+      status={statusText(posts, sources)}
       enabled={enabled}
       via={via}
       sources={sources}
       busy={busy}
-      onToggle={(on) => save({ groupId: on ? DEFAULT_POST_GROUP : null })}
       onVia={(v) => save({ via: v })}
+      options={<ChoiceSelect label="放在哪个同步分组" items={groupItems} value={groupId ?? NO_GROUP} disabled={busy} onChange={(v) => save({ groupId: v === NO_GROUP ? null : v })} />}
     >
       <div className="x-kind-actions">
         <div className="x-filter-group" role="group" aria-label="存哪些">
@@ -97,10 +106,10 @@ function Toggle({ on, disabled, onClick, children }: { on: boolean; disabled: bo
   );
 }
 
-function statusText(posts: PostCollect, group: PostGroup | undefined, sources: Sources): ReactNode {
+function statusText(posts: PostCollect, sources: Sources): ReactNode {
   const { running, lastRun } = posts;
   if (posts.groupId === null) {
-    return sourceBlocker(posts.via, sources) ?? (sources.account.posts.stored > 0 ? `关闭，已经存下的 ${formatCount(sources.account.posts.stored)} 条都留着` : "关闭。打开后先拉最近约 100 条，更早的用全量扫描");
+    return sourceBlocker(posts.via, sources) ?? (sources.account.posts.stored > 0 ? `没有同步，已经存下的 ${formatCount(sources.account.posts.stored)} 条都留着` : "没有同步。放进一个分组后先拉最近约 100 条，更早的用全量扫描");
   }
   if (running) {
     return (
@@ -112,12 +121,10 @@ function statusText(posts: PostCollect, group: PostGroup | undefined, sources: S
   }
   return (
     <>
-      {group && `${group.name}，${group.intervalHours} 小时一轮`}
-      {!lastRun && " · 等着第一次同步"}
+      {!lastRun && "等着第一次同步"}
       {lastRun && (
         <>
-          {" "}
-          · 上次 {formatTime(lastRun.at)}{" "}
+          上次 {formatTime(lastRun.at)}{" "}
           {lastRun.status === "failed" ? (
             <span className="x-text-danger">失败{lastRun.message && `：${lastRun.message}`}</span>
           ) : lastRun.status === "skipped" ? (

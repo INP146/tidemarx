@@ -349,7 +349,7 @@ export function createPostCollector(db: DB, worker: WorkerClient, base: Collecti
     sync(accountId: string, full: boolean): PostCollect {
       base.requireAccount(accountId);
       const s = settings(accountId);
-      if (s.groupId === null) throw new CollectorError(409, "off", "先打开这个账号的帖子同步");
+      if (s.groupId === null) throw new CollectorError(409, "off", "先把这个账号放进一个帖子同步分组");
       if (base.running(accountId, KIND)) throw new CollectorError(409, "busy", "这个账号正在同步，等它结束");
       startRun(accountId, full ? "full" : "manual", s.via);
       return state(accountId);

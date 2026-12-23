@@ -166,7 +166,7 @@ export function TrackAccountDialog(props: {
                 checked={wanted.follows}
                 onChange={(follows) => setWanted((w) => ({ ...w, follows }))}
               />
-              <Checkbox id="posts" label="帖子" hint="马上开始存最近约 100 条，以后定时存新的。" checked={wanted.posts} onChange={(posts) => setWanted((w) => ({ ...w, posts }))} />
+              <Checkbox id="posts" label="帖子" hint="放进默认分组：马上开始存最近约 100 条，以后轮流存新的。" checked={wanted.posts} onChange={(posts) => setWanted((w) => ({ ...w, posts }))} />
             </fieldset>
           )}
           {error && <p className="x-form-error">{error}</p>}

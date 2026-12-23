@@ -1,7 +1,7 @@
 import { Switch } from "@base-ui/react/switch";
 import { type ReactNode, useState } from "react";
 import type { AccountSummary } from "../../shared/api";
-import { type AutoCollect, COLLECT_INTERVALS, COLLECT_JITTERS, type CollectVia, type CollectorLogin } from "../../shared/collector";
+import { type AutoCollect, COLLECT_INTERVALS, COLLECT_JITTERS, type CollectVia, type CollectorLogin, type PostGroup } from "../../shared/collector";
 import { errorMessage } from "../api";
 import { timeZoneLabel } from "../timeZone";
 import { ChoiceSelect } from "../pages/settings/parts";
@@ -70,7 +70,26 @@ export function useAction(done: () => void) {
   return { busy, error, run: (action: () => Promise<unknown>) => void run(action) };
 }
 
-/** 某一类采集的一行：左边是哪一类和状态，右边开关；下面是选项，关着时也能先设好：打开就按它们开始第一次。options 是用哪个号右边的其他选项。 */
+/** 某一类采集的开关。打开需要选的池能用；关闭总是可以。 */
+export function KindSwitch(props: { label: string; enabled: boolean; via: CollectVia; sources: Sources; busy: boolean; onToggle: (enabled: boolean) => void }) {
+  const { enabled, sources } = props;
+  return (
+    <Switch.Root
+      className="x-switch"
+      checked={enabled}
+      disabled={props.busy || (!enabled && sourceBlocker(props.via, sources) !== null)}
+      onCheckedChange={props.onToggle}
+      aria-label={`采集 @${sources.account.username} 的${props.label}`}
+    >
+      <Switch.Thumb className="x-switch-thumb" />
+    </Switch.Root>
+  );
+}
+
+/** 帖子在哪个同步分组、多久一轮。名字里已经写了周期的（升级时自动建的“每 12 小时”）不重复。 */
+export const groupText = ({ name, intervalHours }: PostGroup) => (name === `每 ${intervalHours} 小时` ? name : `${name}，${intervalHours} 小时一轮`);
+
+/** 某一类采集的一行：左边是哪一类和状态，右边 control 是开关（帖子没有，在 options 里选分组）；下面是选项，关着时也能先设好：打开就按它们开始第一次。options 是用哪个号右边的其他选项。 */
 export function KindRow(props: {
   label: string;
   status: ReactNode;
@@ -78,13 +97,13 @@ export function KindRow(props: {
   via: CollectVia;
   sources: Sources;
   busy: boolean;
-  onToggle: (enabled: boolean) => void;
+  control?: ReactNode;
   onVia: (via: CollectVia) => void;
   options?: ReactNode;
   children?: ReactNode;
 }) {
   const { enabled, sources, busy } = props;
-  // 打开需要选的池能用；关闭总是可以。开着时换池，后端会先检查新池；关着时换池只是记下，打开时再检查。
+  // 开着时换池，后端会先检查新池；关着时换池只是记下，打开时再检查。
   const viaItems = (["alt", "self"] as const).map((v) => ({
     value: v,
     label: VIA_LABEL[v],
@@ -97,15 +116,7 @@ export function KindRow(props: {
           <strong>{props.label}</strong>
           <span className="x-auto-status">{props.status}</span>
         </div>
-        <Switch.Root
-          className="x-switch"
-          checked={enabled}
-          disabled={busy || (!enabled && sourceBlocker(props.via, sources) !== null)}
-          onCheckedChange={props.onToggle}
-          aria-label={`采集 @${sources.account.username} 的${props.label}`}
-        >
-          <Switch.Thumb className="x-switch-thumb" />
-        </Switch.Root>
+        {props.control}
       </div>
       <div className="x-auto-schedule">
         <ChoiceSelect label="用哪个号采集" items={viaItems} value={props.via} disabled={busy} onChange={props.onVia} />

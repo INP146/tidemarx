@@ -4,6 +4,7 @@ import type { AccountSummary } from "../../shared/api";
 import type { AutoCollect, PostCollect, PostGroup, TrackingBody } from "../../shared/collector";
 import { errorMessage, sendJson, useDataChanged, useStartTracking } from "../api";
 import { CollectPanel, useCollector } from "../collect/collectPanel";
+import { groupText } from "../collect/schedule";
 import { Empty, ErrorBox, Header, Section, UserCell } from "../components";
 import { formatCount, formatTime } from "../format";
 
@@ -174,5 +175,5 @@ function postText({ running, lastRun }: PostCollect, group: PostGroup | undefine
   if (running) return `帖子：${running.full ? "正在全量扫描" : "正在同步"}`;
   // 失败和跳过的由 CollectStatus 写明时间和原因。
   const last = !lastRun ? "，等着第一次同步" : lastRun.status === "ok" || lastRun.status === "partial" ? `，上次 ${formatTime(lastRun.at)}` : "";
-  return `帖子：${group ? `${group.name}，${group.intervalHours} 小时一轮` : ""}${last}`;
+  return `帖子：${group ? groupText(group) : ""}${last}`;
 }

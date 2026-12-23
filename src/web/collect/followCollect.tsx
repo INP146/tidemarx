@@ -5,7 +5,7 @@ import { sendJson } from "../api";
 import { Deltas, KIND_LABEL } from "../components";
 import { formatCount, formatExact, formatDate, formatTime } from "../format";
 import { Notice } from "../pages/settings/parts";
-import { KindRow, type Schedule, ScheduleSelects, scheduleOf, scheduleText, sourceBlocker, type Sources, useAction } from "./schedule";
+import { KindRow, KindSwitch, type Schedule, ScheduleSelects, scheduleOf, scheduleText, sourceBlocker, type Sources, useAction } from "./schedule";
 
 /** 关注的自动采集：开关和间隔、试跑结果和确认、现在就采集。 */
 export function FollowCollect({ auto, sources, reload }: { auto: AutoCollect; sources: Sources; reload: () => void }) {
@@ -26,7 +26,7 @@ export function FollowCollect({ auto, sources, reload }: { auto: AutoCollect; so
       via={auto.via}
       sources={sources}
       busy={busy}
-      onToggle={(on) => save(on, schedule)}
+      control={<KindSwitch label="关注" enabled={enabled} via={auto.via} sources={sources} busy={busy} onToggle={(on) => save(on, schedule)} />}
       onVia={(via) => save(enabled, { ...schedule, via })}
       options={<ScheduleSelects schedule={schedule} busy={busy} onChange={(s) => save(enabled, s)} />}
     >
