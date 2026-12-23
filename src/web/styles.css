@@ -4077,7 +4077,7 @@ p {
   margin-top: 12px;
   overflow: hidden;
   padding: 12px;
-  border: 1px solid var(--outline);
+  border: 1px solid var(--line);
   border-radius: 16px;
 }
 
