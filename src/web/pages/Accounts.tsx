@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { FiMoreHorizontal } from "react-icons/fi";
 import type { AccountSummary } from "../../shared/api";
-import type { AutoCollect, PostCollect, TrackingBody } from "../../shared/collector";
+import type { AutoCollect, PostCollect, PostGroup, TrackingBody } from "../../shared/collector";
 import { errorMessage, sendJson, useDataChanged, useStartTracking } from "../api";
 import { CollectPanel, useCollector } from "../collect/collectPanel";
+import { groupText } from "../collect/schedule";
 import { Empty, ErrorBox, Header, Section, UserCell } from "../components";
 import { formatCount, formatTime } from "../format";
 
@@ -35,7 +36,11 @@ export function AccountsPage({ accounts }: { accounts: AccountSummary[] }) {
               account={a}
               status={
                 overview.status === "ok"
-                  ? { auto: overview.data.autoCollect.find((x) => x.accountId === a.id), posts: overview.data.posts.find((x) => x.accountId === a.id) }
+                  ? {
+                      auto: overview.data.autoCollect.find((x) => x.accountId === a.id),
+                      posts: overview.data.posts.find((x) => x.accountId === a.id),
+                      groups: overview.data.postGroups,
+                    }
                   : null
               }
             />
@@ -58,6 +63,7 @@ export function AccountsPage({ accounts }: { accounts: AccountSummary[] }) {
 interface Status {
   auto: AutoCollect | undefined;
   posts: PostCollect | undefined;
+  groups: PostGroup[];
 }
 
 /** 在追踪的账号：悬停或点“···”，或者点采集状态，就地打开采集设置的面板。 */
@@ -140,8 +146,8 @@ function StoppedAccount({ account }: { account: AccountSummary }) {
 }
 
 /** 每一类开着的采集一行状态，点了打开面板改；都没开时说一声。 */
-function CollectStatus({ auto, posts, onOpen }: Status & { onOpen: () => void }) {
-  const rows = [auto && auto.phase.kind !== "off" && { text: followText(auto), last: auto.lastRun }, posts?.enabled && { text: postText(posts), last: posts.lastRun }].filter((r) => !!r);
+function CollectStatus({ auto, posts, groups, onOpen }: Status & { onOpen: () => void }) {
+  const rows = [auto && auto.phase.kind !== "off" && { text: followText(auto), last: auto.lastRun }, posts && posts.groupId !== null && { text: postText(posts, groups.find((g) => g.id === posts.groupId)), last: posts.lastRun }].filter((r) => !!r);
   if (rows.length === 0) rows.push({ text: "没开自动采集", last: null });
   return rows.map(({ text, last }) => (
     <div key={text}>
@@ -164,5 +170,10 @@ function followText({ phase, intervalHours }: AutoCollect): string {
   return phase.kind === "on" ? `关注：每 ${intervalHours} 小时采集，下次 ${formatTime(phase.nextRunAt)}` : "";
 }
 
-const postText = ({ running, intervalHours, nextRunAt }: PostCollect) =>
-  running ? `帖子：${running.full ? "正在全量扫描" : "正在同步"}` : `帖子：每 ${intervalHours} 小时同步${nextRunAt ? `，下次 ${formatTime(nextRunAt)}` : ""}`;
+/** 不写下次几点：轮到它的时间随组里的账号变。 */
+function postText({ running, lastRun }: PostCollect, group: PostGroup | undefined): string {
+  if (running) return `帖子：${running.full ? "正在全量扫描" : "正在同步"}`;
+  // 失败和跳过的由 CollectStatus 写明时间和原因。
+  const last = !lastRun ? "，等着第一次同步" : lastRun.status === "ok" || lastRun.status === "partial" ? `，上次 ${formatTime(lastRun.at)}` : "";
+  return `帖子：${group ? groupText(group) : ""}${last}`;
+}

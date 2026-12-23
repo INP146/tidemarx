@@ -255,19 +255,33 @@ describe("collector routes", () => {
   });
 
   it("switches posts on with the kinds to store, and syncs on demand", async () => {
-    const what = { via: "alt", intervalHours: 6, jitterPercent: 15, alignToDay: false, originals: true, replies: false, reposts: true, media: true };
+    const what = { via: "alt", originals: true, replies: false, reposts: true, media: true };
     await post({ source: "archive", snapshot });
-    expect((await send("PUT", "/collector/accounts/100/posts", { ...what, enabled: true, replies: undefined })).status).toBe(400);
-    expect((await send("PUT", "/collector/accounts/abc/posts", { ...what, enabled: true })).status).toBe(400);
-    expect((await send("PUT", "/collector/accounts/999/posts", { ...what, enabled: true })).status).toBe(404);
-    expect((await send("PUT", "/collector/accounts/100/posts", { ...what, enabled: true })).status).toBe(409); // 没有小号
+    expect((await send("PUT", "/collector/accounts/100/posts", { ...what, groupId: 1, replies: undefined })).status).toBe(400);
+    expect((await send("PUT", "/collector/accounts/abc/posts", { ...what, groupId: 1 })).status).toBe(400);
+    expect((await send("PUT", "/collector/accounts/999/posts", { ...what, groupId: 1 })).status).toBe(404);
+    expect((await send("PUT", "/collector/accounts/100/posts", { ...what, groupId: 1 })).status).toBe(409); // 没有小号
     expect((await send("POST", "/collector/accounts/100/posts/sync", { full: false })).status).toBe(409); // 没打开
     expect((await send("POST", "/collector/accounts/100/posts/sync", {})).status).toBe(400);
     worker.logins = [{ ...selfLogin("900", "spare"), pool: "alt" }];
-    expect(await (await send("PUT", "/collector/accounts/100/posts", { ...what, enabled: true })).json()).toMatchObject({ enabled: true, replies: false, running: { full: false } });
+    expect(await (await send("PUT", "/collector/accounts/100/posts", { ...what, groupId: 1 })).json()).toMatchObject({ groupId: 1, replies: false, running: { full: false } });
     await vi.waitFor(async () => expect(await (await api.request("/collector")).json()).toMatchObject({ posts: [{ accountId: "100", running: null, lastRun: { status: "ok" } }] }));
     expect(await (await send("POST", "/collector/accounts/100/posts/sync", { full: true })).json()).toMatchObject({ running: { full: true } });
     await vi.waitFor(async () => expect(await (await api.request("/collector")).json()).toMatchObject({ posts: [{ running: null }] }));
+  });
+
+  it("manages post groups and assigns accounts to them", async () => {
+    await post({ source: "archive", snapshot });
+    expect((await send("POST", "/collector/post-groups", { name: " ", intervalHours: 1 })).status).toBe(400);
+    expect((await send("POST", "/collector/post-groups", { name: "often", intervalHours: 2 })).status).toBe(400);
+    const { id } = (await (await send("POST", "/collector/post-groups", { name: " often ", intervalHours: 1 })).json()) as { id: number };
+    expect(await (await send("PUT", `/collector/post-groups/${id}`, { name: "often", intervalHours: 3 })).json()).toMatchObject({ id, name: "often", intervalHours: 3, accounts: 0 });
+    expect((await send("PUT", "/collector/post-groups/x", { name: "a", intervalHours: 3 })).status).toBe(400);
+    expect((await send("POST", "/collector/post-groups/assign", { accountIds: [], groupId: id })).status).toBe(400);
+    expect(await (await send("POST", "/collector/post-groups/assign", { accountIds: ["100"], groupId: id })).json()).toMatchObject({ failed: [{ accountId: "100" }] }); // 没有小号
+    expect((await send("DELETE", "/collector/post-groups/1")).status).toBe(409);
+    expect((await send("DELETE", `/collector/post-groups/${id}`)).status).toBe(200);
+    expect((await send("DELETE", `/collector/post-groups/${id}`)).status).toBe(404);
   });
 
   it("maps collector errors to status codes and messages", async () => {

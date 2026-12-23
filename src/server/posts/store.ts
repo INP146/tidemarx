@@ -137,8 +137,7 @@ const DUE = `post_gaps g JOIN post_settings s USING (account_id)
 export const accountWithDueGaps = (db: DB, at: string) =>
   db
     .prepare(
-      `SELECT account_id AS accountId, a.via FROM auto_collect a JOIN (SELECT account_id, MIN(g.next_at) AS due FROM ${DUE} GROUP BY account_id) USING (account_id)
-       WHERE a.kind = 'posts' AND a.phase = 'on' ORDER BY due LIMIT 1`,
+      `SELECT account_id AS accountId, s.via, MIN(g.next_at) AS due FROM ${DUE} AND s.group_id IS NOT NULL GROUP BY account_id ORDER BY due LIMIT 1`,
     )
     .get(at) as { accountId: string; via: CollectVia } | undefined;
 

@@ -944,8 +944,9 @@ p {
   color: var(--analytics-outline);
 }
 
+/* 对话框里也有下拉，要在它（.x-dialog，91）上面。 */
 .x-overview-select-positioner {
-  z-index: 80;
+  z-index: 95;
 }
 
 .x-overview-select-popup {
@@ -2370,13 +2371,13 @@ p {
   font-weight: 700;
 }
 
-/* 点得到的范围比图标大，多出的部分用负外边距收回，不撑高这一行。 */
-.x-counts-button {
+/* 点得到的范围比图标大，多出的部分用负外边距收回，不撑高这一行（InfoPopover）。 */
+.x-info-button {
   display: inline-grid;
   place-items: center;
   width: 32px;
   height: 32px;
-  margin: -6px -8px -6px -16px;
+  margin: -6px 0;
   border-radius: 50%;
   color: var(--muted);
   font-size: 16px;
@@ -2385,17 +2386,17 @@ p {
     color 0.15s ease;
 }
 
-.x-counts-button:hover,
-.x-counts-button[data-popup-open] {
+.x-info-button:hover,
+.x-info-button[data-popup-open] {
   background: var(--hover);
   color: var(--text);
 }
 
-.x-counts-positioner {
+.x-info-positioner {
   z-index: 70;
 }
 
-.x-counts-popup {
+.x-info-popup {
   width: 300px;
   max-width: var(--available-width);
   max-height: var(--available-height);
@@ -2410,47 +2411,55 @@ p {
   transition: opacity 150ms ease-out;
 }
 
-.x-counts-popup[data-starting-style],
-.x-counts-popup[data-ending-style] {
+.x-info-popup[data-starting-style],
+.x-info-popup[data-ending-style] {
   opacity: 0;
 }
 
-.x-counts-popup table {
+.x-counts-table {
   width: 100%;
   border-collapse: collapse;
   font-size: 15px;
 }
 
-.x-counts-popup :is(th, td) {
+.x-counts-table :is(th, td) {
   padding: 4px 0;
   text-align: right;
 }
 
-.x-counts-popup th {
+.x-counts-table th {
   color: var(--muted);
   font-weight: 400;
 }
 
-.x-counts-popup thead th {
+.x-counts-table thead th {
   font-size: 13px;
 }
 
-.x-counts-popup tbody th {
+.x-counts-table tbody th {
   text-align: left;
 }
 
-.x-counts-popup tbody td {
+.x-counts-table tbody td {
   font-weight: 700;
 }
 
-.x-counts-notes {
+.x-info-notes {
   display: grid;
   gap: 4px;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.x-counts-table + .x-info-notes {
   margin-top: 8px;
   padding-top: 8px;
   border-top: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 13px;
+}
+
+.x-person-counts .x-info-button {
+  margin-inline: -16px -8px;
 }
 
 .x-person-counts a:hover {
@@ -3175,11 +3184,51 @@ p {
   color: var(--danger);
 }
 
-.x-settings-intro {
+/* 设置页的一项（src/web/pages/settings/parts.tsx）。组内靠间距区分，分割线只在组之间。 */
+.x-setting {
+  padding-bottom: 20px;
+}
+
+.x-setting-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 4px var(--content-gutter);
+}
+
+.x-setting-copy {
+  flex: 1 1 200px;
+  min-width: 0;
   max-width: 640px;
-  padding: 0 var(--content-gutter) 12px;
+}
+
+.x-setting-title {
+  display: flex;
+  align-items: center;
+}
+
+.x-setting-copy h3 {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 20px;
+}
+
+.x-setting-copy p {
   color: var(--muted);
   font-size: 14px;
+}
+
+.x-setting-list {
+  margin: 8px var(--content-gutter) 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.x-setting > .x-form-error {
+  padding-block: 4px 0;
 }
 
 .x-notice {
@@ -3456,6 +3505,14 @@ p {
   min-width: 128px;
 }
 
+/* 选中的文字太长（分组名、时区）时省略，不折行；下拉里是全的。 */
+.x-auto-select > span:first-child {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .x-auto-actions {
   display: flex;
   flex-wrap: wrap;
@@ -3606,17 +3663,13 @@ p {
   translate: 16px 0;
 }
 
-/* 采集账号列表：和自动采集一样，一个账号一行，用途、状态、代理和最近使用排在名字下面。 */
-.x-logins {
-  border-top: 1px solid var(--line);
-}
-
+/* 采集账号列表：一个账号一行，用途、状态、代理和最近使用排在名字下面。 */
 .x-login-row {
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr) 36px;
   align-items: start;
   gap: 12px;
-  padding: 12px var(--content-gutter);
+  padding: 12px 16px;
   border-bottom: 1px solid var(--line);
   font-size: 14px;
   transition: background 0.15s ease;
@@ -3700,6 +3753,50 @@ p {
 .x-danger-button {
   background: var(--danger);
   color: #fff;
+}
+
+/* 帖子同步分组：一组一行，点整行选择账号，右边是菜单。 */
+.x-group-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 36px;
+  align-items: center;
+  gap: 12px;
+  padding-right: 16px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  transition: background 0.15s ease;
+}
+
+.x-group-row:last-child {
+  border-bottom: 0;
+}
+
+.x-group-row:hover {
+  background: var(--hover);
+}
+
+.x-group-open {
+  display: grid;
+  gap: 2px;
+  padding: 12px 0 12px 16px;
+  text-align: left;
+}
+
+.x-group-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.x-group-row strong {
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+
+.x-group-accounts {
+  max-height: min(400px, 45dvh);
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
 }
 
 /* 对话框（Base UI Dialog / AlertDialog） */
@@ -3827,6 +3924,29 @@ p {
   outline: 1px solid var(--accent);
 }
 
+/* 按名字或 handle 选一个被追踪的账号（添加采集账号的对话框）。 */
+.x-account-picker {
+  width: var(--anchor-width);
+}
+
+.x-account-picker .x-overview-select-list {
+  max-height: min(280px, var(--available-height));
+}
+
+.x-account-picker .x-overview-select-list[data-empty] {
+  padding: 0;
+}
+
+.x-account-picker-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.x-account-picker-empty {
+  padding: 12px 16px;
+  font-size: 14px;
+}
+
 .x-form-error {
   padding: 0 var(--content-gutter) 12px;
   color: var(--danger);
@@ -3922,7 +4042,7 @@ p {
   .x-switch,
   .x-switch-thumb,
   .x-collect-popup,
-  .x-counts-popup,
+  .x-info-popup,
   .x-dialog,
   .x-dialog-backdrop {
     transition: none;

@@ -1,12 +1,12 @@
 import { Popover } from "@base-ui/react/popover";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { FiCalendar, FiChevronDown, FiExternalLink, FiInfo, FiMapPin, FiSliders, FiTrendingUp, FiUsers, FiX } from "react-icons/fi";
+import { FiCalendar, FiChevronDown, FiExternalLink, FiMapPin, FiSliders, FiTrendingUp, FiUsers, FiX } from "react-icons/fi";
 import { LuDiff } from "react-icons/lu";
 import { Link } from "wouter";
 import { type EventDirection, eventDirectionSchema, type EventType, eventTypeSchema, type FeedFilter, type FollowBaseline, type FollowEvent, type HandleObservation, type PersonEventPage, type PersonSummary, type UserProfile } from "../../shared/api";
 import { useApi } from "../api";
 import { CollectPanel } from "../collect/collectPanel";
-import { collectUrl, Empty, ErrorBox, FilterGroups, type FilterOption, Header, Loading, Pager, personUrl, Tabs, xUserUrl } from "../components";
+import { collectUrl, Empty, ErrorBox, FilterGroups, type FilterOption, Header, InfoPopover, Loading, Pager, personUrl, Tabs, xUserUrl } from "../components";
 import { formatCount, formatExact, formatTime, formatWindow } from "../format";
 import { offsetParam, parseSet, queryOffset, setParam, useQuery } from "../history";
 import { Feed } from "../posts";
@@ -223,45 +223,36 @@ function Counts({ profile, person: { account, posts } }: { profile: UserProfile 
 /** path：有名单的，点进去的地址。null 是不知道，和 0 不同。 */
 type CountRow = { label: string; onX: number | null; local: number | null; path?: string };
 
-/** X 显示的和本站记录的数字对照，各写明是什么时候的。对不上是正常的，所以附上原因。悬停就打开，触屏和键盘上是点开。 */
+/** X 显示的和本站记录的数字对照，各写明是什么时候的。对不上是正常的，所以附上原因。 */
 function CountsDetail({ rows, seenAt, takenAt }: { rows: CountRow[]; seenAt: string | null; takenAt: string | null }) {
   const cell = (n: number | null) => (n === null ? "—" : formatExact(n));
   return (
-    <Popover.Root>
-      <Popover.Trigger className="x-counts-button" aria-label="数字的来源" openOnHover delay={100} closeDelay={100}>
-        <FiInfo aria-hidden />
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner className="x-counts-positioner" side="bottom" align="center" sideOffset={4} collisionPadding={16}>
-          <Popover.Popup className="x-counts-popup" aria-label="数字的来源">
-            <table className="num">
-              <thead>
-                <tr>
-                  <td />
-                  <th scope="col">X 显示</th>
-                  <th scope="col">本站记录</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={r.label}>
-                    <th scope="row">{r.label}</th>
-                    <td>{cell(r.onX)}</td>
-                    <td>{cell(r.local)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <div className="x-counts-notes">
-              {seenAt && <p>X 的数字是 {formatTime(seenAt)} 看到的。</p>}
-              {takenAt && <p>本站的人数来自 {formatTime(takenAt)} 的快照。</p>}
-              {seenAt && takenAt && <p>两边时间不同，X 也可能还算着被封、停用的账号，所以人数常常差几个。</p>}
-              {rows.some((r) => !r.path && r.local !== null) && <p>本站的帖子只算存下的，含回复和转发。</p>}
-            </div>
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
+    <InfoPopover label="数字的来源">
+      <table className="x-counts-table num">
+        <thead>
+          <tr>
+            <td />
+            <th scope="col">X 显示</th>
+            <th scope="col">本站记录</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.label}>
+              <th scope="row">{r.label}</th>
+              <td>{cell(r.onX)}</td>
+              <td>{cell(r.local)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="x-info-notes">
+        {seenAt && <p>X 的数字是 {formatTime(seenAt)} 看到的。</p>}
+        {takenAt && <p>本站的人数来自 {formatTime(takenAt)} 的快照。</p>}
+        {seenAt && takenAt && <p>两边时间不同，X 也可能还算着被封、停用的账号，所以人数常常差几个。</p>}
+        {rows.some((r) => !r.path && r.local !== null) && <p>本站的帖子只算存下的，含回复和转发。</p>}
+      </div>
+    </InfoPopover>
   );
 }
 
@@ -400,7 +391,7 @@ function EventsTab({ filtered, summary, children }: { filtered: boolean; summary
         </span>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner className="x-counts-positioner" side="bottom" align="center" sideOffset={4} collisionPadding={16}>
+        <Popover.Positioner className="x-info-positioner" side="bottom" align="center" sideOffset={4} collisionPadding={16}>
           <Popover.Popup className="x-filter-menu is-popup" aria-label="筛选事件">
             <p className="x-filter-menu-summary num">{summary ?? "加载中…"}</p>
             {children}

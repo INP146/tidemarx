@@ -47,24 +47,22 @@ CREATE TABLE site_settings (
 -- ---- 自动采集（twscrape worker），设计见 docs/architecture.md「以后的数据源」 ----
 -- 采集账号（cookie、属于哪个池）只存在 worker 里，这里不存。
 
--- 某个账号的某一类数据怎么自动采集。没有这一行 = 关闭，间隔、浮动和用哪个池取默认值。
-CREATE TABLE auto_collect (
-  account_id     TEXT NOT NULL REFERENCES accounts(account_id),
-  kind           TEXT NOT NULL,                                        -- 哪一类数据：'follows' 或 'posts'。取值由代码管，加一类不用重建表
+-- 关注怎么自动采集，每个账号各有各的间隔。没有这一行 = 关闭，间隔、浮动和用哪个池取默认值。帖子按分组轮流同步，见 post_groups。
+CREATE TABLE follow_settings (
+  account_id     TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,
   via            TEXT NOT NULL CHECK (via IN ('alt', 'self')),         -- 用哪个池拉：alt 小号池（只能拉公开账号），self 这个账号自己的登录
   interval_hours INTEGER NOT NULL,
   jitter_percent INTEGER NOT NULL,                                     -- 下次采集时间在间隔上下随机浮动的百分比，0 = 不浮动
   align_to_day   INTEGER NOT NULL CHECK (align_to_day IN (0, 1)),       -- 1：对齐到设置时区里 0 点起每隔一个间隔的整点，浮动只往后推
   phase          TEXT NOT NULL CHECK (phase IN ('off', 'trial', 'on')), -- trial：已打开，等试跑结果确认
-  next_run_at    TEXT,                                                 -- phase = 'on' 时的下次采集时间
-  PRIMARY KEY (account_id, kind)
+  next_run_at    TEXT                                                  -- phase = 'on' 时的下次采集时间
 );
 
 -- 每次采集记一行，各类数据都在这里，任务中心按它列。某一类专用的部分另有一张表，用同一个 run_id（关注是 follow_runs，帖子是 post_runs）。
 CREATE TABLE collect_runs (
   run_id      INTEGER PRIMARY KEY AUTOINCREMENT,
   account_id  TEXT NOT NULL REFERENCES accounts(account_id),
-  kind        TEXT NOT NULL,                                 -- 同 auto_collect.kind
+  kind        TEXT NOT NULL,                                 -- 哪一类数据：'follows' 或 'posts'。取值由代码管，加一类不用重建表
   purpose     TEXT NOT NULL CHECK (purpose IN ('trial', 'scheduled', 'manual', 'full')), -- manual、full（全量扫描）给帖子用，关注只有前两种
   via         TEXT NOT NULL CHECK (via IN ('alt', 'self')),  -- 这次用哪个池拉的
   started_at  TEXT NOT NULL,
@@ -86,14 +84,25 @@ CREATE TABLE follow_runs (
 -- ---- 帖子：被追踪账号的时间线、内容和媒体，设计见 docs/posts.md ----
 -- 帖子 ID 和用户 ID 一样超过 2^53，按字符串存；比大小在代码里用 BigInt。
 
--- 帖子专用的设置和进度。开关和间隔在 auto_collect。关掉某一类只是以后不存，已有的留着。
+-- 同步分组：组里的账号轮流同步，一轮用 interval_hours（docs/posts.md「同步分组」）。
+CREATE TABLE post_groups (
+  group_id       INTEGER PRIMARY KEY,                        -- 1 是默认分组，一直都在，不能删
+  name           TEXT NOT NULL UNIQUE,
+  interval_hours INTEGER NOT NULL,                           -- 多久轮一遍
+  next_run_at    TEXT                                        -- 下一个账号什么时候开始；空 = 马上
+);
+INSERT INTO post_groups (group_id, name, interval_hours) VALUES (1, '默认分组', 6);
+
+-- 每个账号的帖子设置和进度。关掉某一类只是以后不存，已有的留着。
 CREATE TABLE post_settings (
   account_id   TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,
   originals    INTEGER NOT NULL CHECK (originals IN (0, 1)), -- 含引用
   replies      INTEGER NOT NULL CHECK (replies IN (0, 1)),
   reposts      INTEGER NOT NULL CHECK (reposts IN (0, 1)),
   media        INTEGER NOT NULL CHECK (media IN (0, 1)),
-  caught_up_to TEXT                                          -- 上一次跑完的同步里最新的条目 ID；空 = 还没跑完过一次。增量同步翻到它为止
+  caught_up_to TEXT,                                         -- 上一次跑完的同步里最新的条目 ID；空 = 还没跑完过一次。增量同步翻到它为止
+  group_id     INTEGER REFERENCES post_groups(group_id),     -- 在哪个同步分组里；空 = 不同步
+  via          TEXT NOT NULL DEFAULT 'alt' CHECK (via IN ('alt', 'self')) -- 用哪个池拉，同 follow_settings.via
 );
 
 -- 一次同步里帖子专用的部分，和 collect_runs 里 kind = 'posts' 的行一一对应。没跑完的重启后从 cursor 接着跑。

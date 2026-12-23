@@ -2,7 +2,7 @@ import { type Context, Hono } from "hono";
 import { csrf } from "hono/csrf";
 import { z } from "zod";
 import { profilesBodySchema, timeZoneBodySchema } from "../shared/api";
-import { addAccountBodySchema, addLoginBodySchema, autoCollectBodySchema, type CollectRunPage, DATA_KINDS, previewAccountBodySchema, postCollectBodySchema, postSyncBodySchema, replaceCookiesBodySchema, setProxyBodySchema, trackingBodySchema } from "../shared/collector";
+import { addAccountBodySchema, addLoginBodySchema, assignPostGroupBodySchema, autoCollectBodySchema, type CollectRunPage, DATA_KINDS, previewAccountBodySchema, postCollectBodySchema, postGroupBodySchema, postSyncBodySchema, replaceCookiesBodySchema, setProxyBodySchema, trackingBodySchema } from "../shared/collector";
 import { installUpdateBodySchema } from "../shared/update";
 import { userIdSchema } from "../shared/userId";
 import { accountExists } from "./accounts";
@@ -181,6 +181,28 @@ function collectorRoutes(collector: Collector) {
     if (!id) return fail(c, 400, "bad-request", "账号 ID 格式不对");
     const body = await parseBody(c, postSyncBodySchema);
     return body.ok ? handle(c, () => collector.syncPosts(id, body.data.full)) : body.res;
+  });
+  const groupParam = (c: Context) => {
+    const id = Number(c.req.param("groupId"));
+    return Number.isSafeInteger(id) && id > 0 ? id : undefined;
+  };
+  r.post("/post-groups", async (c) => {
+    const body = await parseBody(c, postGroupBodySchema);
+    return body.ok ? handle(c, () => collector.postGroups.create(body.data)) : body.res;
+  });
+  r.post("/post-groups/assign", async (c) => {
+    const body = await parseBody(c, assignPostGroupBodySchema);
+    return body.ok ? handle(c, () => collector.assignPosts(body.data.accountIds, body.data.groupId)) : body.res;
+  });
+  r.put("/post-groups/:groupId", async (c) => {
+    const id = groupParam(c);
+    if (!id) return fail(c, 400, "bad-request", "分组 ID 格式不对");
+    const body = await parseBody(c, postGroupBodySchema);
+    return body.ok ? handle(c, () => collector.postGroups.update(id, body.data)) : body.res;
+  });
+  r.delete("/post-groups/:groupId", async (c) => {
+    const id = groupParam(c);
+    return id ? handle(c, () => collector.postGroups.remove(id)) : fail(c, 400, "bad-request", "分组 ID 格式不对");
   });
   r.post("/accounts/:accountId/trial", async (c) => {
     const id = idParam(c, "accountId");

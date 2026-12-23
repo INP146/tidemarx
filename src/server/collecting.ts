@@ -1,17 +1,13 @@
-import { type AutoCollect, COLLECT_INTERVALS, COLLECT_JITTERS, type CollectVia, type DataKind } from "../shared/collector";
+import type { CollectVia, DataKind } from "../shared/collector";
 import { accountExists, isTracked } from "./accounts";
 import type { DB } from "./db";
 import { createPoolQueue } from "./poolQueue";
-import { alignedRunAt, nextRunAt } from "./schedule";
-import { getSettings } from "./settings";
 import { type WorkerClient, type WorkerLogin, WorkerRejected, WorkerUnreachable } from "./worker/worker";
 
-// 各类数据的自动采集共用的部分：开关和间隔（auto_collect）、采集记录（collect_runs）、小号池的排队。
-// 不知道任何一类的内容；某一类怎么采、怎么写入在它自己的目录里（follows/collect.ts），由 collector.ts 拼起来。
+// 各类数据的自动采集共用的部分：采集记录（collect_runs）、小号池的排队、能用哪个号的检查。
+// 不知道任何一类的内容；某一类什么时候采、怎么采、怎么写入在它自己的目录里（follows/collect.ts、posts/collect.ts），由 collector.ts 拼起来。
 
 export const DEFAULT_VIA: CollectVia = "alt";
-export const DEFAULT_INTERVAL: AutoCollect["intervalHours"] = 6;
-export const DEFAULT_JITTER: AutoCollect["jitterPercent"] = 15;
 
 /** 给 HTTP 层的错误：状态码 + 给用户看的中文。 */
 export class CollectorError extends Error {
@@ -32,15 +28,6 @@ export function fromWorker(e: unknown): never {
   throw e;
 }
 
-export interface SettingRow {
-  via: CollectVia;
-  interval_hours: number;
-  jitter_percent: number;
-  align_to_day: 0 | 1;
-  phase: "off" | "trial" | "on";
-  next_run_at: string | null;
-}
-
 /** collect_runs 的一行。 */
 export interface RunRow {
   run_id: number;
@@ -53,12 +40,6 @@ export interface RunRow {
   outcome: "ok" | "partial" | "failed" | "skipped" | null;
   message: string | null;
 }
-
-export const asInterval = (h: number): AutoCollect["intervalHours"] =>
-  (COLLECT_INTERVALS as readonly number[]).includes(h) ? (h as AutoCollect["intervalHours"]) : DEFAULT_INTERVAL;
-
-export const asJitter = (p: number): AutoCollect["jitterPercent"] =>
-  (COLLECT_JITTERS as readonly number[]).includes(p) ? (p as AutoCollect["jitterPercent"]) : DEFAULT_JITTER;
 
 export interface CollectorOptions {
   now?: () => Date;
@@ -73,33 +54,9 @@ export function createCollecting(db: DB, worker: WorkerClient, options: Collecto
 
   return {
     now,
+    random,
     /** 走小号池的都在这里排队，各类数据共用一个。 */
     inAltQueue: createPoolQueue(),
-
-    nextRun: (from: string, s: Pick<SettingRow, "interval_hours" | "jitter_percent" | "align_to_day">) =>
-      s.align_to_day
-        ? alignedRunAt(from, s.interval_hours, s.jitter_percent, random, getSettings(db).timeZone)
-        : nextRunAt(from, s.interval_hours, s.jitter_percent, random),
-
-    getSetting: (accountId: string, kind: DataKind): SettingRow =>
-      (db
-        .prepare("SELECT via, interval_hours, jitter_percent, align_to_day, phase, next_run_at FROM auto_collect WHERE account_id = ? AND kind = ?")
-        .get(accountId, kind) as SettingRow | undefined) ?? {
-        via: DEFAULT_VIA,
-        interval_hours: DEFAULT_INTERVAL,
-        jitter_percent: DEFAULT_JITTER,
-        align_to_day: 0,
-        phase: "off",
-        next_run_at: null,
-      },
-
-    putSetting(accountId: string, kind: DataKind, s: SettingRow): void {
-      db.prepare(
-        `INSERT INTO auto_collect (account_id, kind, via, interval_hours, jitter_percent, align_to_day, phase, next_run_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (account_id, kind) DO UPDATE SET via = excluded.via, interval_hours = excluded.interval_hours, jitter_percent = excluded.jitter_percent,
-           align_to_day = excluded.align_to_day, phase = excluded.phase, next_run_at = excluded.next_run_at`,
-      ).run(accountId, kind, s.via, s.interval_hours, s.jitter_percent, s.align_to_day, s.phase, s.next_run_at);
-    },
 
     /** 记下一次采集开始。某一类专用的那张表由它自己在同一个事务里写。 */
     insertRun: (accountId: string, kind: DataKind, purpose: RunRow["purpose"], via: CollectVia): number =>
@@ -169,10 +126,10 @@ export type Collecting = ReturnType<typeof createCollecting>;
 export interface KindCollector {
   /** 服务启动时：上次没跑完的怎么办。 */
   recover(): void;
-  /** 到点了，采集一次。排期和“同时只有一次”由 collector.ts 管。 */
-  startScheduled(accountId: string, via: CollectVia): void;
-  /** 定时器每次调用，在到点的采集开始之后：接着做没做完的（帖子等限流的同步、补档）。 */
-  tick?(): void;
+  /** 定时器每次调用：开始到点的采集，接着做没做完的。同一个账号的同一类同时只有一次。 */
+  tick(): void;
+  /** 设置里选的是用哪个池采这个账号。 */
+  via(accountId: string): CollectVia;
   /** 关掉自动采集（停止追踪，或者它用的登录被删了）。 */
   turnOff(accountId: string): void;
   /** 有没有这一类的数据：有就不能直接删账号。 */

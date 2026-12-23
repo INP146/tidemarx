@@ -3,10 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import { FiExternalLink } from "react-icons/fi";
 import { type InstallUpdateBody, type UpdateStatus, versionLabel } from "../../../shared/update";
 import { errorMessage, getJson, sendJson } from "../../api";
-import { Section } from "../../components";
 import { formatDate, formatTime } from "../../format";
 import { ReleaseNotes, useUpdateStatus } from "../../updateNotice";
-import { Notice } from "./parts";
+import { Notice, SettingRow } from "./parts";
 
 const POLL_MS = 2000;
 
@@ -14,7 +13,7 @@ const POLL_MS = 2000;
  * 版本和更新：有新的正式版时显示出来，点了由服务下载安装（设计见 docs/install.md“更新与回退”）。
  * 装成后台服务的装好后自动重启：重启期间请求会失败，等服务以新版本回来就刷新页面（前端也换了）。
  */
-export function UpdateSection() {
+export function UpdateSetting() {
   // 和标题栏的“有新版本”共用一份：这里检查、安装后，那边跟着变。
   const { status, set: setStatus } = useUpdateStatus();
   const [error, setError] = useState<string | null>(null);
@@ -63,9 +62,11 @@ export function UpdateSection() {
 
   const busy = state?.kind === "installing" || state?.kind === "installed";
   return (
-    <Section
+    <SettingRow
       title="版本"
-      aside={
+      description={status ? <VersionText status={status} /> : "正在读取…"}
+      details={status?.current && <VersionDetails channel={status.channel} />}
+      control={
         status?.current && (
           <button type="button" className="x-outline-button" disabled={checking || busy} onClick={() => void check()}>
             {checking ? "检查中…" : "检查更新"}
@@ -86,26 +87,51 @@ export function UpdateSection() {
           }}
         />
       )}
-    </Section>
+    </SettingRow>
+  );
+}
+
+/** 现在的版本、是不是最新、什么时候查的。 */
+function VersionText({ status }: { status: UpdateStatus }) {
+  const { current, available, checkedAt, checkError, channel } = status;
+  if (current === null) return "开发环境，用 git pull 更新。";
+  const latest = !available && checkedAt && !checkError;
+  return (
+    <>
+      <strong>{versionLabel(current)}</strong>
+      {latest && `，已经是最新${channel === "prerelease" ? "版本（包括预发布）" : "的正式版"}`}。每天检查一次{checkedAt && `，上次在 ${formatTime(checkedAt)}`}。
+    </>
+  );
+}
+
+function VersionDetails({ channel }: { channel: UpdateStatus["channel"] }) {
+  return (
+    <>
+      <p>
+        {channel === "prerelease" ? (
+          <>
+            现在也接收预发布版本。只要正式版时，把 config.env 里的 <code>UPDATE_CHANNEL</code> 改回 <code>stable</code>（或删掉）再重启服务。
+          </>
+        ) : (
+          <>
+            现在只提示正式版。要测预发布版本（rc），在 config.env 里设 <code>UPDATE_CHANNEL=prerelease</code> 再重启服务。
+          </>
+        )}
+      </p>
+      <p>
+        退回旧版本或装指定的版本，在服务器上用 <code>tidemarx update --version</code>。
+      </p>
+    </>
   );
 }
 
 function UpdateBody({ status, onInstall }: { status: UpdateStatus; onInstall: () => void }) {
   const { current, available, state } = status;
   if (current === null) {
-    return <p className="x-settings-intro">开发环境：代码就是这个仓库，用 git pull 更新，这里不检查新版本。</p>;
+    return null;
   }
   return (
     <>
-      <p className="x-settings-intro">
-        当前版本 <strong>{versionLabel(current)}</strong>。每天检查一次 GitHub 上有没有
-        {status.channel === "prerelease" ? "新版本（包括预发布）" : "新的正式版"}
-        {status.checkedAt ? `，上次检查在 ${formatTime(status.checkedAt)}` : ""}。
-        {status.channel === "prerelease"
-          ? "只要正式版时，把 config.env 里的 UPDATE_CHANNEL 改回 stable（或删掉）再重启服务。"
-          : "要测预发布版本（rc），在 config.env 里设 UPDATE_CHANNEL=prerelease 再重启服务。"}
-        退回旧版本或装指定的版本，在服务器上用 <code>tidemarx update --version</code>。
-      </p>
       {status.checkError && <p className="x-form-error x-update-error">检查失败：{status.checkError}</p>}
 
       {state.kind === "installing" && (
@@ -153,9 +179,6 @@ function UpdateBody({ status, onInstall }: { status: UpdateStatus; onInstall: ()
             </button>
           </div>
         </div>
-      )}
-      {!available && state.kind === "idle" && status.checkedAt && !status.checkError && (
-        <p className="x-settings-intro">已经是最新{status.channel === "prerelease" ? "版本" : "的正式版"}。</p>
       )}
     </>
   );

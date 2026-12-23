@@ -5,7 +5,7 @@ import { sendJson } from "../api";
 import { Deltas, KIND_LABEL } from "../components";
 import { formatCount, formatExact, formatDate, formatTime } from "../format";
 import { Notice } from "../pages/settings/parts";
-import { KindRow, scheduleOf, scheduleText, sourceBlocker, type Sources, useAction } from "./schedule";
+import { KindRow, KindSwitch, type Schedule, ScheduleSelects, scheduleOf, scheduleText, sourceBlocker, type Sources, useAction } from "./schedule";
 
 /** 关注的自动采集：开关和间隔、试跑结果和确认、现在就采集。 */
 export function FollowCollect({ auto, sources, reload }: { auto: AutoCollect; sources: Sources; reload: () => void }) {
@@ -14,6 +14,8 @@ export function FollowCollect({ auto, sources, reload }: { auto: AutoCollect; so
   const { phase } = auto;
   const enabled = phase.kind !== "off";
   const trial = phase.kind === "trial" ? phase.trial : null;
+  const schedule = scheduleOf(auto);
+  const save = (on: boolean, s: Schedule) => run(() => sendJson("PUT", `${base}/auto`, { enabled: on, ...s } satisfies AutoCollectBody));
   const retry = () => run(() => sendJson("POST", `${base}/trial`));
 
   return (
@@ -21,10 +23,12 @@ export function FollowCollect({ auto, sources, reload }: { auto: AutoCollect; so
       label="关注"
       status={autoStatus(auto, enabled ? null : sourceBlocker(auto.via, sources), sources.account.snapshots === 0)}
       enabled={enabled}
-      schedule={scheduleOf(auto)}
+      via={auto.via}
       sources={sources}
       busy={busy}
-      onSave={(on, schedule) => run(() => sendJson("PUT", `${base}/auto`, { enabled: on, ...schedule } satisfies AutoCollectBody))}
+      control={<KindSwitch label="关注" enabled={enabled} via={auto.via} sources={sources} busy={busy} onToggle={(on) => save(on, schedule)} />}
+      onVia={(via) => save(enabled, { ...schedule, via })}
+      options={<ScheduleSelects schedule={schedule} busy={busy} onChange={(s) => save(enabled, s)} />}
     >
       {trial?.status === "ready" && <TrialPanel result={trial.result} busy={busy} onConfirm={() => run(() => sendJson("POST", `${base}/trial/confirm`))} onRetry={retry} />}
       {(trial?.status === "failed" || phase.kind === "on") && (

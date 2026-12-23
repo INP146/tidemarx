@@ -171,7 +171,7 @@ export function countPersonPosts(db: DB, userId: string): PersonSummary["posts"]
 /** 一个被追踪账号的时间线存了多少条，有没有开着同步。 */
 export function postSummary(db: DB, accountId: string): { stored: number; enabled: boolean } {
   const stored = db.prepare("SELECT COUNT(*) FROM post_timeline WHERE account_id = ?").pluck().get(accountId) as number;
-  return { stored, enabled: db.prepare("SELECT 1 FROM auto_collect WHERE account_id = ? AND kind = 'posts' AND phase = 'on'").get(accountId) !== undefined };
+  return { stored, enabled: db.prepare("SELECT 1 FROM post_settings WHERE account_id = ? AND group_id IS NOT NULL").get(accountId) !== undefined };
 }
 
 /** 全站的帖子数据有多少（统计页）。 */
