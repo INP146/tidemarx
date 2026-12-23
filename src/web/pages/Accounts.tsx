@@ -60,7 +60,7 @@ interface Status {
   posts: PostCollect | undefined;
 }
 
-/** 在追踪的账号：点“···”或者采集状态，就地打开采集设置的面板。 */
+/** 在追踪的账号：悬停或点“···”，或者点采集状态，就地打开采集设置的面板。 */
 function TrackedAccount({ account, status }: { account: AccountSummary; status: Status | null }) {
   const [open, setOpen] = useState(false);
   return (
@@ -79,8 +79,9 @@ function TrackedAccount({ account, status }: { account: AccountSummary; status: 
           account={account}
           open={open}
           onOpenChange={setOpen}
+          openOnHover
           trigger={
-            <button type="button" className="x-icon-button x-cell-menu" aria-label={`@${account.username} 的采集设置`} title="采集设置">
+            <button type="button" className="x-icon-button x-cell-menu" aria-label={`@${account.username} 的采集设置`}>
               <FiMoreHorizontal />
             </button>
           }

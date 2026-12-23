@@ -1,5 +1,5 @@
 import { Popover } from "@base-ui/react/popover";
-import { type ReactElement, useCallback, useEffect, useState } from "react";
+import { type ReactElement, useCallback, useEffect, useRef, useState } from "react";
 import { FiX } from "react-icons/fi";
 import { Link } from "wouter";
 import type { AccountSummary } from "../../shared/api";
@@ -28,19 +28,37 @@ export function useCollector(): Loaded<CollectorOverview> {
 /**
  * 一个被追踪账号的采集设置：点 trigger 弹出的小面板，每一类数据一行，各开各的，最下面是“停止追踪”。
  * 账号列表和详情页共用，是改这些设置的唯一地方（见 docs/architecture.md「前端」）。
+ *
+ * openOnHover：鼠标悬停就打开，移开就关。里面要填东西，所以在面板里点过、按过键，或者点了 trigger，就固定住，鼠标移开也不关。
  */
-export function CollectPanel(props: { account: AccountSummary; trigger: ReactElement; open: boolean; onOpenChange: (open: boolean) => void }) {
+export function CollectPanel(props: { account: AccountSummary; trigger: ReactElement; open: boolean; onOpenChange: (open: boolean) => void; openOnHover?: boolean }) {
   const { account, onOpenChange } = props;
   const [untracking, setUntracking] = useState(false);
   const dataChanged = useDataChanged();
   const close = useCallback(() => onOpenChange(false), [onOpenChange]);
+  // 只是悬停打开、还没固定。
+  const peeking = useRef(false);
+  const pin = () => {
+    peeking.current = false;
+  };
+  const changeOpen = (open: boolean, details: Popover.Root.ChangeEventDetails) => {
+    if (open) {
+      peeking.current = details.reason === "trigger-hover";
+    } else if (details.reason === "trigger-hover" ? !peeking.current : details.reason === "trigger-press" && peeking.current) {
+      // 固定以后移开鼠标不关；悬停打开时点 trigger 是固定，不是关上。
+      pin();
+      details.cancel();
+      return;
+    }
+    onOpenChange(open);
+  };
   return (
     <>
-      <Popover.Root open={props.open} onOpenChange={(open) => onOpenChange(open)}>
-        <Popover.Trigger render={props.trigger} />
+      <Popover.Root open={props.open} onOpenChange={changeOpen}>
+        <Popover.Trigger render={props.trigger} openOnHover={props.openOnHover} delay={200} closeDelay={200} />
         <Popover.Portal>
           <Popover.Positioner className="x-collect-positioner" side="bottom" align="end" sideOffset={4} collisionPadding={16}>
-            <Popover.Popup className="x-collect-popup">
+            <Popover.Popup className="x-collect-popup" onPointerDown={pin} onKeyDown={pin}>
               <div className="x-collect-head">
                 <Popover.Title className="x-collect-title">采集 @{account.username}</Popover.Title>
                 <Popover.Close className="x-icon-button" aria-label="关闭">
