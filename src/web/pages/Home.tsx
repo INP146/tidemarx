@@ -10,8 +10,8 @@ export function HomePage({ filter }: { filter: FeedFilter }) {
       <Header
         tabsLabel="首页内容"
         tabs={[
-          { href: "/", label: "帖子", active: filter === "posts" },
-          { href: "/replies", label: "回复", active: filter === "replies" },
+          { id: "posts", href: "/", label: "帖子", active: filter === "posts" },
+          { id: "replies", href: "/replies", label: "回复", active: filter === "replies" },
         ]}
       />
       <Feed

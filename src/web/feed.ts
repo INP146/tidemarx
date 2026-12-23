@@ -4,7 +4,7 @@ import { errorMessage, getJson } from "./api";
 import { historyEntry } from "./history";
 
 // 一直往下加载的时间线。点进一条帖子再返回时，已经加载的都还在，才回得到原来的滚动位置（history.ts 的 restoreScroll）。
-// 没用 TanStack Query：它按内容缓存、自己决定何时重取；这里要的是按浏览器历史的那一条记：后退、前进回来用旧的，重新点进来就取新的。
+// 没用 TanStack Query：它按内容缓存、自己决定何时重取；这里要的是按浏览器历史的那一条记：后退、前进、切回看过的标签用旧的，重新点进来就取新的。
 
 interface Loaded {
   items: FeedItem[];

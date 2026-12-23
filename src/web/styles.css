@@ -177,6 +177,7 @@ p {
 
 .x-content {
   --content-gutter: 16px;
+  --header-bar-height: 64px;
   container: content / inline-size;
   flex: 0 1 var(--content-width);
   min-width: 0;
@@ -574,7 +575,7 @@ p {
   display: flex;
   align-items: center;
   gap: 16px;
-  min-height: 64px;
+  min-height: var(--header-bar-height);
   padding-inline: var(--content-gutter);
 }
 
@@ -2422,12 +2423,22 @@ p {
   display: none;
 }
 
-/* 标签不在标题栏里，自己画下面的线。 */
+/* 标签不在标题栏里（前面是资料），自己吸在标题栏下面、画下面的线；吸住时盖住标题栏的下边线，看起来是一整块。 */
 .x-content > .x-tabs {
+  position: sticky;
+  z-index: 21;
+  top: var(--header-bar-height);
   border-bottom: 1px solid var(--line);
+  background: var(--header-bg);
+  backdrop-filter: blur(12px);
 }
 
-.x-content > .x-tabs ~ .x-filters {
+/* 至少占满标签下面的一屏：换标签时内容还在加载或者很短，标签也能一直吸着，不跳回资料。 */
+.x-person-body {
+  min-height: calc(100dvh - var(--topbar-height, 0px) - var(--bottom-height, 0px) - var(--header-bar-height) - 53px);
+}
+
+.x-person-body > .x-filters {
   min-height: 40px;
 }
 
@@ -2874,6 +2885,7 @@ p {
      往下翻时两者一起用 transform 上移 --bar-collapse（shell/collapsingTopbar.ts 里按滚动算），内容区尺寸不变。 */
   .x-content {
     width: 100%;
+    --header-bar-height: 56px;
     height: 100%;
     border: 0;
   }
@@ -2889,8 +2901,9 @@ p {
     transform: translateY(calc(-1 * var(--bar-collapse, 0px)));
   }
 
-  .x-header-bar {
-    min-height: 56px;
+  /* 详情页的标签平时在内容中间，不能跟着 transform 挪，收起时改它吸住的位置。 */
+  .x-content > .x-tabs {
+    top: calc(var(--topbar-height) + var(--header-bar-height) - var(--bar-collapse, 0px));
   }
 
   .x-list-head {
@@ -2921,6 +2934,10 @@ p {
   .is-bar-snapping .x-mobile-topbar,
   .is-bar-snapping .x-header {
     transition: transform 0.2s ease-out;
+  }
+
+  .is-bar-snapping .x-content > .x-tabs {
+    transition: top 0.2s ease-out;
   }
 
   .is-bar-snapping .x-mobile-topbar > * {

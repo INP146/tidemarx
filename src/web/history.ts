@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from "react";
 import { useSearchParams } from "wouter";
 /**
  * 给浏览器历史的每一条记下它在本站里的序号（存在 history.state 里，刷新后还在）：
@@ -7,6 +8,9 @@ import { useSearchParams } from "wouter";
  *
  * 每条历史离开时（push 出新的一条、或者后退前进离开它）记下内容区滚到的位置，
  * 后退、前进回到它时由外壳恢复（见 restoreScroll）。位置只记在内存里，刷新后不恢复。
+ *
+ * 同一页的几个标签共用一条历史（切换用 replace，返回时不会一个个退回标签），各自另记离开时的地址和滚动位置，
+ * 切回来时恢复（见 switchTab）。
  *
  * 在 pushState / replaceState 上加序号，而不是换页后再补：wouter 的 navigate、Redirect 都经过这两个函数，
  * 这样分得清 push 和 replace。
@@ -28,9 +32,27 @@ function withIndex(state: unknown, index: number) {
 let current = indexOf(window.history.state) ?? 0;
 /** 各条历史离开时的滚动位置，按序号。 */
 const positions = new Map<number, number>();
-/** 最近一次换页是不是后退、前进。 */
-let popped = false;
+/** 各条历史里切走的标签：离开时的地址（带着筛选、翻页）和滚动位置。外层按序号，里层按标签。 */
+const leftTabs = new Map<number, Map<string, { url: string; top: number }>>();
+/** 现在这一页是不是回来的（后退、前进，或者切回看过的标签），以及那时要恢复的位置。 */
+let returned = false;
+let target: number | undefined;
 let scroller: HTMLElement | null = null;
+
+/** 换了几次页或标签，外壳据此恢复滚动位置：只看路径不够，搜索页的标签在查询参数里。 */
+let visits = 0;
+const visitListeners = new Set<() => void>();
+const arrive = (back: boolean, top?: number) => {
+  returned = back;
+  target = top;
+  visits += 1;
+  for (const listener of visitListeners) listener();
+};
+const subscribeVisits = (listener: () => void) => {
+  visitListeners.add(listener);
+  return () => void visitListeners.delete(listener);
+};
+export const useVisit = () => useSyncExternalStore(subscribeVisits, () => visits);
 
 const saveScroll = () => {
   if (scroller) positions.set(current, scroller.scrollTop);
@@ -45,24 +67,57 @@ export function trackHistory() {
   const replace = history.replaceState.bind(history);
   history.pushState = (state, unused, url) => {
     saveScroll();
-    popped = false;
     current += 1;
+    // 这个序号以前可能属于另一条（后退之后又点了别的），那条的标签不能算到新的这条上。
+    leftTabs.delete(current);
     push(withIndex(state, current), unused, url);
+    arrive(false);
   };
   history.replaceState = (state, unused, url) => {
-    popped = false;
+    returned = false;
+    target = undefined;
     replace(withIndex(state, current), unused, url);
   };
   // 先于 wouter 注册（它在组件挂载时才订阅），这时页面还是离开的那一页，记下的是它的位置。
   window.addEventListener("popstate", () => {
     saveScroll();
     current = indexOf(history.state) ?? 0;
-    popped = true;
+    arrive(true, positions.get(current));
   });
 }
 
-/** 现在这一页在本站历史里的序号，以及是不是后退、前进回到这里的。 */
-export const historyEntry = () => ({ index: current, returned: popped });
+/** 现在这一页在本站历史里的序号，以及是不是回到这里的（后退、前进，或者切回看过的标签）。 */
+export const historyEntry = () => ({ index: current, returned });
+
+/**
+ * 在同一页的标签之间切换，不增加历史条目。from、to 是标签的标识，在这一页里唯一；
+ * to 在这条历史里看过就回到离开时的地址和滚动位置，没看过就去 href、从它的内容开头看起（见 tabStart）。
+ * 点正在看的标签（from 等于 to）是去掉它的筛选和翻页。
+ */
+export function switchTab(nav: HTMLElement, from: string, to: string, href: string, navigate: (to: string, options: { replace: true }) => void) {
+  if (from === to) return navigate(href, { replace: true });
+  const left = leftTabs.get(current) ?? new Map<string, { url: string; top: number }>();
+  leftTabs.set(current, left);
+  left.set(from, { url: window.location.pathname + window.location.search, top: scroller?.scrollTop ?? 0 });
+  const saved = left.get(to);
+  const start = tabStart(nav);
+  navigate(saved?.url ?? href, { replace: true });
+  arrive(saved !== undefined, saved?.top ?? start);
+}
+
+/**
+ * 没看过的标签从哪里看起。标签在标题栏里的就是顶部；标签前面还有内容、自己吸顶的（详情页，前面是资料），
+ * 已经吸住时停在刚好吸住的地方，不跳回资料，还没吸住时不动。
+ */
+function tabStart(nav: HTMLElement): number {
+  const style = getComputedStyle(nav);
+  const before = nav.previousElementSibling;
+  if (!scroller || !before || style.position !== "sticky") return 0;
+  // 吸住的位置按手机顶栏完全露出来算：往回滚时它会露出来。
+  const pinnedAt = parseFloat(style.top) + (parseFloat(style.getPropertyValue("--bar-collapse")) || 0);
+  const natural = before.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top + scroller.scrollTop;
+  return Math.min(scroller.scrollTop, Math.ceil(natural - pinnedAt));
+}
 
 /** 上一条历史是本站的页面时后退，否则换到 fallback。 */
 export function goBack(fallback: string, navigate: (to: string) => void) {
@@ -71,15 +126,15 @@ export function goBack(fallback: string, navigate: (to: string) => void) {
 }
 
 /**
- * 换页后调用：后退、前进回来的页面恢复离开时的位置，其余回到顶部。
+ * 换页、换标签后调用：回来的（后退、前进，或者切回看过的标签）恢复离开时的位置，其余回到顶部（没看过的标签见 tabStart）。
  * 数据是异步加载的，回来时页面可能还不够高，所以每帧试一次，直到滚得到那里、
  * 用户自己动了、或者过了 3 秒。返回取消函数。
  */
 export function restoreScroll(el: HTMLElement): () => void {
   scroller = el;
-  // 不在这里清掉 popped：开发时 StrictMode 会把 effect 跑两遍。下一次 push、replace 自然会清。
-  const target = popped ? positions.get(current) : undefined;
-  if (!target) {
+  // 不在这里清掉 target：开发时 StrictMode 会把 effect 跑两遍。下一次 push、replace 自然会清。
+  const top = target;
+  if (!top) {
     el.scrollTo({ top: 0 });
     return () => {};
   }
@@ -90,8 +145,8 @@ export function restoreScroll(el: HTMLElement): () => void {
     for (const type of INPUT_EVENTS) el.removeEventListener(type, stop);
   };
   const attempt = () => {
-    const reachable = el.scrollHeight - el.clientHeight >= target;
-    el.scrollTop = target;
+    const reachable = el.scrollHeight - el.clientHeight >= top;
+    el.scrollTop = top;
     if (reachable || performance.now() > deadline) stop();
     else frame = requestAnimationFrame(attempt);
   };

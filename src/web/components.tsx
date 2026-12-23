@@ -1,4 +1,4 @@
-import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { Fragment, type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { FiArrowLeft, FiCheck, FiChevronLeft, FiChevronRight, FiExternalLink, FiFilter } from "react-icons/fi";
 import { LuArrowDownUp } from "react-icons/lu";
 import { Link, useLocation } from "wouter";
@@ -6,7 +6,7 @@ import type { ListSort } from "../shared/api";
 import type { RelationKind } from "../shared/snapshot";
 import { CHANGE_LABEL, type ChangeRow, type ChangeType } from "./changes";
 import { formatCount, formatWindow } from "./format";
-import { goBack } from "./history";
+import { goBack, switchTab } from "./history";
 import { ProfileBio, ProfileMarks, profileName, UserAvatar, useProfile } from "./profiles";
 import { UpdateBadge } from "./updateNotice";
 
@@ -19,14 +19,48 @@ export const collectUrl = (accountId: string) => `/users/${accountId}?collect=1`
 
 export const xUserUrl = (userId: string) => `https://x.com/i/user/${userId}`;
 
-export interface HeaderTab {
+export interface Tab {
+  /** 在这一排里唯一，记滚动位置时用它认标签。 */
+  id: string;
+  /** 第一次点进来的地址；看过的标签切回去时带着离开时的筛选和翻页。 */
   href: string;
   label: string;
   active: boolean;
+  /** 代替链接显示的内容（带菜单的标签）。 */
+  content?: ReactNode;
+}
+
+/** 同一页的一排标签。切换不增加历史条目，返回箭头回到的是来时的页面；切回看过的标签时恢复离开时的滚动位置（见 history.ts 的 switchTab）。 */
+export function Tabs({ label, tabs }: { label?: string; tabs: Tab[] }) {
+  const [, navigate] = useLocation();
+  const active = tabs.find((t) => t.active);
+  return (
+    <nav className="x-tabs" aria-label={label}>
+      {tabs.map((t) =>
+        t.content ? (
+          <Fragment key={t.id}>{t.content}</Fragment>
+        ) : (
+          <Link
+            key={t.id}
+            href={t.href}
+            className={t.active ? "is-active" : undefined}
+            aria-current={t.active ? "page" : undefined}
+            onClick={(e: MouseEvent<HTMLElement>) => {
+              // 按着 Ctrl、⌘ 等点的不会到这里（wouter 先放过），照常在新标签页打开。
+              e.preventDefault();
+              switchTab(e.currentTarget.parentElement!, active?.id ?? t.id, t.id, t.href, navigate);
+            }}
+          >
+            <span>{t.label}</span>
+          </Link>
+        ),
+      )}
+    </nav>
+  );
 }
 
 /** 内容区顶部吸顶的标题栏：不给标题时只有 tab（列表页）。可选的返回箭头（站内有上一页就后退，否则去 back 给的页面）、标题和一行补充信息，右边放操作；下面可带一排切换 tab，和标题栏一起吸顶。 */
-export function Header(props: { title?: ReactNode; subtitle?: ReactNode; back?: string; actions?: ReactNode; tabs?: HeaderTab[]; tabsLabel?: string }) {
+export function Header(props: { title?: ReactNode; subtitle?: ReactNode; back?: string; actions?: ReactNode; tabs?: Tab[]; tabsLabel?: string }) {
   const [, navigate] = useLocation();
   return (
     <header className="x-header">
@@ -45,15 +79,7 @@ export function Header(props: { title?: ReactNode; subtitle?: ReactNode; back?: 
           <UpdateBadge />
         </div>
       )}
-      {props.tabs && (
-        <nav className="x-tabs" aria-label={props.tabsLabel}>
-          {props.tabs.map((t) => (
-            <Link key={t.href} href={t.href} className={t.active ? "is-active" : undefined} aria-current={t.active ? "page" : undefined}>
-              <span>{t.label}</span>
-            </Link>
-          ))}
-        </nav>
-      )}
+      {props.tabs && <Tabs label={props.tabsLabel} tabs={props.tabs} />}
     </header>
   );
 }

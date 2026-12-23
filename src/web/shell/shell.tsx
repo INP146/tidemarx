@@ -5,7 +5,7 @@ import { RightRail } from "../aside";
 import { DataChanged, errorMessage, StartTracking, uploadSnapshot, useApi } from "../api";
 import { personUrl } from "../components";
 import { ErrorBoundary } from "../errorBoundary";
-import { restoreScroll } from "../history";
+import { restoreScroll, useVisit } from "../history";
 import { Accounts, storesPosts } from "./accountsContext";
 import { useCollapsingTopbar } from "./collapsingTopbar";
 import { ImportToast, type ImportState, readZip } from "./importArchive";
@@ -23,6 +23,7 @@ export function Shell({ onImported }: { onImported: () => void }) {
   const shell = useRef<HTMLDivElement>(null);
   const topbar = useRef<HTMLElement>(null);
   const [location, navigate] = useLocation();
+  const visit = useVisit();
   const list = accounts.status === "ok" ? accounts.data : [];
   const personId = /^\/users\/([^/]+)/.exec(location)?.[1];
   const tracked = list.find((a) => a.id === personId);
@@ -34,8 +35,8 @@ export function Shell({ onImported }: { onImported: () => void }) {
   // 还没有快照的账号（按 handle 添加、等第一次采集）没有可放进右栏的东西。
   const aside = tracked && tracked.snapshots > 0 ? tracked : undefined;
 
-  // 内容区自己滚动：换页时回到顶部，后退、前进时回到离开时的位置。
-  useEffect(() => (content.current ? restoreScroll(content.current) : undefined), [location]);
+  // 内容区自己滚动：换页时回到顶部，后退、前进和切回看过的标签时回到离开时的位置。
+  useEffect(() => (content.current ? restoreScroll(content.current) : undefined), [location, visit]);
 
   useCollapsingTopbar(content, shell, topbar);
 

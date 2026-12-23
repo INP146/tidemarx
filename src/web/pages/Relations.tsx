@@ -57,7 +57,7 @@ export function RelationsPage({ account, list }: { account: AccountSummary; list
     ),
   });
   const current = RELATION_LISTS.find((l) => l.list === list)!;
-  const tabs = RELATION_LISTS.map((l) => ({ href: `/users/${account.id}/${l.path}`, label: l.label, active: l.list === list }));
+  const tabs = RELATION_LISTS.map((l) => ({ id: l.path, href: `/users/${account.id}/${l.path}`, label: l.label, active: l.list === list }));
 
   return (
     <>

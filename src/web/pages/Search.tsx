@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import { FiSearch, FiX } from "react-icons/fi";
-import { Link } from "wouter";
 import type { PeopleSearchPage } from "../../shared/api";
 import { useApi, useStartTracking } from "../api";
-import { Empty, ErrorBox, Loading, Pager, UserCell } from "../components";
+import { Empty, ErrorBox, Loading, Pager, Tabs, UserCell } from "../components";
 import { formatCount } from "../format";
 import { offsetParam, queryChoice, queryOffset, useQuery } from "../history";
 import { Feed } from "../posts";
@@ -55,13 +54,8 @@ export function SearchPage({ hasPosts }: { hasPosts: boolean }) {
           </label>
         </div>
         {hasPosts && (
-          <nav className="x-tabs" aria-label="搜什么">
-            {TABS.map((t) => (
-              <Link key={t} href={searchUrl(q, t)} className={t === tab ? "is-active" : undefined} aria-current={t === tab ? "page" : undefined} replace>
-                <span>{TAB_LABEL[t]}</span>
-              </Link>
-            ))}
-          </nav>
+          // 搜的内容也算进标识：换了内容，另一个标签以前的翻页和位置就不作数了。
+          <Tabs label="搜什么" tabs={TABS.map((t) => ({ id: searchUrl(q, t), href: searchUrl(q, t), label: TAB_LABEL[t], active: t === tab }))} />
         )}
       </header>
       {tab === "posts" ? (

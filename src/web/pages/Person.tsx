@@ -1,12 +1,12 @@
 import { Popover } from "@base-ui/react/popover";
-import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { FiCalendar, FiChevronDown, FiExternalLink, FiInfo, FiMapPin, FiSliders, FiTrendingUp, FiUsers, FiX } from "react-icons/fi";
 import { LuDiff } from "react-icons/lu";
 import { Link } from "wouter";
 import { type EventDirection, eventDirectionSchema, type EventType, eventTypeSchema, type FeedFilter, type FollowBaseline, type FollowEvent, type HandleObservation, type PersonEventPage, type PersonSummary, type UserProfile } from "../../shared/api";
 import { useApi } from "../api";
 import { CollectPanel } from "../collect/collectPanel";
-import { collectUrl, Empty, ErrorBox, FilterGroups, type FilterOption, Header, Loading, Pager, personUrl, xUserUrl } from "../components";
+import { collectUrl, Empty, ErrorBox, FilterGroups, type FilterOption, Header, Loading, Pager, personUrl, Tabs, xUserUrl } from "../components";
 import { formatCount, formatTime, formatWindow } from "../format";
 import { offsetParam, parseSet, queryOffset, setParam, useQuery } from "../history";
 import { Feed } from "../posts";
@@ -54,17 +54,16 @@ function Person({ person, tab }: { person: PersonSummary; tab?: PersonTab }) {
 
   /** eventsTab：正在看事件时，“事件”这一格换成带筛选菜单的（由 Events 给，条数在它那里）。 */
   const renderTabs = (eventsTab?: ReactNode) => (
-    <nav className="x-tabs" aria-label="这个人的数据">
-      {(tabs.includes(active) ? tabs : [active, ...tabs]).map((t) =>
-        t === "events" && eventsTab ? (
-          <Fragment key={t}>{eventsTab}</Fragment>
-        ) : (
-          <Link key={t} href={tabUrl(t)} className={t === active ? "is-active" : undefined} aria-current={t === active ? "page" : undefined} replace>
-            <span>{TAB_LABEL[t]}</span>
-          </Link>
-        ),
-      )}
-    </nav>
+    <Tabs
+      label="这个人的数据"
+      tabs={(tabs.includes(active) ? tabs : [active, ...tabs]).map((t) => ({
+        id: t,
+        href: tabUrl(t),
+        label: TAB_LABEL[t],
+        active: t === active,
+        content: t === "events" ? eventsTab : undefined,
+      }))}
+    />
   );
 
   return (
@@ -134,7 +133,9 @@ function Person({ person, tab }: { person: PersonSummary; tab?: PersonTab }) {
       ) : (
         <>
           {renderTabs()}
-          <PersonPosts key={active} person={person} filter={active} />
+          <div className="x-person-body">
+            <PersonPosts key={active} person={person} filter={active} />
+          </div>
         </>
       )}
     </>
@@ -339,49 +340,51 @@ function Events({ person, withId, renderTabs }: { person: PersonSummary; withId?
           />
         </EventsTab>,
       )}
-      {withId && (
-        <div className="x-range-summary">
-          <div className="x-range-summary-text">
-            <strong>
-              只看和 <Mention userId={withId} /> 有关的
-            </strong>
-            {page.status === "ok" && offset === 0 && !filtered && <Standing events={page.data.items} />}
+      <div className="x-person-body">
+        {withId && (
+          <div className="x-range-summary">
+            <div className="x-range-summary-text">
+              <strong>
+                只看和 <Mention userId={withId} /> 有关的
+              </strong>
+              {page.status === "ok" && offset === 0 && !filtered && <Standing events={page.data.items} />}
+            </div>
+            <button type="button" className="x-icon-button x-filter-button" aria-label="看全部事件" title="看全部事件" onClick={() => setQuery({ with: undefined, offset: undefined })}>
+              <FiX aria-hidden />
+            </button>
           </div>
-          <button type="button" className="x-icon-button x-filter-button" aria-label="看全部事件" title="看全部事件" onClick={() => setQuery({ with: undefined, offset: undefined })}>
-            <FiX aria-hidden />
-          </button>
-        </div>
-      )}
-      {page.status === "loading" && <Loading />}
-      {page.status === "error" && <ErrorBox message={page.message} />}
-      {page.status === "ok" &&
-        (total === 0 ? (
-          <Empty>
-            {page.data.counts.all > 0 ? (
-              "没有符合条件的事件。"
-            ) : withId ? (
-              "这两个人之间没有记录。"
-            ) : account ? (
-              <>
-                还没有快照。在<Link href={collectUrl(userId)} replace>采集设置</Link>里打开自动采集，或者导入这个账号的归档，之后的关注、取关会列在这里。
-              </>
-            ) : (
-              "没有和被追踪账号有关的事件。"
-            )}
-          </Empty>
-        ) : (
-          <>
-            {!account && !withId && (
-              <div className="x-filters">
-                <span className="x-filter-count">没有追踪 Ta，只包括和被追踪账号有关的事件</span>
-              </div>
-            )}
-            {page.data.items.map((e) =>
-              e.kind === "follow" ? <FollowRow key={`${e.from}/${e.to}/${e.type}/${e.notAfter}`} event={e} userId={userId} /> : <BaselineRow key="baseline" event={e} />,
-            )}
-            <Pager offset={offset} pageSize={PAGE_SIZE} total={total} onChange={(v) => setQuery({ offset: offsetParam(v) })} />
-          </>
-        ))}
+        )}
+        {page.status === "loading" && <Loading />}
+        {page.status === "error" && <ErrorBox message={page.message} />}
+        {page.status === "ok" &&
+          (total === 0 ? (
+            <Empty>
+              {page.data.counts.all > 0 ? (
+                "没有符合条件的事件。"
+              ) : withId ? (
+                "这两个人之间没有记录。"
+              ) : account ? (
+                <>
+                  还没有快照。在<Link href={collectUrl(userId)} replace>采集设置</Link>里打开自动采集，或者导入这个账号的归档，之后的关注、取关会列在这里。
+                </>
+              ) : (
+                "没有和被追踪账号有关的事件。"
+              )}
+            </Empty>
+          ) : (
+            <>
+              {!account && !withId && (
+                <div className="x-filters">
+                  <span className="x-filter-count">没有追踪 Ta，只包括和被追踪账号有关的事件</span>
+                </div>
+              )}
+              {page.data.items.map((e) =>
+                e.kind === "follow" ? <FollowRow key={`${e.from}/${e.to}/${e.type}/${e.notAfter}`} event={e} userId={userId} /> : <BaselineRow key="baseline" event={e} />,
+              )}
+              <Pager offset={offset} pageSize={PAGE_SIZE} total={total} onChange={(v) => setQuery({ offset: offsetParam(v) })} />
+            </>
+          ))}
+      </div>
     </>
   );
 }
