@@ -2371,13 +2371,13 @@ p {
   font-weight: 700;
 }
 
-/* 点得到的范围比图标大，多出的部分用负外边距收回，不撑高这一行。 */
-.x-counts-button {
+/* 点得到的范围比图标大，多出的部分用负外边距收回，不撑高这一行（InfoPopover）。 */
+.x-info-button {
   display: inline-grid;
   place-items: center;
   width: 32px;
   height: 32px;
-  margin: -6px -8px -6px -16px;
+  margin: -6px 0;
   border-radius: 50%;
   color: var(--muted);
   font-size: 16px;
@@ -2386,17 +2386,17 @@ p {
     color 0.15s ease;
 }
 
-.x-counts-button:hover,
-.x-counts-button[data-popup-open] {
+.x-info-button:hover,
+.x-info-button[data-popup-open] {
   background: var(--hover);
   color: var(--text);
 }
 
-.x-counts-positioner {
+.x-info-positioner {
   z-index: 70;
 }
 
-.x-counts-popup {
+.x-info-popup {
   width: 300px;
   max-width: var(--available-width);
   max-height: var(--available-height);
@@ -2411,47 +2411,55 @@ p {
   transition: opacity 150ms ease-out;
 }
 
-.x-counts-popup[data-starting-style],
-.x-counts-popup[data-ending-style] {
+.x-info-popup[data-starting-style],
+.x-info-popup[data-ending-style] {
   opacity: 0;
 }
 
-.x-counts-popup table {
+.x-counts-table {
   width: 100%;
   border-collapse: collapse;
   font-size: 15px;
 }
 
-.x-counts-popup :is(th, td) {
+.x-counts-table :is(th, td) {
   padding: 4px 0;
   text-align: right;
 }
 
-.x-counts-popup th {
+.x-counts-table th {
   color: var(--muted);
   font-weight: 400;
 }
 
-.x-counts-popup thead th {
+.x-counts-table thead th {
   font-size: 13px;
 }
 
-.x-counts-popup tbody th {
+.x-counts-table tbody th {
   text-align: left;
 }
 
-.x-counts-popup tbody td {
+.x-counts-table tbody td {
   font-weight: 700;
 }
 
-.x-counts-notes {
+.x-info-notes {
   display: grid;
   gap: 4px;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.x-counts-table + .x-info-notes {
   margin-top: 8px;
   padding-top: 8px;
   border-top: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 13px;
+}
+
+.x-person-counts .x-info-button {
+  margin-inline: -16px -8px;
 }
 
 .x-person-counts a:hover {
@@ -3194,6 +3202,11 @@ p {
   flex: 1 1 200px;
   min-width: 0;
   max-width: 640px;
+}
+
+.x-setting-title {
+  display: flex;
+  align-items: center;
 }
 
 .x-setting-copy h3 {
@@ -4029,7 +4042,7 @@ p {
   .x-switch,
   .x-switch-thumb,
   .x-collect-popup,
-  .x-counts-popup,
+  .x-info-popup,
   .x-dialog,
   .x-dialog-backdrop {
     transition: none;

@@ -27,6 +27,13 @@ export function PostGroupsSetting({ accounts, overview, reload }: { accounts: Ac
     <SettingRow
       title="帖子同步分组"
       description="组里的账号轮流同步帖子，想更勤就放进周期短的分组；不在分组里的不同步。"
+      details={
+        <>
+          <p>组里的账号匀着轮流，每个账号每一轮同步一次：6 小时一轮、12 个账号，就是约每 30 分钟同步一个。</p>
+          <p>每个账号最多在一个分组里。点一个分组，选择哪些账号在里面。</p>
+          <p>周期越短、账号越多，小号发的请求越多。</p>
+        </>
+      }
       control={
         <button type="button" className="x-outline-button" onClick={() => setCreating(true)}>
           <FiPlus />

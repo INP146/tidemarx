@@ -3,6 +3,7 @@ import { Select } from "@base-ui/react/select";
 import { type ReactNode, useMemo, useState } from "react";
 import { FiAlertTriangle, FiCheck, FiChevronDown, FiX } from "react-icons/fi";
 import { CookieParseError, normalizeProxy, parseXCookies, proxySchema, type XCookies } from "../../../shared/collector";
+import { InfoPopover } from "../../components";
 
 /** 粘贴 cookie 的输入框，边输入边解析，告诉用户认出了什么、缺什么。 */
 export function CookieField({ text, onChange, parsed }: { text: string; onChange: (t: string) => void; parsed: XCookies | CookieParseError | null }) {
@@ -127,15 +128,22 @@ export function Notice({ tone, title, children }: { tone: "warn" | "danger"; tit
 }
 
 /**
- * 设置页的一项：左边名称和一句说明，右边是控件；要管理的列表放在下面（SettingList）。
+ * 设置页的一项：左边名称和一句说明，右边是控件；细节（details，一段一个 <p>）收在名称旁边的 ⓘ 里；要管理的列表放在下面（SettingList）。
  * 几项合成一组（Section），分割线只画在组之间。
  */
-export function SettingRow(props: { title: string; description: ReactNode; control?: ReactNode; children?: ReactNode }) {
+export function SettingRow(props: { title: string; description: ReactNode; details?: ReactNode; control?: ReactNode; children?: ReactNode }) {
   return (
     <div className="x-setting">
       <div className="x-setting-head">
         <div className="x-setting-copy">
-          <h3>{props.title}</h3>
+          <div className="x-setting-title">
+            <h3>{props.title}</h3>
+            {props.details && (
+              <InfoPopover label={`${props.title}的说明`} align="start">
+                <div className="x-info-notes">{props.details}</div>
+              </InfoPopover>
+            )}
+          </div>
           <p>{props.description}</p>
         </div>
         {props.control}

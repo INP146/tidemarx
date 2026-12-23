@@ -37,6 +37,12 @@ export function SettingsPage({ accounts }: { accounts: AccountSummary[] }) {
               在运行服务的机器上执行 <code>tidemarx password</code> 修改，改完所有设备都要重新登录。
             </>
           }
+          details={
+            <>
+              <p>登录 30 天不用会过期。</p>
+              <p>密码只能在服务器上改，网页上不能改。</p>
+            </>
+          }
         />
       </Section>
     </>
@@ -83,6 +89,12 @@ function TimeZoneSetting() {
           {browser !== settings.timeZone && `这个浏览器在 ${named(browser)}，和它不同。`}
         </>
       }
+      details={
+        <>
+          <p>日期范围、概览按天和周分段也按它算。</p>
+          <p>默认跟着运行服务的机器，不跟着打开页面的浏览器。</p>
+        </>
+      }
       control={<ChoiceSelect label="按哪个时区算日子" items={items} value={settings.chosenTimeZone ?? FOLLOW_SERVER} disabled={saving} onChange={(z) => void choose(z)} />}
     >
       {error && <p className="x-form-error">{error}</p>}
@@ -110,6 +122,13 @@ function SettingsBody({ accounts, overview, reload }: { accounts: AccountSummary
         <SettingRow
           title="采集账号"
           description="小号用来拉公开账号的数据；锁推账号要用它自己的登录，只拉它自己的。"
+          details={
+            <>
+              <p>小号还用来查名字和头像。</p>
+              <p>每个账号采什么、用哪个号，在“账号”列表的“···”或它的详情页里设。</p>
+              <p>cookie 只保存在采集服务里，添加后页面上不会再显示。</p>
+            </>
+          }
           control={
             <button type="button" className="x-outline-button" onClick={() => setAdding(true)} disabled={!workerUp}>
               <FiPlus />

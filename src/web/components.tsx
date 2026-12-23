@@ -1,5 +1,6 @@
+import { Popover } from "@base-ui/react/popover";
 import { Fragment, type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import { FiArrowLeft, FiCheck, FiChevronLeft, FiChevronRight, FiExternalLink, FiFilter } from "react-icons/fi";
+import { FiArrowLeft, FiCheck, FiChevronLeft, FiChevronRight, FiExternalLink, FiFilter, FiInfo } from "react-icons/fi";
 import { LuArrowDownUp } from "react-icons/lu";
 import { Link, useLocation } from "wouter";
 import type { ListSort } from "../shared/api";
@@ -94,6 +95,24 @@ export function Section(props: { title: ReactNode; aside?: ReactNode; children: 
       </header>
       {props.children}
     </section>
+  );
+}
+
+/** ⓘ 按钮，弹出一段详细说明。悬停就打开，触屏和键盘上是点开。纯文字的说明放在 x-info-notes 里，一段一个 <p>。 */
+export function InfoPopover({ label, align = "center", children }: { label: string; align?: "start" | "center"; children: ReactNode }) {
+  return (
+    <Popover.Root>
+      <Popover.Trigger className="x-info-button" aria-label={label} openOnHover delay={100} closeDelay={100}>
+        <FiInfo aria-hidden />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner className="x-info-positioner" side="bottom" align={align} sideOffset={4} collisionPadding={16}>
+          <Popover.Popup className="x-info-popup" aria-label={label}>
+            {children}
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }
 

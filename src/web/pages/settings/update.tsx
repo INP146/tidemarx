@@ -65,6 +65,7 @@ export function UpdateSetting() {
     <SettingRow
       title="版本"
       description={status ? <VersionText status={status} /> : "正在读取…"}
+      details={status?.current && <VersionDetails channel={status.channel} />}
       control={
         status?.current && (
           <button type="button" className="x-outline-button" disabled={checking || busy} onClick={() => void check()}>
@@ -90,7 +91,7 @@ export function UpdateSetting() {
   );
 }
 
-/** 现在的版本、是不是最新、什么时候查的。换更新渠道和退回旧版本的办法在 README。 */
+/** 现在的版本、是不是最新、什么时候查的。 */
 function VersionText({ status }: { status: UpdateStatus }) {
   const { current, available, checkedAt, checkError, channel } = status;
   if (current === null) return "开发环境，用 git pull 更新。";
@@ -99,6 +100,27 @@ function VersionText({ status }: { status: UpdateStatus }) {
     <>
       <strong>{versionLabel(current)}</strong>
       {latest && `，已经是最新${channel === "prerelease" ? "版本（包括预发布）" : "的正式版"}`}。每天检查一次{checkedAt && `，上次在 ${formatTime(checkedAt)}`}。
+    </>
+  );
+}
+
+function VersionDetails({ channel }: { channel: UpdateStatus["channel"] }) {
+  return (
+    <>
+      <p>
+        {channel === "prerelease" ? (
+          <>
+            现在也接收预发布版本。只要正式版时，把 config.env 里的 <code>UPDATE_CHANNEL</code> 改回 <code>stable</code>（或删掉）再重启服务。
+          </>
+        ) : (
+          <>
+            现在只提示正式版。要测预发布版本（rc），在 config.env 里设 <code>UPDATE_CHANNEL=prerelease</code> 再重启服务。
+          </>
+        )}
+      </p>
+      <p>
+        退回旧版本或装指定的版本，在服务器上用 <code>tidemarx update --version</code>。
+      </p>
     </>
   );
 }
