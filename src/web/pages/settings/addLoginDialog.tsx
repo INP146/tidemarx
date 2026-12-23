@@ -1,16 +1,19 @@
+import { Combobox } from "@base-ui/react/combobox";
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
 import { type FormEvent, useEffect, useState } from "react";
+import { FiCheck } from "react-icons/fi";
 import type { AccountSummary } from "../../../shared/api";
 import { type AddLoginBody, type CollectorLogin, handleSchema, normalizeHandle } from "../../../shared/collector";
 import { errorMessage, sendJson } from "../../api";
 import { CookieField, useCookieInput, DialogFrame, useProxyInput, ProxyField, Notice } from "./parts";
 
-type RoleChoice = "alt" | `self:${string}`;
+type RoleChoice = "alt" | "self";
 
 export function AddLoginDialog(props: { open: boolean; onOpenChange: (open: boolean) => void; candidates: AccountSummary[]; onAdded: () => void }) {
   const { text, setText, parsed, cookies } = useCookieInput();
   const [choice, setChoice] = useState<RoleChoice>("alt");
+  const [target, setTarget] = useState<AccountSummary | null>(null);
   const [handleText, setHandleText] = useState("");
   const proxyInput = useProxyInput();
   const [busy, setBusy] = useState(false);
@@ -23,10 +26,10 @@ export function AddLoginDialog(props: { open: boolean; onOpenChange: (open: bool
     setHandleText("");
     proxyInput.setText("");
     setChoice("alt");
+    setTarget(null);
     setError(null);
   }, [props.open, setText, proxyInput.setText]);
 
-  const target = choice === "alt" ? undefined : props.candidates.find((a) => a.id === choice.slice("self:".length));
   // 小号由用户说明 cookie 属于谁（twscrape 查不了，见 src/shared/collector.ts 的 addLoginBodySchema）。
   const handle = normalizeHandle(handleText);
   const handleCheck = handleSchema.safeParse(handle);
@@ -38,7 +41,9 @@ export function AddLoginDialog(props: { open: boolean; onOpenChange: (open: bool
         ? handleCheck.success
           ? { kind: "alt", username: handle, cookies, proxy }
           : null
-        : { kind: "self", accountId: choice.slice("self:".length), cookies, proxy };
+        : target
+          ? { kind: "self", accountId: target.id, cookies, proxy }
+          : null;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -63,18 +68,18 @@ export function AddLoginDialog(props: { open: boolean; onOpenChange: (open: bool
             用途
           </span>
           <RadioGroup className="x-choices" aria-labelledby="x-role-label" value={choice} onValueChange={(v) => setChoice(v as RoleChoice)}>
-            <Choice value="alt" title="小号" description="查名字和头像，拉公开账号的列表。用一个出了问题也不心疼的号。" />
-            {props.candidates.map((a) => (
-              <Choice
-                key={a.id}
-                value={`self:${a.id}`}
-                title={`采集 @${a.username} 自己的列表`}
-                description={`粘贴 @${a.username} 本人的 cookie，只拉它自己的列表。只有锁推账号需要，公开账号用小号就行。`}
-              />
-            ))}
+            <Choice value="alt" title="小号" description="查名字和头像，拉公开账号的列表和帖子。用一个出了问题也不心疼的号。" />
+            {props.candidates.length > 0 && <Choice value="self" title="被追踪账号自己的登录" description="只拉它自己的列表和帖子。只有锁推账号需要，公开账号用小号就行。" />}
           </RadioGroup>
         </div>
-        {target && (
+        {choice === "self" && (
+          <div className="x-field">
+            <label htmlFor="x-self-input">哪个账号</label>
+            <AccountPicker accounts={props.candidates} value={target} onChange={setTarget} />
+            <span className="x-field-hint muted">下面粘贴的要是这个账号本人的 cookie。已经添加过登录的不在这里。</span>
+          </div>
+        )}
+        {choice === "self" && target && (
           <Notice tone="warn" title={`@${target.username} 会经过非官方接口`}>
             twscrape 发出的请求和网页版一样，但仍然有被限制的风险。添加后自动采集还是关着的，要在“账号”里单独打开。
           </Notice>
@@ -106,6 +111,50 @@ export function AddLoginDialog(props: { open: boolean; onOpenChange: (open: bool
         </div>
       </form>
     </DialogFrame>
+  );
+}
+
+/** 一次最多列几个，再多就靠输入来找。 */
+const PICKER_LIMIT = 50;
+
+const matches = (a: AccountSummary, query: string) => `@${a.username} ${a.displayName}`.toLowerCase().includes(query.trim().toLowerCase());
+
+/** 从被追踪的账号里选一个，按名字或 handle 找：可能有几百个，不能全摊开。 */
+function AccountPicker({ accounts, value, onChange }: { accounts: AccountSummary[]; value: AccountSummary | null; onChange: (a: AccountSummary | null) => void }) {
+  return (
+    <Combobox.Root<AccountSummary>
+      items={accounts}
+      value={value}
+      onValueChange={onChange}
+      itemToStringLabel={(a) => `@${a.username}`}
+      isItemEqualToValue={(a, b) => a.id === b.id}
+      filter={matches}
+      limit={PICKER_LIMIT}
+      autoHighlight
+    >
+      <Combobox.Input id="x-self-input" className="x-input" placeholder="按名字或 handle 找" spellCheck={false} autoCapitalize="off" />
+      <Combobox.Portal>
+        <Combobox.Positioner className="x-overview-select-positioner" align="start" sideOffset={6}>
+          <Combobox.Popup className="x-overview-select-popup x-account-picker">
+            <Combobox.Empty>
+              <p className="x-account-picker-empty muted">没有匹配的账号。</p>
+            </Combobox.Empty>
+            <Combobox.List className="x-overview-select-list">
+              {(a: AccountSummary) => (
+                <Combobox.Item key={a.id} value={a} className="x-overview-select-item">
+                  <span className="x-account-picker-name">
+                    {a.displayName || a.username} <span className="muted">@{a.username}</span>
+                  </span>
+                  <Combobox.ItemIndicator className="x-overview-select-indicator">
+                    <FiCheck aria-hidden />
+                  </Combobox.ItemIndicator>
+                </Combobox.Item>
+              )}
+            </Combobox.List>
+          </Combobox.Popup>
+        </Combobox.Positioner>
+      </Combobox.Portal>
+    </Combobox.Root>
   );
 }
 
