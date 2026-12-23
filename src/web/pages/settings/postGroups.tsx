@@ -15,34 +15,32 @@ import {
 } from "../../../shared/collector";
 import { sendJson } from "../../api";
 import { useAction } from "../../collect/schedule";
-import { Checkbox, Empty, Section } from "../../components";
+import { Checkbox, Empty } from "../../components";
 import { formatCount } from "../../format";
-import { ChoiceSelect, DialogFrame, Notice } from "./parts";
+import { ChoiceSelect, DialogFrame, Notice, SettingList, SettingRow } from "./parts";
 
 /** 帖子的同步分组：组里的账号轮流同步，这里设多久一轮、哪些账号在哪一组。见 docs/posts.md「同步分组」。 */
-export function PostGroupsSection({ accounts, overview, reload }: { accounts: AccountSummary[]; overview: CollectorOverview; reload: () => void }) {
+export function PostGroupsSetting({ accounts, overview, reload }: { accounts: AccountSummary[]; overview: CollectorOverview; reload: () => void }) {
   const [creating, setCreating] = useState(false);
   const tracked = accounts.filter((a) => a.stoppedAt === null);
   return (
-    <Section
+    <SettingRow
       title="帖子同步分组"
-      aside={
+      description="组里的账号轮流同步帖子，想更勤就放进周期短的分组；不在分组里的不同步。"
+      control={
         <button type="button" className="x-outline-button" onClick={() => setCreating(true)}>
           <FiPlus />
           新建
         </button>
       }
     >
-      <p className="x-settings-intro">
-        组里的账号匀着轮流同步帖子，每个账号每一轮同步一次。想让一些账号更勤，就新建一个周期短的分组，把它们放进去。每个账号最多在一个分组里，不在分组里的不同步。
-      </p>
-      <div className="x-logins">
+      <SettingList>
         {overview.postGroups.map((g) => (
           <GroupRow key={g.id} group={g} accounts={tracked} overview={overview} reload={reload} />
         ))}
-      </div>
+      </SettingList>
       <GroupDialog open={creating} onOpenChange={setCreating} reload={reload} />
-    </Section>
+    </SettingRow>
   );
 }
 
@@ -51,19 +49,16 @@ function GroupRow({ group, accounts, overview, reload }: { group: PostGroup; acc
   const toggle = (which: NonNullable<typeof dialog>) => (open: boolean) => setDialog(open ? which : null);
   return (
     <div className="x-group-row">
-      <div className="x-login-copy">
+      <button type="button" className="x-group-open" title="选择账号" onClick={() => setDialog("accounts")}>
         <strong>{group.name}</strong>
-        <div className="muted num">
+        <span className="muted num">
           {group.intervalHours} 小时一轮 · {formatCount(group.accounts)} 个账号
           {group.accounts > 1 && `，约每 ${gapText(group)}同步一个`}
-        </div>
-        {group.neverSynced > 0 && <div className="muted num">{formatCount(group.neverSynced)} 个等着第一次同步</div>}
+        </span>
+        {group.neverSynced > 0 && <span className="muted num">{formatCount(group.neverSynced)} 个等着第一次同步</span>}
         {group.overdueHours !== null && (
-          <div className="x-text-danger num">忙不过来：最久的已经 {formatCount(group.overdueHours)} 小时没同步。可以加长周期，或者减少账号；服务刚停过一阵的话，等它轮完就好。</div>
+          <span className="x-text-danger num">忙不过来：最久的已经 {formatCount(group.overdueHours)} 小时没同步。可以加长周期，或者减少账号；服务刚停过一阵的话，等它轮完就好。</span>
         )}
-      </div>
-      <button type="button" className="x-outline-button" onClick={() => setDialog("accounts")}>
-        选择账号
       </button>
       <Menu.Root>
         <Menu.Trigger className="x-icon-button" aria-label={`分组“${group.name}”的操作`}>
@@ -72,6 +67,9 @@ function GroupRow({ group, accounts, overview, reload }: { group: PostGroup; acc
         <Menu.Portal>
           <Menu.Positioner className="x-overview-select-positioner" align="end" sideOffset={4}>
             <Menu.Popup className="x-overview-select-popup x-overview-select-list">
+              <Menu.Item className="x-overview-select-item" onClick={() => setDialog("accounts")}>
+                选择账号
+              </Menu.Item>
               <Menu.Item className="x-overview-select-item" onClick={() => setDialog("edit")}>
                 修改名字和周期
               </Menu.Item>
@@ -130,7 +128,7 @@ function GroupDialog({ group, open, onOpenChange, reload }: { group?: PostGroup;
         <div className="x-field">
           <span className="x-field-label">周期</span>
           <ChoiceSelect label="周期" items={INTERVAL_ITEMS} value={intervalHours} disabled={busy} onChange={setIntervalHours} />
-          <span className="x-field-hint muted">组里每个账号多久同步一次。越短，小号发的请求越多。</span>
+          <span className="x-field-hint muted">组里的账号匀着轮流，每个账号每一轮同步一次。越短，小号发的请求越多。</span>
         </div>
         {error && <p className="x-form-error">{error}</p>}
         <div className="x-dialog-actions">

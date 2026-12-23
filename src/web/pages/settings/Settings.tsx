@@ -2,15 +2,15 @@ import { useState } from "react";
 import { FiPlus } from "react-icons/fi";
 import type { AccountSummary, SiteSettings, TimeZoneBody } from "../../../shared/api";
 import type { CollectorOverview } from "../../../shared/collector";
-import { errorMessage, logout, sendJson, useApi, useDataChanged, useSettings } from "../../api";
+import { errorMessage, sendJson, useApi, useDataChanged, useSettings } from "../../api";
 import { browserTimeZone, timeZoneLabel } from "../../timeZone";
 import { Empty, ErrorBox, Header, Loading, Section } from "../../components";
 import { LoginRow } from "./logins";
 import { AddLoginDialog } from "./addLoginDialog";
-import { MediaSection } from "./mediaStorage";
-import { ChoiceSelect, Notice } from "./parts";
-import { PostGroupsSection } from "./postGroups";
-import { UpdateSection } from "./update";
+import { MediaSetting } from "./mediaStorage";
+import { ChoiceSelect, Notice, SettingList, SettingRow } from "./parts";
+import { PostGroupsSetting } from "./postGroups";
+import { UpdateSetting } from "./update";
 
 /** 设置页：全站的设置。每个账号采什么、关注多久一次在它自己的采集设置里（src/web/collect/）。 */
 export function SettingsPage({ accounts }: { accounts: AccountSummary[] }) {
@@ -24,10 +24,21 @@ export function SettingsPage({ accounts }: { accounts: AccountSummary[] }) {
       {overview.status === "loading" && <Loading />}
       {overview.status === "error" && <ErrorBox message={overview.message} />}
       {overview.status === "ok" && <SettingsBody accounts={accounts} overview={overview.data} reload={reload} />}
-      <MediaSection />
-      <TimeZoneSection />
-      <UpdateSection />
-      <LoginSection />
+      <Section title="通用">
+        <TimeZoneSetting />
+        <MediaSetting />
+      </Section>
+      <Section title="系统">
+        <UpdateSetting />
+        <SettingRow
+          title="登录密码"
+          description={
+            <>
+              在运行服务的机器上执行 <code>tidemarx password</code> 修改，改完所有设备都要重新登录。
+            </>
+          }
+        />
+      </Section>
     </>
   );
 }
@@ -39,7 +50,7 @@ const FOLLOW_SERVER = "";
  * 按哪个时区算日子：日期和时间的显示、日期范围、概览按天和周分段都用它，在哪个时区打开页面都一样。
  * 默认跟着服务器的时区。见 docs/architecture.md「时区」。
  */
-function TimeZoneSection() {
+function TimeZoneSetting() {
   const { settings, update } = useSettings();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,36 +75,18 @@ function TimeZoneSection() {
     }
   };
   return (
-    <Section
+    <SettingRow
       title="时区"
-      aside={<ChoiceSelect label="按哪个时区算日子" items={items} value={settings.chosenTimeZone ?? FOLLOW_SERVER} disabled={saving} onChange={(z) => void choose(z)} />}
-    >
-      <p className="x-settings-intro">
-        日期和时间的显示、日期范围、概览按天和周分段，都按这个时区算，在哪里打开页面都一样。默认跟着运行服务的机器。
-        {browser !== settings.timeZone && `这个浏览器在 ${named(browser)}，和它不同，页面上的时间都是${timeZoneLabel(settings.timeZone)}。`}
-      </p>
-      {error && <p className="x-form-error">{error}</p>}
-    </Section>
-  );
-}
-
-/** 退出登录。密码只能在服务器上用 tidemarx password 改（改了以后所有设备都要重新登录）。 */
-function LoginSection() {
-  const [error, setError] = useState<string | null>(null);
-  return (
-    <Section
-      title="登录"
-      aside={
-        <button type="button" className="x-outline-button" onClick={() => logout().catch((e: unknown) => setError(errorMessage(e)))}>
-          退出登录
-        </button>
+      description={
+        <>
+          页面上的日期和时间都按它算，在哪里打开都一样。
+          {browser !== settings.timeZone && `这个浏览器在 ${named(browser)}，和它不同。`}
+        </>
       }
+      control={<ChoiceSelect label="按哪个时区算日子" items={items} value={settings.chosenTimeZone ?? FOLLOW_SERVER} disabled={saving} onChange={(z) => void choose(z)} />}
     >
-      <p className="x-settings-intro">
-        登录 30 天不用会过期。要改密码，在运行服务的机器上执行 <code>tidemarx password</code>，改完所有设备都要重新登录。
-      </p>
       {error && <p className="x-form-error">{error}</p>}
-    </Section>
+    </SettingRow>
   );
 }
 
@@ -113,32 +106,29 @@ function SettingsBody({ accounts, overview, reload }: { accounts: AccountSummary
         </Notice>
       )}
 
-      <Section
-        title="采集账号"
-        aside={
-          <button type="button" className="x-outline-button" onClick={() => setAdding(true)} disabled={!workerUp}>
-            <FiPlus />
-            添加
-          </button>
-        }
-      >
-        <p className="x-settings-intro">
-          小号用来查名字和头像，以及拉公开账号的列表和帖子；被追踪账号自己的登录只用来拉它自己的（锁推账号需要）。每个账号采什么，在“账号”列表的“···”或它的详情页里设。cookie 只保存在采集服务里，添加后页面上不会再显示。
-        </p>
-        {!workerUp ? (
-          <Empty>采集服务没有运行，看不到采集账号。</Empty>
-        ) : overview.logins.length === 0 ? (
-          <Empty>还没有采集账号。</Empty>
-        ) : (
-          <div className="x-logins">
-            {overview.logins.map((l) => (
-              <LoginRow key={l.userId} login={l} accounts={accounts} autoCollect={overview.autoCollect} workerUp={workerUp} reload={reload} />
-            ))}
-          </div>
-        )}
+      <Section title="采集">
+        <SettingRow
+          title="采集账号"
+          description="小号用来拉公开账号的数据；锁推账号要用它自己的登录，只拉它自己的。"
+          control={
+            <button type="button" className="x-outline-button" onClick={() => setAdding(true)} disabled={!workerUp}>
+              <FiPlus />
+              添加
+            </button>
+          }
+        >
+          <SettingList>
+            {!workerUp ? (
+              <Empty>采集服务没有运行，看不到采集账号。</Empty>
+            ) : overview.logins.length === 0 ? (
+              <Empty>还没有采集账号。</Empty>
+            ) : (
+              overview.logins.map((l) => <LoginRow key={l.userId} login={l} accounts={accounts} autoCollect={overview.autoCollect} workerUp={workerUp} reload={reload} />)
+            )}
+          </SettingList>
+        </SettingRow>
+        <PostGroupsSetting accounts={accounts} overview={overview} reload={dataChanged} />
       </Section>
-
-      <PostGroupsSection accounts={accounts} overview={overview} reload={dataChanged} />
 
       <AddLoginDialog
         open={adding}

@@ -26,6 +26,7 @@ export function CookieField({ text, onChange, parsed }: { text: string; onChange
           <FiCheck aria-hidden /> 认出了 auth_token 和 ct0，只上传这两项
         </span>
       ) : null}
+      <span className="x-field-hint muted">只保存在采集服务里，之后页面上不会再显示。</span>
       <details className="x-help">
         <summary>怎么拿到 cookie</summary>
         <ol>
@@ -123,6 +124,30 @@ export function Notice({ tone, title, children }: { tone: "warn" | "danger"; tit
       </div>
     </div>
   );
+}
+
+/**
+ * 设置页的一项：左边名称和一句说明，右边是控件；要管理的列表放在下面（SettingList）。
+ * 几项合成一组（Section），分割线只画在组之间。
+ */
+export function SettingRow(props: { title: string; description: ReactNode; control?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="x-setting">
+      <div className="x-setting-head">
+        <div className="x-setting-copy">
+          <h3>{props.title}</h3>
+          <p>{props.description}</p>
+        </div>
+        {props.control}
+      </div>
+      {props.children}
+    </div>
+  );
+}
+
+/** 一项设置下面的列表，框起来，和同级的设置项区分开。 */
+export function SettingList({ children }: { children: ReactNode }) {
+  return <div className="x-setting-list">{children}</div>;
 }
 
 /** 下拉选择（采集设置的用哪个号、间隔、浮动，设置页的时区）。 */

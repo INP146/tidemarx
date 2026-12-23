@@ -3176,11 +3176,46 @@ p {
   color: var(--danger);
 }
 
-.x-settings-intro {
+/* 设置页的一项（src/web/pages/settings/parts.tsx）。组内靠间距区分，分割线只在组之间。 */
+.x-setting {
+  padding-bottom: 20px;
+}
+
+.x-setting-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 4px var(--content-gutter);
+}
+
+.x-setting-copy {
+  flex: 1 1 200px;
+  min-width: 0;
   max-width: 640px;
-  padding: 0 var(--content-gutter) 12px;
+}
+
+.x-setting-copy h3 {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 20px;
+}
+
+.x-setting-copy p {
   color: var(--muted);
   font-size: 14px;
+}
+
+.x-setting-list {
+  margin: 8px var(--content-gutter) 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.x-setting > .x-form-error {
+  padding-block: 4px 0;
 }
 
 .x-notice {
@@ -3615,17 +3650,13 @@ p {
   translate: 16px 0;
 }
 
-/* 采集账号列表：和自动采集一样，一个账号一行，用途、状态、代理和最近使用排在名字下面。 */
-.x-logins {
-  border-top: 1px solid var(--line);
-}
-
+/* 采集账号列表：一个账号一行，用途、状态、代理和最近使用排在名字下面。 */
 .x-login-row {
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr) 36px;
   align-items: start;
   gap: 12px;
-  padding: 12px var(--content-gutter);
+  padding: 12px 16px;
   border-bottom: 1px solid var(--line);
   font-size: 14px;
   transition: background 0.15s ease;
@@ -3711,19 +3742,36 @@ p {
   color: #fff;
 }
 
-/* 帖子同步分组：一组一行，和采集账号的列表同样的间距。 */
+/* 帖子同步分组：一组一行，点整行选择账号，右边是菜单。 */
 .x-group-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 36px;
+  grid-template-columns: minmax(0, 1fr) 36px;
   align-items: center;
   gap: 12px;
-  padding: 12px var(--content-gutter);
+  padding-right: 16px;
   border-bottom: 1px solid var(--line);
   font-size: 14px;
+  transition: background 0.15s ease;
 }
 
 .x-group-row:last-child {
   border-bottom: 0;
+}
+
+.x-group-row:hover {
+  background: var(--hover);
+}
+
+.x-group-open {
+  display: grid;
+  gap: 2px;
+  padding: 12px 0 12px 16px;
+  text-align: left;
+}
+
+.x-group-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .x-group-row strong {
