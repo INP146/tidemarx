@@ -186,7 +186,7 @@ describe("cookie in production", () => {
       ["http://localhost/auth/login", { "x-forwarded-proto": "https" }],
     ] as const) {
       const setCookie = await loginVia(url, headers);
-      expect(setCookie).toMatch(/^__Host-xf_session=/);
+      expect(setCookie).toMatch(/^__Host-tidemarx_session=/);
       expect(setCookie).toMatch(/Secure/);
       expect(setCookie).toMatch(/Path=\//);
       expect(setCookie).not.toMatch(/Domain=/);
@@ -196,7 +196,7 @@ describe("cookie in production", () => {
   it("is a plain cookie when opened directly on this machine over http", async () => {
     for (const url of ["http://127.0.0.1:8787/auth/login", "http://localhost:8787/auth/login", "http://[::1]:8787/auth/login"]) {
       const setCookie = await loginVia(url);
-      expect(setCookie).toMatch(/^xf_session=/);
+      expect(setCookie).toMatch(/^tidemarx_session=/);
       expect(setCookie).not.toMatch(/Secure/);
     }
   });
@@ -207,6 +207,6 @@ describe("cookie in production", () => {
     const worker = new FakeWorker();
     const prodApi = createApi(db, createCollector(db, worker), createProfiles(db, worker), secure);
     const res = await prodApi.request("http://192.168.1.20:8787/auth/login", { method: "POST", headers: sameOrigin, body: JSON.stringify({ password: "hunter2hunter2" }) });
-    expect(res.headers.get("set-cookie")).toMatch(/^__Host-xf_session=.*Secure/);
+    expect(res.headers.get("set-cookie")).toMatch(/^__Host-tidemarx_session=.*Secure/);
   });
 });

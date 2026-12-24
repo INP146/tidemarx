@@ -67,8 +67,8 @@ export interface AuthOptions {
   now?: () => Date;
 }
 
-const PLAIN_COOKIE = "xf_session";
-const SECURE_COOKIE = "__Host-xf_session";
+const PLAIN_COOKIE = "tidemarx_session";
+const SECURE_COOKIE = "__Host-tidemarx_session";
 
 /**
  * 请求是不是在本机直接用 http 打开的。Host 头由浏览器按地址栏填，Cloudflare Tunnel 和常见的反向代理会保留公网域名，
