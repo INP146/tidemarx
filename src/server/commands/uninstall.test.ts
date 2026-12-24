@@ -14,7 +14,7 @@ let serviceState: { installed: boolean; uninstalled: number };
 
 /** 一个装好的家目录：代码、运行时、数据、日志、配置，以及 ~/.local/bin 里的链接。 */
 beforeEach(() => {
-  user = fs.mkdtempSync(path.join(os.tmpdir(), "xf-un-"));
+  user = fs.mkdtempSync(path.join(os.tmpdir(), "tidemarx-un-"));
   paths = homePaths(path.join(user, ".tidemarx"));
   for (const d of ["versions/1.0.0", "bin", "tools/node", "cache", "run", "data/worker", "logs"]) fs.mkdirSync(path.join(paths.home, d), { recursive: true });
   fs.symlinkSync("versions/1.0.0", path.join(paths.home, "current"));

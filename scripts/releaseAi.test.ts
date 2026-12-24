@@ -8,7 +8,7 @@ import { TODO } from "./releaseNotes";
 
 let root: string;
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "xf-release-ai-"));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "tidemarx-release-ai-"));
 });
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 

@@ -25,7 +25,7 @@ it("packs the same content into identical bytes regardless of order", () => {
 });
 
 it("puts everything under one top directory with normalized entries", () => {
-  const archive = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "xf-rel-")), "a.tar.gz");
+  const archive = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "tidemarx-rel-")), "a.tar.gz");
   tmp.push(path.dirname(archive));
   fs.writeFileSync(archive, packReproducible(files.slice(0, 2), "tidemarx-1.0.0", when));
   const entries: { path: string; type: string; mode: number; mtime: number | undefined; uid: number | undefined }[] = [];
@@ -50,8 +50,8 @@ it("reads the GitHub repository from package.json", () => {
 
 it("fills the version and repository into the installer", () => {
   const filled = fillInstaller(fs.readFileSync(path.join(import.meta.dirname, "install.sh"), "utf8"), "1.2.3", "someone/tidemarx");
-  expect(filled).toContain('XF_VERSION="1.2.3"');
-  expect(filled).toContain('XF_REPOSITORY="someone/tidemarx"');
+  expect(filled).toContain('TIDEMARX_VERSION="1.2.3"');
+  expect(filled).toContain('TIDEMARX_REPOSITORY="someone/tidemarx"');
   expect(() => fillInstaller("#!/bin/sh\n", "1.2.3", "someone/tidemarx")).toThrow(/找不到/);
 });
 
@@ -73,7 +73,7 @@ it("parses the release commands", () => {
  * version 不是 0.0.0 时，迁移链按“已经发布过 version、开启了 next”布置好（冻结的表结构、夹具、步骤），和 post-release 之后一样。
  */
 function repo(version = "0.0.0") {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "xf-release-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tidemarx-release-"));
   tmp.push(root);
   const git = (...args: string[]) => {
     const r = spawnSync("git", args, { cwd: root, encoding: "utf8" });

@@ -22,8 +22,8 @@
 set -eu
 umask 077
 
-XF_VERSION="@VERSION@"
-XF_REPOSITORY="@REPOSITORY@"
+TIDEMARX_VERSION="@VERSION@"
+TIDEMARX_REPOSITORY="@REPOSITORY@"
 
 # ---- 输出 ----
 is_tty=0
@@ -93,7 +93,7 @@ step() {
     die "${_label}失败"
 }
 
-version="$XF_VERSION"
+version="$TIDEMARX_VERSION"
 from_file=""
 link=1
 run_setup=1
@@ -191,7 +191,7 @@ say ""
 if [ -n "$from_file" ]; then
     step "复制本地的发布物 $name" cp "$from_file" "$(dirname "$from_file")/SHA256SUMS" "$tmp/"
 else
-    base="https://github.com/$XF_REPOSITORY/releases/download/v$version"
+    base="https://github.com/$TIDEMARX_REPOSITORY/releases/download/v$version"
     download() { fetch "$base/$name" "$tmp/$name" && fetch "$base/SHA256SUMS" "$tmp/SHA256SUMS"; }
     step "下载发布物 $name" download
 fi

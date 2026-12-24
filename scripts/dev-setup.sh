@@ -26,7 +26,7 @@ for d in "$RT_TOOLS"/node-v* "$RT_TOOLS"/uv-*; do
     esac
 done
 
-XF_DEV_ROOT="$ROOT"
+TIDEMARX_DEV_ROOT="$ROOT"
 . "$ROOT/scripts/dev-env.sh"
 cd "$ROOT"
 

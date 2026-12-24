@@ -10,7 +10,7 @@ it("has no release info in a development checkout", () => {
 });
 
 it("reads release.json written by the release build", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "xf-ri-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tidemarx-ri-"));
   try {
     const file = path.join(dir, "release.json");
     fs.writeFileSync(file, JSON.stringify({ version: "1.2.3", commit: "abc", repository: "someone/tidemarx" }));

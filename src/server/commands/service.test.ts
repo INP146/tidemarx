@@ -7,7 +7,7 @@ import { renderLaunchdPlist, renderSystemdUnit, type Run, service, serviceManage
 
 let dir: string;
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), "xf-svc-"));
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), "tidemarx-svc-"));
 });
 afterEach(() => {
   fs.rmSync(dir, { recursive: true, force: true });

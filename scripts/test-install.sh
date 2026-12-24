@@ -35,14 +35,14 @@ for arg in "$@"; do
     esac
 done
 
-WORK="${XF_TEST_DIR:-${ROOT}/.local/try/test-install}"
-PORT="${XF_TEST_PORT:-18787}"
+WORK="${TIDEMARX_TEST_DIR:-${ROOT}/.local/try/test-install}"
+PORT="${TIDEMARX_TEST_PORT:-18787}"
 if [ "${service}" = 1 ]; then
     H="${HOME}"
 else
     H="${WORK}/home"
 fi
-XH="${H}/.tidemarx"
+TH="${H}/.tidemarx"
 URL="http://127.0.0.1:${PORT}"
 
 step() { printf '\n== %s\n' "$*"; }
@@ -58,7 +58,7 @@ u() {
         ${DBUS_SESSION_BUS_ADDRESS:+DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS}"} \
         "$@"
 }
-xf() { u "${XH}/bin/tidemarx" "$@"; }
+tidemarx() { u "${TH}/bin/tidemarx" "$@"; }
 
 
 server_pid=""
@@ -75,7 +75,7 @@ wait_status() {
     _i=0
     while :; do
         _rc=0
-        xf status >"${WORK}/status.txt" 2>&1 || _rc=$?
+        tidemarx status >"${WORK}/status.txt" 2>&1 || _rc=$?
         [ "${_rc}" = "${_want}" ] && grep -Eq "采集服务就绪|没有运行" "${WORK}/status.txt" && return 0
         _i=$((_i + 1))
         [ "${_i}" -lt 120 ] || {
@@ -95,7 +95,7 @@ check_web() {
 start_foreground() {
     # 要拿到服务本身的 PID：子 shell 直接 exec env，env 再 exec 启动器（启动器也 exec node），PID 一路不变。
     # 把 u 放到后台的话，$! 是子 shell 的 PID，杀掉它服务还在（这样失败过一次）。
-    (exec env -i HOME="${H}" PATH=/usr/bin:/bin:/usr/sbin:/sbin LANG="${LANG:-C.UTF-8}" "${XH}/bin/tidemarx" start) >>"${WORK}/server.log" 2>&1 &
+    (exec env -i HOME="${H}" PATH=/usr/bin:/bin:/usr/sbin:/sbin LANG="${LANG:-C.UTF-8}" "${TH}/bin/tidemarx" start) >>"${WORK}/server.log" 2>&1 &
     server_pid=$!
     wait_status 0
 }
@@ -109,7 +109,7 @@ stop_foreground() {
 
 rm -rf "${WORK}"
 mkdir -p "${WORK}"
-[ "${service}" = 0 ] || [ ! -e "${XH}" ] || fail "${XH} 已经存在。--service 用真实的 HOME，只在一次性机器上跑。"
+[ "${service}" = 0 ] || [ ! -e "${TH}" ] || fail "${TH} 已经存在。--service 用真实的 HOME，只在一次性机器上跑。"
 
 # ---- 构建 A 和 B ----
 version_a="$(node -p 'require(process.argv[1]).version' "${ROOT}/package.json")"
@@ -134,9 +134,9 @@ pkg_backup=""
 mkdir -p "${WORK}/b" && cp "${ROOT}"/dist/release/* "${WORK}/b/"
 
 if [ "${seed}" = 1 ]; then
-    mkdir -p "${XH}/tools"
+    mkdir -p "${TH}/tools"
     for d in "${ROOT}"/.dev/tools/node-v* "${ROOT}"/.dev/tools/uv-* "${ROOT}/.dev/tools/python"; do
-        cp -R "${d}" "${XH}/tools/"
+        cp -R "${d}" "${TH}/tools/"
     done
 fi
 
@@ -144,21 +144,21 @@ fi
 step "安装 ${version_a}"
 # --no-setup：在开发者的终端里跑时，第一次安装会接着进入交互的 tidemarx setup，这里不要。
 u sh "${WORK}/a/install.sh" --from-file "${WORK}/a/tidemarx-${version_a}.tar.gz" --no-setup || fail "安装 ${version_a} 失败"
-[ "$(readlink "${XH}/current")" = "versions/${version_a}" ] || fail "current 没有指向 versions/${version_a}"
-[ "$(readlink "${H}/.local/bin/tidemarx")" = "${XH}/bin/tidemarx" ] || fail "~/.local/bin/tidemarx 没有链接到家目录里的命令"
+[ "$(readlink "${TH}/current")" = "versions/${version_a}" ] || fail "current 没有指向 versions/${version_a}"
+[ "$(readlink "${H}/.local/bin/tidemarx")" = "${TH}/bin/tidemarx" ] || fail "~/.local/bin/tidemarx 没有链接到家目录里的命令"
 # 新开的终端（非登录）和 SSH 登录的 shell 都要能找到命令。
 for flags in -ic -lic; do
     u bash "${flags}" 'command -v tidemarx' 2>/dev/null </dev/null | grep -qxF "${H}/.local/bin/tidemarx" || fail "bash ${flags} 里找不到 tidemarx 命令（PATH 没写好）"
 done
 rc=0
-xf status >/dev/null || rc=$?
+tidemarx status >/dev/null || rc=$?
 [ "${rc}" = 3 ] || fail "刚装好时 status 的退出码应为 3（没运行），实际 ${rc}"
 
 step "设置密码，写 config.env（端口 ${PORT}），启动"
-echo "pass-for-install-test" | xf password || fail "password 失败"
-printf 'PORT=%s\n' "${PORT}" >"${XH}/config.env"
+echo "pass-for-install-test" | tidemarx password || fail "password 失败"
+printf 'PORT=%s\n' "${PORT}" >"${TH}/config.env"
 if [ "${service}" = 1 ]; then
-    xf service install || fail "service install 失败"
+    tidemarx service install || fail "service install 失败"
     wait_status 0
 else
     start_foreground
@@ -169,8 +169,8 @@ check_web
 # ---- 更新到 B ----
 step "更新到 ${version_b}"
 u sh "${WORK}/b/install.sh" --from-file "${WORK}/b/tidemarx-${version_b}.tar.gz" || fail "更新到 ${version_b} 失败"
-[ "$(readlink "${XH}/current")" = "versions/${version_b}" ] || fail "current 没有换到 versions/${version_b}"
-[ -d "${XH}/versions/${version_a}" ] || fail "上一个版本 ${version_a} 应该留着（回退用、服务可能还在用）"
+[ "$(readlink "${TH}/current")" = "versions/${version_b}" ] || fail "current 没有换到 versions/${version_b}"
+[ -d "${TH}/versions/${version_a}" ] || fail "上一个版本 ${version_a} 应该留着（回退用、服务可能还在用）"
 if [ "${service}" = 1 ]; then
     # 安装脚本应该已经重启了后台服务
     wait_status 0
@@ -179,7 +179,7 @@ if [ "${service}" = 1 ]; then
         fail "后台服务没有在更新后用上 ${version_b}"
     fi
 else
-    xf status >"${WORK}/status.txt" || true
+    tidemarx status >"${WORK}/status.txt" || true
     grep -q "正在运行的是 ${version_a}，重启后才用上 ${version_b}" "${WORK}/status.txt" || fail "status 没有说明前台服务还在用 ${version_a}"
     stop_foreground
     start_foreground
@@ -196,17 +196,17 @@ if [ "${service}" = 1 ]; then
         cat "${WORK}/no-restart.txt" >&2
         fail "--no-restart 安装 ${version_a} 失败"
     }
-    [ "$(readlink "${XH}/current")" = "versions/${version_a}" ] || fail "--no-restart 没有切换 current"
-    xf status >"${WORK}/status.txt" || true
+    [ "$(readlink "${TH}/current")" = "versions/${version_a}" ] || fail "--no-restart 没有切换 current"
+    tidemarx status >"${WORK}/status.txt" || true
     grep -q "正在运行的是 ${version_b}，重启后才用上 ${version_a}" "${WORK}/status.txt" || {
         cat "${WORK}/status.txt" >&2
         fail "--no-restart 不该重启后台服务"
     }
-    pkill -9 -f "${XH}/current/dist/server/cli.js start" || fail "找不到后台服务的进程"
+    pkill -9 -f "${TH}/current/dist/server/cli.js start" || fail "找不到后台服务的进程"
     _i=0
     while :; do
         _rc=0
-        xf status >"${WORK}/status.txt" 2>&1 || _rc=$?
+        tidemarx status >"${WORK}/status.txt" 2>&1 || _rc=$?
         if [ "${_rc}" = 0 ] && grep -Eq "^版本 +${version_a}\$" "${WORK}/status.txt" && ! grep -q "正在运行的是" "${WORK}/status.txt" && grep -q "采集服务就绪" "${WORK}/status.txt"; then
             break
         fi
@@ -223,28 +223,28 @@ fi
 # ---- 停止、卸载、重新安装、彻底删除 ----
 if [ "${service}" = 1 ]; then
     step "停止、再启动后台服务"
-    xf service stop || fail "service stop 失败"
+    tidemarx service stop || fail "service stop 失败"
     wait_status 3
-    xf status | grep -Eq "^后台服务 +已安装" || fail "service stop 不该卸掉后台服务"
-    xf service start || fail "service start 失败"
+    tidemarx status | grep -Eq "^后台服务 +已安装" || fail "service stop 不该卸掉后台服务"
+    tidemarx service start || fail "service start 失败"
     wait_status 0
     check_web
 fi
 
 step "停止并卸载（数据留着）"
 if [ "${service}" = 1 ]; then
-    xf service uninstall || fail "service uninstall 失败"
+    tidemarx service uninstall || fail "service uninstall 失败"
     wait_status 3
-    xf status | grep -Eq "^后台服务 +没有安装" || fail "卸掉服务后 status 仍说已安装"
+    tidemarx status | grep -Eq "^后台服务 +没有安装" || fail "卸掉服务后 status 仍说已安装"
 else
     stop_foreground
 fi
-xf uninstall || fail "uninstall 失败"
+tidemarx uninstall || fail "uninstall 失败"
 for gone in current versions bin tools cache run; do
-    [ ! -e "${XH}/${gone}" ] || fail "uninstall 后 ${gone} 还在"
+    [ ! -e "${TH}/${gone}" ] || fail "uninstall 后 ${gone} 还在"
 done
-[ -f "${XH}/data/tidemarx.sqlite" ] || fail "uninstall 把数据库删了"
-[ -f "${XH}/config.env" ] || fail "uninstall 把 config.env 删了"
+[ -f "${TH}/data/tidemarx.sqlite" ] || fail "uninstall 把数据库删了"
+[ -f "${TH}/config.env" ] || fail "uninstall 把 config.env 删了"
 [ ! -e "${H}/.local/bin/tidemarx" ] || fail "uninstall 后 ~/.local/bin/tidemarx 还在"
 
 step "重新安装 ${version_b}（接着用原来的数据）"
@@ -262,11 +262,11 @@ stop_foreground
 
 step "uninstall --purge"
 rc=0
-xf uninstall --purge </dev/null || rc=$?
+tidemarx uninstall --purge </dev/null || rc=$?
 [ "${rc}" = 1 ] || fail "不在终端里、没有 --yes 时 --purge 应该拒绝"
-[ -f "${XH}/data/tidemarx.sqlite" ] || fail "被拒绝的 --purge 删了数据"
-xf uninstall --purge --yes || fail "uninstall --purge --yes 失败"
-[ ! -e "${XH}" ] || fail "--purge 后家目录还在"
+[ -f "${TH}/data/tidemarx.sqlite" ] || fail "被拒绝的 --purge 删了数据"
+tidemarx uninstall --purge --yes || fail "uninstall --purge --yes 失败"
+[ ! -e "${TH}" ] || fail "--purge 后家目录还在"
 
 printf '\n安装测试通过（%s → %s）。\n' "${version_a}" "${version_b}"
 [ "${service}" = 1 ] || echo "跳过了：后台服务（launchd / systemd），只在 CI 上用 --service 测。"

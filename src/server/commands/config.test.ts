@@ -37,7 +37,7 @@ describe("parseConfig", () => {
 });
 
 it("writes the template on first read and keeps the user's edits afterwards", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "xf-cfg-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tidemarx-cfg-"));
   try {
     const file = path.join(dir, "config.env");
     expect(readConfig(file, {})).toEqual(DEFAULT_CONFIG);
@@ -51,7 +51,7 @@ it("writes the template on first read and keeps the user's edits afterwards", ()
 });
 
 it("peeks without writing the template", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "xf-cfg-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tidemarx-cfg-"));
   try {
     const file = path.join(dir, "config.env");
     expect(peekConfig(file, { PORT: "8797" })).toEqual({ port: 8797, host: "127.0.0.1", updateChannel: "stable" });

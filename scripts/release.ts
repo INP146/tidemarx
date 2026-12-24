@@ -91,10 +91,10 @@ export function githubRepository(url: string | undefined): string {
 
 /** 给安装脚本填上版本和仓库。 */
 export function fillInstaller(template: string, version: string, repository: string): string {
-  for (const marker of ['XF_VERSION="@VERSION@"', 'XF_REPOSITORY="@REPOSITORY@"']) {
+  for (const marker of ['TIDEMARX_VERSION="@VERSION@"', 'TIDEMARX_REPOSITORY="@REPOSITORY@"']) {
     if (!template.includes(marker)) throw new Error(`scripts/install.sh 里找不到 ${marker}`);
   }
-  return template.replace('XF_VERSION="@VERSION@"', `XF_VERSION="${version}"`).replace('XF_REPOSITORY="@REPOSITORY@"', `XF_REPOSITORY="${repository}"`);
+  return template.replace('TIDEMARX_VERSION="@VERSION@"', `TIDEMARX_VERSION="${version}"`).replace('TIDEMARX_REPOSITORY="@REPOSITORY@"', `TIDEMARX_REPOSITORY="${repository}"`);
 }
 
 export const sha256 = (data: Buffer) => createHash("sha256").update(data).digest("hex");
@@ -318,7 +318,7 @@ function build(allowDirty: boolean, allowUnreleased: boolean) {
 
 /** 解开发布物，确认版本对、没混进不该有的东西，并且打包后的命令能跑起来（不需要 node_modules 的 help）。 */
 function verify(archive: string, topDir: string, version: string) {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "xf-verify-"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "tidemarx-verify-"));
   try {
     extractSync({ file: archive, cwd: tmp });
     const root = path.join(tmp, topDir);

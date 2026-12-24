@@ -11,25 +11,25 @@ describe("resolveHome", () => {
 
   it("resolves a relative TIDEMARX_HOME against the current directory", () => {
     expect(resolveHome({ TIDEMARX_HOME: ".local/try/a" })).toBe(path.join(process.cwd(), ".local/try/a"));
-    expect(resolveHome({ TIDEMARX_HOME: "/srv/xf" })).toBe("/srv/xf");
+    expect(resolveHome({ TIDEMARX_HOME: "/srv/tidemarx" })).toBe("/srv/tidemarx");
   });
 });
 
 it("puts everything under the home directory", () => {
-  const p = homePaths("/srv/xf");
+  const p = homePaths("/srv/tidemarx");
   expect(p).toEqual({
-    home: "/srv/xf",
-    db: "/srv/xf/data/tidemarx.sqlite",
-    workerData: "/srv/xf/data/worker",
-    workerDb: "/srv/xf/data/worker/worker.db",
-    media: "/srv/xf/data/media",
-    backups: "/srv/xf/data/backups",
-    workerSocket: "/srv/xf/run/worker.sock",
-    serverSocket: "/srv/xf/run/server.sock",
-    logs: "/srv/xf/logs",
-    serviceLog: "/srv/xf/logs/server.log",
-    updateLog: "/srv/xf/logs/update.log",
-    config: "/srv/xf/config.env",
-    launcher: "/srv/xf/bin/tidemarx",
+    home: "/srv/tidemarx",
+    db: "/srv/tidemarx/data/tidemarx.sqlite",
+    workerData: "/srv/tidemarx/data/worker",
+    workerDb: "/srv/tidemarx/data/worker/worker.db",
+    media: "/srv/tidemarx/data/media",
+    backups: "/srv/tidemarx/data/backups",
+    workerSocket: "/srv/tidemarx/run/worker.sock",
+    serverSocket: "/srv/tidemarx/run/server.sock",
+    logs: "/srv/tidemarx/logs",
+    serviceLog: "/srv/tidemarx/logs/server.log",
+    updateLog: "/srv/tidemarx/logs/update.log",
+    config: "/srv/tidemarx/config.env",
+    launcher: "/srv/tidemarx/bin/tidemarx",
   });
 });

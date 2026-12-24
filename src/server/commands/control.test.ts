@@ -11,11 +11,11 @@ let open: ControlServer[];
 const status = (pid: number): ServerStatus => ({
   pid,
   url: "http://127.0.0.1:8787",
-  home: "/srv/xf",
+  home: "/srv/tidemarx",
   startedAt: "2026-01-01T00:00:00.000Z",
   workerReady: true,
   version: "1.0.0",
-  codeRoot: "/srv/xf/versions/1.0.0",
+  codeRoot: "/srv/tidemarx/versions/1.0.0",
 });
 
 beforeEach(() => {
