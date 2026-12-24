@@ -109,3 +109,21 @@ export function useApi<T>(path: string, nonce = 0): Loaded<T> {
   }, [path, version, nonce]);
   return state;
 }
+
+/**
+ * 不停地查一个接口：every 看着这次的结果决定隔多久再查（毫秒）。收到回应以后才开始计时，网络慢时不会越积越多。
+ * 出错了也接着查。第二个返回值是现在就再查一次。
+ */
+export function usePolling<T>(path: string, every: (data: T) => number): [Loaded<T>, () => void] {
+  const [nonce, setNonce] = useState(0);
+  const loaded = useApi<T>(path, nonce);
+  const again = () => setNonce((n) => n + 1);
+  useEffect(() => {
+    if (loaded.status === "loading") return;
+    const timer = setTimeout(again, loaded.status === "ok" ? every(loaded.data) : RETRY_MS);
+    return () => clearTimeout(timer);
+  }, [loaded]);
+  return [loaded, again];
+}
+
+const RETRY_MS = 15_000;

@@ -54,6 +54,7 @@ export function addPostRoutes(api: Hono, db: DB) {
 /** 下载的图片和视频：占用的空间、文件本身。 */
 export function addMediaRoutes(api: Hono, media: Media) {
   api.get("/media", (c) => c.json(media.storage()));
+  api.get("/media/activity", (c) => c.json(media.activity()));
   api.post("/media/retry", (c) => c.json(media.retryFailed()));
 
   // 支持 Range：拖动视频要用，Safari 播放也需要。

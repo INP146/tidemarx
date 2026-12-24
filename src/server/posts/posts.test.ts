@@ -151,7 +151,10 @@ describe("where a sync stops", () => {
     await enable();
     expect(worker.timelineCalls).toHaveLength(FIRST_PAGES);
     expect(caughtUpTo()).toBe(id(100));
+    db.prepare("UPDATE profiles SET posts_count = 5000 WHERE user_id = ?").run(ME);
     collector.syncPosts(ME, true);
+    // 进度条的总数：第一次同步翻够几页就停，全量扫描按资料里的帖子数估，但 X 给不到那么多。
+    expect(collector.runs(2).map((r) => r.kind === "posts" && [r.pageLimit, r.itemsExpected])).toEqual([[null, 3200], [FIRST_PAGES, null]]);
     await collector.settled();
     expect(timeline()).toHaveLength(8);
     expect(caughtUpTo()).toBe(id(100));
@@ -469,7 +472,7 @@ describe("settings", () => {
     expect(await state()).toMatchObject({ groupId: DEFAULT_POST_GROUP });
     expect((await collector.overview()).autoCollect[0]).toMatchObject({ phase: { kind: "off" } });
     expect(collector.runs(10)).toEqual([
-      { runId: 1, accountId: ME, username: `u${ME.slice(-3)}`, via: "alt", startedAt: "2026-02-01T00:00:00.000Z", latest: true, kind: "posts", purpose: "scheduled", pages: 1, itemsSeen: 1, itemsNew: 1, state: { status: "ok", finishedAt: "2026-02-01T00:00:00.000Z", message: null } },
+      { runId: 1, accountId: ME, username: `u${ME.slice(-3)}`, via: "alt", startedAt: "2026-02-01T00:00:00.000Z", latest: true, kind: "posts", purpose: "scheduled", pages: 1, itemsSeen: 1, itemsNew: 1, pageLimit: 5, itemsExpected: null, state: { status: "ok", finishedAt: "2026-02-01T00:00:00.000Z", message: null } },
     ]);
     expect(collector.runs(10, 0, { kind: "follows" })).toEqual([]);
     await tick(6 * HOUR);

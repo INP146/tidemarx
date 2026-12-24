@@ -1,11 +1,12 @@
-import type { AssignPostGroupResult, CollectVia, PostCollect, PostCollectBody, PostRun } from "../../shared/collector";
+import type { AssignPostGroupResult, CollectVia, PostCollect, PostCollectBody, PostGapsProgress, PostRun } from "../../shared/collector";
 import { type Collecting, CollectorError, DEFAULT_VIA, type KindCollector, type RunRow } from "../collecting";
 import type { DB } from "../db";
 import { PRIORITY } from "../poolQueue";
+import { getProfile } from "../profiles";
 import { DETAILS_BATCH, type TimelinePage, type TimelineResult, type WorkerClient, WorkerRejected, WorkerUnreachable } from "../worker/worker";
 import { createPostGroups } from "./groups";
 import { setMediaWanted } from "./media";
-import { accountWithDueGaps, countGaps, dueGaps, hasPosts, pendingGaps, type PostSettings, saveDetails, savePage } from "./store";
+import { accountWithDueGaps, countGaps, dueGaps, hasPosts, pendingGaps, type PostSettings, saveDetails, savePage, waitingGaps } from "./store";
 
 // 帖子这一类的自动同步：一页一页地拉，拉到就入库并记下游标；什么时候停；出错和限流时怎么接着来；补档。轮到谁在 groups.ts。
 // 设计见 docs/posts.md「调度」「增量同步什么时候停」。
@@ -15,6 +16,8 @@ const KIND = "posts";
 
 /** 第一次打开只拉最近几页（每页约 20 条），更早的由用户自己做全量扫描。 */
 export const FIRST_PAGES = 5;
+/** 网页时间线据说最多给到这么多条（docs/posts.md「增量同步什么时候停」），只用来估算全量扫描的进度。 */
+const TIMELINE_LIMIT = 3200;
 /** 连续出错几次以后隔几分钟再试；用完这次同步就算失败，等下次轮到它从头翻。 */
 export const RETRY_MINUTES = [1, 5, 15, 30, 60] as const;
 /** 游标放了这么久才用（或者服务重启过），就不能全信它，见 step。 */
@@ -266,15 +269,21 @@ export function createPostCollector(db: DB, worker: WorkerClient, base: Collecti
     via: (accountId: string) => settings(accountId).via,
     groups,
 
+    /** 还有多少等着补的。 */
+    gaps: (): PostGapsProgress => ({ ...waitingGaps(db, now()), everyMinutes: GAPS_EVERY_MS / 60_000, batch: DETAILS_BATCH }),
+
     /** 任务中心里的一次同步。 */
     run(r: RunRow): PostRun {
       const p = getRun(r.run_id);
+      const posted = r.purpose === "full" ? getProfile(db, r.account_id)?.postsCount : null;
       return {
         kind: KIND,
         purpose: r.purpose === "full" || r.purpose === "manual" ? r.purpose : "scheduled",
         pages: p.pages,
         itemsSeen: p.items_seen,
         itemsNew: p.items_new,
+        pageLimit: p.page_limit,
+        itemsExpected: posted ? Math.min(posted, TIMELINE_LIMIT) : null,
         state:
           r.finished_at === null
             ? { status: "running", queued: queued.has(r.run_id), waitingUntil: p.next_at, failures: p.failures }

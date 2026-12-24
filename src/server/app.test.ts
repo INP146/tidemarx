@@ -240,8 +240,23 @@ describe("collector routes", () => {
   it("lists collection runs for the task center", async () => {
     expect(await (await api.request("/collector/runs")).json()).toEqual({ total: 0, offset: 0, items: [] });
     expect((await api.request("/collector/runs?kind=likes")).status).toBe(400);
+    expect((await api.request("/collector/runs?state=running")).status).toBe(200);
+    expect((await api.request("/collector/runs?state=late")).status).toBe(400);
     expect((await api.request("/collector/runs?limit=0")).status).toBe(400);
     expect((await api.request("/collector/runs?limit=abc")).status).toBe(400);
+  });
+
+  it("tells how far the scheduled work has got", async () => {
+    expect(await (await api.request("/collector/activity")).json()).toEqual({
+      postGroups: [
+        {
+          id: 1, name: "默认分组", intervalHours: 6, accounts: 0, neverSynced: 0, overdueHours: null,
+          round: { startedAt: null, endsAt: null }, members: [], next: null, waitingForPrevious: false,
+        },
+      ],
+      follows: { accounts: 0, upcoming: [] },
+      gaps: { pending: 0, due: 0, everyMinutes: 5, batch: 10 },
+    });
   });
 
   it("validates bodies and IDs", async () => {

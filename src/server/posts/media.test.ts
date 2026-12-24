@@ -235,3 +235,42 @@ it("reads byte ranges the way browsers write them", () => {
   expect(parseRange("bytes=10-", 10)).toBe("unsatisfiable");
   for (const odd of ["bytes=4-2", "bytes=0-1,3-4", "bytes=-", "items=0-1"]) expect(parseRange(odd, 10)).toBeUndefined();
 });
+
+// ---- 下载进度 ----
+
+it("reports each download as it comes in, and how far the batch has got", async () => {
+  save(A, [post(1, A, { media: [photo(1), video(2)] }), post(2, A, { media: [photo(3)] })]);
+  expect(media.activity()).toEqual({
+    active: [], batch: null, bytesPerSecond: 0, pending: { photo: 2, video: 1, gif: 0 }, retrying: 0, retryAt: null, failed: 0, paused: null,
+  });
+  let more!: () => void;
+  answer = (url) =>
+    url.includes("video")
+      ? new Response(
+          new ReadableStream({
+            start(c) {
+              c.enqueue(new TextEncoder().encode("mov"));
+              more = () => (c.enqueue(new TextEncoder().encode("ing")), c.close());
+            },
+          }),
+          { headers: { "content-type": "video/mp4", "content-length": "6" } },
+        )
+      : new Response("picture", { headers: { ...JPEG, "content-length": "7" } });
+  media.tick();
+  await vi.waitFor(() => expect(media.activity().batch?.done).toBe(2));
+  const during = media.activity();
+  expect(during.active).toEqual([{ id: expect.any(Number), postId: id(1), authorId: A, kind: "video", bytes: 3, total: 6 }]);
+  expect(during).toMatchObject({ batch: { startedAt: clock.toISOString(), done: 2, failed: 0, bytes: 17 }, pending: { photo: 0, video: 1, gif: 0 } });
+  more();
+  await media.settled();
+  expect(media.activity()).toMatchObject({ active: [], batch: null, pending: { photo: 0, video: 0, gif: 0 } });
+});
+
+it("tells downloads that wait for another try from the ones given up", async () => {
+  save(A, [post(1, A, { media: [photo(1), photo(2)] })]);
+  answer = (url) => new Response("", { status: url.includes("p1") ? 500 : 404 });
+  await round();
+  expect(media.activity()).toMatchObject({
+    pending: { photo: 1 }, retrying: 1, retryAt: new Date(clock.getTime() + MEDIA_RETRY_MINUTES[0] * 60_000).toISOString(), failed: 1,
+  });
+});

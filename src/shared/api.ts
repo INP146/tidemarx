@@ -244,6 +244,33 @@ export interface MediaStorage {
   paused: string | null;
 }
 
+export type MediaKind = "photo" | "video" | "gif";
+
+/** GET /api/media/activity：图片和视频现在下载到哪了。 */
+export interface MediaActivity {
+  /** 正在下载的。total：文件多大，服务器没说为空。 */
+  active: { id: number; postId: string; authorId: string; kind: MediaKind; bytes: number; total: number | null }[];
+  /** 现在这一批：从开始下载到没有要下载的为止。没在下载为空。 */
+  batch: {
+    startedAt: string;
+    /** 下载好的个数；没成的（之后再试，或者放弃了）；一共收到多少，含正在下载的。 */
+    done: number;
+    failed: number;
+    bytes: number;
+  } | null;
+  /** 最近几秒的速度。 */
+  bytesPerSecond: number;
+  /** 等着下载的，含正在下载的。 */
+  pending: Record<MediaKind, number>;
+  /** pending 里出过错、还没到时间再试的，和其中最早什么时候再试。 */
+  retrying: number;
+  retryAt: string | null;
+  /** 不再自动试的。 */
+  failed: number;
+  /** 同 MediaStorage.paused。 */
+  paused: string | null;
+}
+
 /** 互动数，看到这条帖子时的；X 没给为空。 */
 export interface PostStats {
   replies: number | null;

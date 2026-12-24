@@ -201,3 +201,72 @@ it("tells how many wait for a first sync, and when a group falls behind", async 
   clock += 2 * HOUR;
   expect(mine()).toMatchObject({ overdueHours: 9 });
 });
+
+// ---- 这一轮到哪了 ----
+
+const progress = (groupId = DEFAULT_POST_GROUP) => collector.postGroups.progress().find((g) => g.id === groupId)!;
+/** 这一轮每个账号的情况，按给出的先后：[第几个账号, 情况]。 */
+const members = (groupId?: number) => progress(groupId).members.map((m) => [Number(m.accountId.slice(-2)), m.state]);
+const isoAt = (ms: number) => new Date(START + ms).toISOString();
+
+it("counts a round as everyone in the group having been synced once", async () => {
+  for (const n of [1, 2, 3]) await join(n);
+  expect(members()).toEqual([[1, "ok"], [2, "ok"], [3, "ok"]]);
+  expect(progress()).toMatchObject({ round: { startedAt: isoAt(0), endsAt: null }, next: { accountId: acc(1), at: isoAt(2 * HOUR) } });
+  // 每 2 小时一个：轮到 1 时新的一轮开始。
+  await pass(2 * HOUR);
+  expect(progress()).toMatchObject({
+    round: { startedAt: isoAt(2 * HOUR), endsAt: isoAt(6 * HOUR) },
+    members: [
+      { accountId: acc(1), state: "ok", at: isoAt(2 * HOUR) },
+      { accountId: acc(2), state: "remaining", at: isoAt(4 * HOUR) },
+      { accountId: acc(3), state: "remaining", at: isoAt(6 * HOUR) },
+    ],
+    next: { accountId: acc(2), at: isoAt(4 * HOUR) },
+  });
+  await pass(4 * HOUR);
+  expect(members()).toEqual([[1, "ok"], [2, "ok"], [3, "ok"]]);
+  await pass(2 * HOUR);
+  expect(members()).toEqual([[1, "ok"], [2, "remaining"], [3, "remaining"]]);
+
+  // 重启后从记录里算出同样的。
+  const before = progress();
+  collector = createCollector(db, worker, { now: () => new Date(clock), random: () => 0.5 });
+  expect(progress()).toEqual(before);
+});
+
+it("does not start a new round for a manual sync, but counts it", async () => {
+  for (const n of [1, 2, 3]) await join(n);
+  await pass(2 * HOUR); // 新的一轮：1 做完了
+  clock += MINUTE;
+  collector.syncPosts(acc(1), false); // 这一轮已经做过的
+  collector.syncPosts(acc(3), false); // 还没轮到的
+  await collector.settled();
+  expect(progress().round.startedAt).toBe(isoAt(2 * HOUR));
+  expect(members()).toEqual([[1, "ok"], [3, "ok"], [2, "remaining"]]);
+  expect(progress().next?.accountId).toBe(acc(2));
+});
+
+it("shows failures, skips and what is still running apart from what is left", async () => {
+  for (const n of [1, 2, 3, 4]) put(n);
+  expect(progress()).toMatchObject({ round: { startedAt: null }, neverSynced: 4 });
+  // 从没同步过的每分钟一个。
+  expect(progress().members.map((m) => [m.state, m.at])).toEqual([0, 1, 2, 3].map((m) => ["remaining", isoAt(m * MINUTE)]));
+  worker.timelineFor.set(acc(1), () => { throw new WorkerRejected(404, "没有这个账号"); });
+  worker.timelineFor.set(acc(2), () => { throw new WorkerRejected(403, "锁推了，", "protected"); });
+  worker.timelineFor.set(acc(3), () => ({ ...empty, retryAt: isoAt(20 * MINUTE) }));
+  await pass(4 * MINUTE);
+  expect(members()).toEqual([[1, "failed"], [2, "skipped"], [3, "running"], [4, "remaining"]]);
+  expect(progress()).toMatchObject({ waitingForPrevious: true, next: { accountId: acc(4) } });
+});
+
+it("keeps rounds of different groups apart, and puts a newcomer into the round that is on", async () => {
+  const fast = group("勤", 1);
+  for (const n of [1, 2]) await join(n);
+  await join(3, fast);
+  await pass(3 * HOUR);
+  expect(members()).toEqual([[1, "ok"], [2, "remaining"]]);
+  expect(members(fast)).toEqual([[3, "ok"]]);
+  put(4);
+  expect(members()).toEqual([[1, "ok"], [4, "remaining"], [2, "remaining"]]);
+});

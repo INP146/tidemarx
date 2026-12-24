@@ -2,7 +2,7 @@ import { type Context, Hono } from "hono";
 import { csrf } from "hono/csrf";
 import { z } from "zod";
 import { profilesBodySchema, type SiteStorage, timeZoneBodySchema } from "../shared/api";
-import { addAccountBodySchema, addLoginBodySchema, assignPostGroupBodySchema, autoCollectBodySchema, type CollectRunPage, DATA_KINDS, previewAccountBodySchema, postCollectBodySchema, postGroupBodySchema, postSyncBodySchema, replaceCookiesBodySchema, setProxyBodySchema, trackingBodySchema } from "../shared/collector";
+import { addAccountBodySchema, addLoginBodySchema, assignPostGroupBodySchema, autoCollectBodySchema, type CollectRunPage, DATA_KINDS, previewAccountBodySchema, postCollectBodySchema, postGroupBodySchema, postSyncBodySchema, replaceCookiesBodySchema, RUN_STATES, setProxyBodySchema, trackingBodySchema } from "../shared/collector";
 import { installUpdateBodySchema } from "../shared/update";
 import { userIdSchema } from "../shared/userId";
 import { accountExists } from "./accounts";
@@ -95,7 +95,7 @@ function updateRoutes(updater: Updater) {
   return r;
 }
 
-const runsQuerySchema = pageQuerySchema.extend({ kind: z.enum(DATA_KINDS).optional(), failed: z.literal("1").optional() });
+const runsQuerySchema = pageQuerySchema.extend({ kind: z.enum(DATA_KINDS).optional(), state: z.enum(RUN_STATES).optional() });
 
 /** 自动采集和采集账号（设计见 docs/architecture.md「以后的数据源」）。 */
 function collectorRoutes(collector: Collector) {
@@ -114,11 +114,11 @@ function collectorRoutes(collector: Collector) {
   };
 
   r.get("/", (c) => handle(c, () => collector.overview()));
+  r.get("/activity", (c) => handle(c, () => collector.activity()));
   r.get("/runs", (c) => {
     const query = runsQuerySchema.safeParse(c.req.query());
     if (!query.success) return fail(c, 400, "bad-request", z.prettifyError(query.error));
-    const { offset, limit, kind, failed } = query.data;
-    const filter = { kind, failed: failed === "1" };
+    const { offset, limit, ...filter } = query.data;
     return c.json({ total: collector.countRuns(filter), offset, items: collector.runs(limit, offset, filter) } satisfies CollectRunPage);
   });
 

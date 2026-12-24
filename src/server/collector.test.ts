@@ -411,8 +411,10 @@ describe("task center", () => {
     expect((await autoOf()).phase).toEqual({ kind: "on", nextRunAt: "2026-02-01T07:00:00.000Z" });
     expect(collector.runs(10).map((r) => r.latest)).toEqual([true, false]);
     expect(collector.countRuns()).toBe(2);
-    expect(collector.runs(10, 0, { failed: true }).map((r) => r.purpose)).toEqual(["scheduled"]);
-    expect(collector.countRuns({ failed: true })).toBe(1);
+    expect(collector.runs(10, 0, { state: "failed" }).map((r) => r.purpose)).toEqual(["scheduled"]);
+    expect(collector.countRuns({ state: "failed" })).toBe(1);
+    expect(collector.countRuns({ state: "finished" })).toBe(2);
+    expect(collector.countRuns({ state: "running" })).toBe(0);
     expect(collector.runs(10, 1).map((r) => r.purpose)).toEqual(["trial"]);
     expect(collector.countRuns({ kind: "posts" })).toBe(0);
   });

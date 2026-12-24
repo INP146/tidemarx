@@ -12,7 +12,7 @@ import { PostPage } from "../pages/PostPage";
 import { RELATION_LISTS, RelationsPage } from "../pages/Relations";
 import { SearchPage } from "../pages/Search";
 import { StatsPage } from "../pages/Stats";
-import { TasksPage } from "../pages/Tasks";
+import { TasksPage } from "../pages/tasks/Tasks";
 import { SettingsPage } from "../pages/settings/Settings";
 import { WelcomePage } from "../pages/Welcome";
 import { Accounts, storesPosts } from "./accountsContext";
@@ -44,7 +44,10 @@ export function Routes() {
         <SettingsRoute />
       </Route>
       <Route path="/tasks">
-        <TasksPage />
+        <TasksPage tab="progress" />
+      </Route>
+      <Route path="/tasks/history">
+        <TasksPage tab="history" />
       </Route>
       {/* 每个人的详情页；被追踪的账号另有概览、变化和名单，也在他的地址下面。 */}
       <Route path="/users/:id">{(p) => <PersonPage key={p.id} userId={p.id} />}</Route>

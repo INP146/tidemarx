@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import type { MediaStorage } from "../../shared/api";
+import type { MediaActivity, MediaKind, MediaStorage } from "../../shared/api";
 import type { DB } from "../db";
 
 // 图片和视频的下载。设计见 docs/posts.md「媒体」。
@@ -19,6 +19,8 @@ const UNREACHABLE_MINUTES = 5;
 export const MIN_FREE_BYTES = 1024 ** 3;
 /** 多久收不到数据就当作断了。 */
 const IDLE_MS = 60_000;
+/** 速度按最近几秒收到的算。 */
+const SPEED_SECONDS = 5;
 const MAX_REDIRECTS = 3;
 /** 明确拿不到的，重试没用。 */
 const GONE = new Set([401, 403, 404, 410]);
@@ -32,9 +34,17 @@ interface MediaRow {
   media_id: number;
   post_id: string;
   position: number;
-  kind: "photo" | "video" | "gif";
+  kind: MediaKind;
   source_url: string;
   attempts: number;
+}
+
+/** 正在下载的一个。进度只给人看，不入库。 */
+interface Download {
+  media: MediaRow;
+  abort: AbortController;
+  bytes: number;
+  total: number | null;
 }
 
 /** 这个文件的问题。permanent：再试也没用。 */
@@ -76,7 +86,27 @@ export function createMedia(db: DB, dir: string, options: MediaOptions = {}) {
   const later = (minutes: number) => new Date(Date.parse(now()) + minutes * 60_000).toISOString();
   /** 没下载完的都在这里，下载好了才改名到正式的位置。 */
   const tmp = path.join(dir, ".tmp");
-  const active = new Map<number, AbortController>();
+  const active = new Map<number, Download>();
+  /** 现在这一轮的合计；没在下载为空。 */
+  let batch: MediaActivity["batch"] = null;
+  /** 最近几秒，每秒收到多少。 */
+  const received = new Map<number, number>();
+  const second = () => Math.floor(performance.now() / 1000);
+  /** 收到了一块数据。 */
+  function receive(d: Download, bytes: number): void {
+    d.bytes += bytes;
+    if (batch) batch.bytes += bytes;
+    const s = second();
+    received.set(s, (received.get(s) ?? 0) + bytes);
+    for (const old of received.keys()) if (old < s - SPEED_SECONDS) received.delete(old);
+  }
+  /** 只算已经过完的那几秒，正在过的这一秒还不全。 */
+  function speed(): number {
+    const s = second();
+    let bytes = 0;
+    for (const [at, n] of received) if (at < s && at >= s - SPEED_SECONDS) bytes += n;
+    return Math.round(bytes / SPEED_SECONDS);
+  }
   let round: Promise<void> | null = null;
   let paused: string | null = null;
   let stopped = false;
@@ -107,7 +137,8 @@ export function createMedia(db: DB, dir: string, options: MediaOptions = {}) {
     throw new MediaError("重定向太多次");
   }
 
-  async function download(m: MediaRow, abort: AbortController): Promise<{ file: string; sha256: string; bytes: number }> {
+  async function download(d: Download): Promise<{ file: string; sha256: string; bytes: number }> {
+    const { media: m, abort } = d;
     const idle = setTimeout(() => abort.abort(new Error("太久没有收到数据")), IDLE_MS);
     const part = path.join(tmp, String(m.media_id));
     try {
@@ -126,19 +157,20 @@ export function createMedia(db: DB, dir: string, options: MediaOptions = {}) {
       // 压缩过的长度和内容对不上，不能拿来核对。
       const length = res.headers.has("content-encoding") ? null : res.headers.get("content-length");
       const expected = length === null ? null : Number(length);
+      d.total = expected;
       if (freeBytes() - (expected ?? 0) < MIN_FREE_BYTES) return await refuse(new Paused("磁盘剩余空间不够，先不下载图片和视频"));
 
       const hash = createHash("sha256");
-      let bytes = 0;
       const count = new Transform({
         transform(chunk: Buffer, _encoding, done) {
           idle.refresh();
           hash.update(chunk);
-          bytes += chunk.length;
+          receive(d, chunk.length);
           done(null, chunk);
         },
       });
       await pipeline(Readable.fromWeb(res.body as import("node:stream/web").ReadableStream), count, fs.createWriteStream(part, { flush: true }), { signal: abort.signal });
+      const { bytes } = d;
       if (bytes === 0 || (expected !== null && bytes !== expected)) throw new MediaError(`文件不完整：收到 ${bytes} 字节，应该有 ${expected ?? "更多"}`);
       const file = path.join(m.post_id, `${m.position}.${ext}`);
       fs.mkdirSync(path.join(dir, m.post_id), { recursive: true });
@@ -152,13 +184,14 @@ export function createMedia(db: DB, dir: string, options: MediaOptions = {}) {
 
   /** 下载一个并记下结果。返回这一轮要不要继续。 */
   async function handle(m: MediaRow): Promise<boolean> {
-    const abort = new AbortController();
-    active.set(m.media_id, abort);
+    const d: Download = { media: m, abort: new AbortController(), bytes: 0, total: null };
+    active.set(m.media_id, d);
     try {
-      const { file, sha256, bytes } = await download(m, abort);
+      const { file, sha256, bytes } = await download(d);
       if (stopped) return false;
       db.prepare("UPDATE post_media SET status = 'done', file = ?, sha256 = ?, bytes = ?, next_at = NULL, error = NULL WHERE media_id = ?").run(file, sha256, bytes, m.media_id);
       paused = null;
+      if (batch) batch.done++;
       return true;
     } catch (e) {
       // 退出时打断的：什么都不记，下次启动重新下载。
@@ -175,6 +208,7 @@ export function createMedia(db: DB, dir: string, options: MediaOptions = {}) {
         e instanceof MediaError ? e.message : `下载中断：${reason(e)}`,
         m.media_id,
       );
+      if (batch) batch.failed++;
       return true;
     } finally {
       active.delete(m.media_id);
@@ -194,6 +228,7 @@ export function createMedia(db: DB, dir: string, options: MediaOptions = {}) {
         if (!(await handle(m))) stop = true;
       }
     };
+    batch = { startedAt: now(), done: 0, failed: 0, bytes: 0 };
     round = (async () => {
       try {
         fs.mkdirSync(tmp, { recursive: true });
@@ -203,6 +238,7 @@ export function createMedia(db: DB, dir: string, options: MediaOptions = {}) {
         console.error("下载图片和视频失败", e);
       } finally {
         round = null;
+        batch = null;
       }
     })();
   }
@@ -224,6 +260,36 @@ export function createMedia(db: DB, dir: string, options: MediaOptions = {}) {
     return { ...r, freeBytes: free, paused: missing() ?? (r.pending > 0 ? paused : null) };
   }
 
+  function activity(): MediaActivity {
+    const pending = { photo: 0, video: 0, gif: 0 };
+    let failed = 0;
+    const counts = db.prepare("SELECT status, kind, COUNT(*) AS n FROM post_media WHERE status IN ('pending', 'failed') GROUP BY status, kind").all() as { status: string; kind: MediaKind; n: number }[];
+    for (const c of counts) {
+      if (c.status === "pending") pending[c.kind] = c.n;
+      else failed += c.n;
+    }
+    const total = pending.photo + pending.video + pending.gif;
+    const waiting = total > 0 ? (db.prepare("SELECT COUNT(*) AS n, MIN(next_at) AS at FROM post_media WHERE status = 'pending' AND next_at > ?").get(now()) as { n: number; at: string | null }) : { n: 0, at: null };
+    const authorOf = db.prepare("SELECT author_id FROM posts WHERE post_id = ?").pluck();
+    return {
+      active: [...active.values()].map((d) => ({
+        id: d.media.media_id,
+        postId: d.media.post_id,
+        authorId: authorOf.get(d.media.post_id) as string,
+        kind: d.media.kind,
+        bytes: d.bytes,
+        total: d.total,
+      })),
+      batch: active.size > 0 ? batch : null,
+      bytesPerSecond: speed(),
+      pending,
+      retrying: waiting.n,
+      retryAt: waiting.at,
+      failed,
+      paused: missing() ?? (total > 0 ? paused : null),
+    };
+  }
+
   return {
     /** 服务启动时：上次没下载完的不要了，重新下载。 */
     recover(): void {
@@ -236,6 +302,8 @@ export function createMedia(db: DB, dir: string, options: MediaOptions = {}) {
     },
     tick: run,
     storage,
+    /** 现在下载到哪了（任务页）。 */
+    activity,
     /** 失败的全部再试一次。 */
     retryFailed(): MediaStorage {
       db.prepare("UPDATE post_media SET status = 'pending', attempts = 0, next_at = NULL WHERE status = 'failed'").run();
@@ -255,7 +323,7 @@ export function createMedia(db: DB, dir: string, options: MediaOptions = {}) {
     /** 退出：打断正在下载的，等它们收尾，之后不再写库。 */
     async stop() {
       stopped = true;
-      for (const a of active.values()) a.abort();
+      for (const d of active.values()) d.abort.abort();
       await round;
     },
   };

@@ -5,6 +5,7 @@ import { dateFormat } from "./timeZone";
 const DATE_TIME = { year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" } as const;
 const DATE_ONLY = { year: "numeric", month: "numeric", day: "numeric" } as const;
 const MONTH_DAY = { month: "numeric", day: "numeric" } as const;
+const CLOCK = { hour: "2-digit", minute: "2-digit" } as const;
 const MONTH_DAY_TIME = { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" } as const;
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1, roundingMode: "trunc" });
 const compactLossless = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 9 });
@@ -28,7 +29,6 @@ export function formatWindow(notBefore: string | null, notAfter: string): string
   return `${formatDate(notBefore)} – ${formatDate(notAfter)}`;
 }
 
-/** 帖子的时间，同 X：一天以内写多久以前，今年的写月日，更早的带上年份。完整时间放在悬停提示里。 */
 /** 文件大小：一位小数，按 1024 进位（和系统里看到的可能差一点）。 */
 export function formatBytes(bytes: number): string {
   const units = ["B", "KB", "MB", "GB", "TB"];
@@ -36,6 +36,7 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / 1024 ** i).toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
 }
 
+/** 帖子的时间，同 X：一天以内写多久以前，今年的写月日，更早的带上年份。完整时间放在悬停提示里。 */
 export function formatPostTime(iso: string, now = Date.now()): string {
   const minutes = Math.floor((now - Date.parse(iso)) / 60_000);
   if (minutes < 1) return "刚刚";
@@ -54,4 +55,18 @@ export function formatDuration(ms: number): string {
   if (m < 60) return `${m} 分钟`;
   const h = Math.floor(m / 60);
   return m % 60 ? `${h} 小时 ${m % 60} 分钟` : `${h} 小时`;
+}
+
+/** 将来的一个时刻还有多久：马上、1 分钟内、12 分钟后。 */
+export function formatUntil(iso: string, now = Date.now()): string {
+  const ms = Date.parse(iso) - now;
+  if (ms <= 0) return "马上";
+  return ms < 60_000 ? "1 分钟内" : `${formatDuration(ms)}后`;
+}
+
+/** 几点：今天的和接下来 24 小时内的只写时间（不会弄混），别的日子带上月日。 */
+export function formatClock(iso: string, now = Date.now()): string {
+  const at = new Date(iso);
+  const ahead = +at - now;
+  return formatDate(iso) === formatDate(now) || (ahead > 0 && ahead < 24 * 3600_000) ? dateFormat(CLOCK).format(at) : formatMonthDayTime(iso);
 }

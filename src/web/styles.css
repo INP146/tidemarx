@@ -4547,40 +4547,32 @@ p {
   font-size: 13px;
 }
 
-/* 任务中心：一次采集一张卡片，进行中的带进度条。 */
-.x-tasks {
-  border-top: 1px solid var(--line);
-}
+/* ---- 任务页（src/web/pages/tasks/） ---- */
 
-.x-task {
-  display: grid;
-  gap: 8px;
-  padding: 12px var(--content-gutter);
-  border-bottom: 1px solid var(--line);
-}
-
-.x-task:last-child {
-  border-bottom: 0;
-}
-
+/* 一次采集一行。 */
 .x-task-filters {
   flex-wrap: wrap;
   padding-block: 8px;
 }
 
-.x-task-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
+.x-runs {
+  padding-bottom: 8px;
 }
 
-.x-task-avatar {
+.x-run {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  gap: 0 12px;
+  padding: 12px var(--content-gutter);
+  font-size: 14px;
+}
+
+.x-run-avatar {
   position: relative;
-  flex: none;
+  height: 40px;
 }
 
-.x-task-icon {
+.x-run-icon {
   position: absolute;
   right: -4px;
   bottom: -4px;
@@ -4588,119 +4580,109 @@ p {
   place-items: center;
   width: 20px;
   height: 20px;
-  border: 2px solid var(--bg);
   border-radius: 50%;
   background: var(--bg);
 }
 
-.x-task-icon svg {
+.x-run-icon svg {
   width: 14px;
   height: 14px;
 }
 
-.x-task.is-running .x-task-icon {
+.x-text-accent {
   color: var(--accent);
 }
 
-.x-task-copy {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 6px;
+.x-run-copy {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 2px;
   min-width: 0;
 }
 
-.x-task-copy strong {
-  font-weight: 700;
+.x-run-copy p {
+  overflow-wrap: anywhere;
 }
 
-.x-task-time {
-  flex-basis: 100%;
+.x-run-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 100%;
+  font-size: 15px;
+}
+
+.x-run-title a {
+  min-width: 0;
+}
+
+.x-run-title a:hover {
+  text-decoration: underline;
+}
+
+.x-run-title > span {
+  flex: none;
   color: var(--muted);
   font-size: 13px;
 }
 
-.x-task-body {
-  display: grid;
-  gap: 8px;
-  padding-left: 52px;
-  font-size: 14px;
-}
-
-.x-task-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.x-badge.is-warn {
-  background: color-mix(in srgb, #ffd400 25%, transparent);
-  color: var(--text);
-  text-decoration: none;
-}
-
-.x-badge.is-warn:hover {
-  background: color-mix(in srgb, #ffd400 40%, transparent);
-}
-
-.x-task-note {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.x-run-note,
+.x-run-aside {
   color: var(--muted);
   font-size: 13px;
 }
 
-.x-task-result {
-  display: grid;
-  gap: 4px;
-  margin: 0;
+.x-run-aside {
+  line-height: 20px;
 }
 
-.x-task-result dd {
-  margin: 0;
-}
-
-.x-task-result > div {
+.x-run-result {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 8px;
-}
-
-.x-task-result dt {
-  min-width: 72px;
+  gap: 0 16px;
   color: var(--muted);
 }
 
-.x-task-result svg {
+.x-run-result svg {
   width: 13px;
   height: 13px;
   vertical-align: -2px;
 }
 
-.x-progress {
+.x-run-button {
+  height: 28px;
+  margin-top: 6px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+.x-run .x-progress {
+  margin-top: 6px;
+}
+
+/* 正在采集的，宽的时候排两列。 */
+.x-runs.is-live {
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
 }
 
-.x-progress.is-pending {
-  color: var(--muted);
+.is-live .x-run-aside {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 700;
 }
 
-.x-progress-label {
-  color: var(--muted);
-}
-
-.x-progress-track {
-  height: 6px;
+.x-progress {
+  display: block;
+  width: 100%;
+  height: 4px;
   overflow: hidden;
   border-radius: 999px;
   background: var(--line);
 }
 
-.x-progress-fill {
+.x-progress i {
   display: block;
   height: 100%;
   border-radius: inherit;
@@ -4708,9 +4690,321 @@ p {
   transition: width 0.4s ease;
 }
 
-.x-progress-count {
-  min-width: 96px;
-  text-align: right;
+/* 卡片。颜色和圆角同概览、统计页；一行放得下两张就放两张，落单的占满。 */
+.x-boards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 16px var(--content-gutter);
+}
+
+.x-boards:empty {
+  display: none;
+}
+
+.x-board {
+  display: flex;
+  flex: 1 1 380px;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--analytics-card);
+  color: var(--analytics-text);
+  font-size: 13px;
+}
+
+.x-board.is-wide {
+  flex-basis: 100%;
+}
+
+@supports (corner-shape: squircle) {
+  .x-board {
+    border-radius: 28.8px;
+    corner-shape: squircle;
+  }
+}
+
+.x-board header,
+.x-board footer {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--analytics-muted);
+}
+
+.x-board footer {
+  margin-top: auto;
+}
+
+.x-board footer > :last-child {
+  flex: none;
+}
+
+.x-board h2 {
+  overflow: hidden;
+  color: var(--analytics-text);
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.x-board header > span {
+  flex: none;
+}
+
+.x-board-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  color: var(--analytics-muted);
+}
+
+.x-board-value strong {
+  color: var(--analytics-text);
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 40px;
+}
+
+.x-board-value small {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.x-board-value a {
+  margin-left: 8px;
+}
+
+.x-board-value a:hover {
+  text-decoration: underline;
+}
+
+.x-board footer button {
+  color: var(--accent);
+}
+
+.x-board .x-progress {
+  height: 6px;
+  background: var(--analytics-line);
+}
+
+/* 一个分组的头像墙：轮过的亮着，还没轮到的暗着。 */
+.x-wall {
+  --size: 32px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, var(--size));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.x-wall.is-dense {
+  --size: 20px;
+  gap: 5px;
+}
+
+.x-wall li {
+  position: relative;
+  height: var(--size);
+}
+
+.x-wall a {
+  display: block;
+  border-radius: 50%;
+}
+
+.x-wall .x-avatar {
+  width: var(--size);
+  height: var(--size);
+  font-size: calc(var(--size) * 0.42);
+  transition: opacity 0.4s ease;
+}
+
+.x-wall :is(.is-remaining, .is-skipped) .x-avatar {
+  filter: grayscale(1);
+  opacity: 0.22;
+}
+
+.x-wall li:hover .x-avatar {
+  opacity: 1;
+}
+
+.x-wall .is-running a {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  animation: x-breathe 1.6s ease-in-out infinite;
+}
+
+/* 失败的右下角一个红点，跳过的一个灰点。 */
+.x-wall :is(.is-failed, .is-skipped)::after {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: calc(var(--size) * 0.36);
+  height: calc(var(--size) * 0.36);
+  border: 2px solid var(--analytics-card);
+  border-radius: 50%;
+  background: var(--danger);
+  content: "";
+  pointer-events: none;
+}
+
+.x-wall .is-skipped::after {
+  background: var(--muted);
+}
+
+@keyframes x-breathe {
+  50% {
+    outline-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  }
+}
+
+/* 正在下载的两个，一直留着两行的高度，换文件时卡片不跳。 */
+.x-downloads {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-height: 78px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.x-downloads a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+}
+
+.x-downloads a > :not(.x-progress) {
+  position: relative;
+}
+
+.x-downloads a > span:nth-of-type(2) {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.x-downloads a > .num {
+  flex: none;
+  margin-left: auto;
+  color: var(--analytics-muted);
+}
+
+.x-downloads .x-progress {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  border-radius: inherit;
+  background: var(--analytics-hover);
+}
+
+/* 每秒更新一次，过渡也这么长，看起来才是连着走的。 */
+.x-downloads .x-progress i {
+  border-radius: 0;
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  transition: width 1s linear;
+}
+
+/* 几个账号：头像、谁、几点或者怎么样了。 */
+.x-lineup {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin: auto 0;
+  padding: 0;
+  list-style: none;
+}
+
+.x-lineup a {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  text-align: center;
+}
+
+.x-lineup :is(strong, span:last-child) {
+  overflow: hidden;
+  max-width: 100%;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.x-lineup strong {
+  margin-top: 6px;
+  font-weight: 600;
+}
+
+.x-lineup a > span:last-child:not(.x-text-danger) {
+  color: var(--analytics-muted);
+}
+
+/* 三个以内：头像在左，字在右，一行一个。 */
+.x-lineup.is-few {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin: 0;
+}
+
+.x-lineup.is-few a {
+  grid-template-columns: 40px minmax(0, 1fr);
+  justify-items: start;
+  gap: 0 12px;
+  text-align: left;
+}
+
+.x-lineup.is-few a > :first-child {
+  grid-row: span 2;
+}
+
+.x-lineup.is-few strong {
+  align-self: end;
+  margin: 0;
+  font-size: 15px;
+}
+
+.x-lineup a:hover strong {
+  text-decoration: underline;
+}
+
+.x-board-alerts {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 12px var(--content-gutter) 0;
+  font-size: 13px;
+  list-style: none;
+}
+
+.x-board-alerts li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.x-board-alerts a {
+  color: var(--accent);
+}
+
+.x-board-foot {
+  padding: 4px var(--content-gutter) 20px;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .x-spin {
@@ -4723,27 +5017,21 @@ p {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .x-spin {
-    animation: none;
-  }
-
-  .x-progress-fill {
-    transition: none;
+@media (max-width: 600px) {
+  .x-board.is-wide .x-wall {
+    --size: 24px;
+    gap: 6px;
   }
 }
 
-@media (max-width: 500px) {
-  .x-task-body {
-    padding-left: 0;
+@media (prefers-reduced-motion: reduce) {
+  .x-spin,
+  .x-wall .is-running a {
+    animation: none;
   }
 
-  .x-progress {
-    grid-template-columns: 64px minmax(0, 1fr) auto;
-    gap: 8px;
-  }
-
-  .x-progress-count {
-    min-width: 0;
+  .x-progress i,
+  .x-downloads .x-progress i {
+    transition: none;
   }
 }

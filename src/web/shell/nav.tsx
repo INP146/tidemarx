@@ -32,8 +32,8 @@ const SECTIONS: NavSection[] = [
 ];
 
 const sections = (hasPosts: boolean) => (hasPosts ? [HOME, ...SECTIONS] : SECTIONS);
-/** 首页的“回复”标签也算首页。 */
-const isCurrent = (s: NavSection, location: string) => location === s.href || (s === HOME && location === "/replies");
+/** 首页的“回复”标签也算首页，任务页的“记录”也算任务。 */
+const isCurrent = (s: NavSection, location: string) => location === s.href || location.startsWith(`${s.href}/`) || (s === HOME && location === "/replies");
 
 const signOut = () => logout().catch((e: unknown) => alert(errorMessage(e)));
 

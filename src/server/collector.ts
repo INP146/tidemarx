@@ -1,5 +1,5 @@
 import type { AccountSummary } from "../shared/api";
-import { type AccountPreview, type AddLoginBody, type AutoCollect, type CollectorLogin, type CollectorOverview, type CollectRun, DATA_KINDS, type DataKind, type XCookies } from "../shared/collector";
+import { type AccountPreview, type AddLoginBody, type AutoCollect, type CollectorActivity, type CollectorLogin, type CollectorOverview, type CollectRun, DATA_KINDS, type DataKind, type RunState, type XCookies } from "../shared/collector";
 import { accountExists, allAccounts, deleteAccountRow, isTracked, saveAccount, setStoppedAt } from "./accounts";
 import { accountSummary } from "./accountSummary";
 import { CollectorError, type CollectorOptions, createCollecting, fromWorker, type KindCollector, type RunRow } from "./collecting";
@@ -12,6 +12,9 @@ import { type UserByHandleResult, type WorkerClient, type WorkerLogin, WorkerRej
 
 // 采集的入口：采集账号的增删、按 handle 添加被追踪账号、定时器、任务中心，把各类数据的采集器拼到一起。
 // 各类怎么采在各自的目录里，共用的开关、记录和排队在 collecting.ts。设计见 docs/modules.md、docs/architecture.md「以后的数据源」。
+
+/** 任务页列出接下来的几个账号。 */
+const UPCOMING_FOLLOWS = 5;
 
 const toLogin = (l: WorkerLogin): CollectorLogin => ({
   userId: l.userId,
@@ -33,8 +36,9 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
   const kinds: Record<DataKind, KindCollector> = { follows, posts };
 
   /** 任务中心的筛选。只看失败的：不含跳过的。 */
-  const runWhere = "(@kind IS NULL OR r.kind = @kind) AND (@failed = 0 OR r.outcome = 'failed')";
-  const runParams = (f: RunFilter) => ({ kind: f.kind ?? null, failed: f.failed ? 1 : 0 });
+  const RUN_STATE: Record<RunState, string> = { running: "r.finished_at IS NULL", finished: "r.finished_at IS NOT NULL", failed: "r.outcome = 'failed'" };
+  const runWhere = (f: RunFilter) => `(@kind IS NULL OR r.kind = @kind) AND ${f.state ? RUN_STATE[f.state] : "TRUE"}`;
+  const runParams = (f: RunFilter) => ({ kind: f.kind ?? null });
 
   return {
     /** 服务启动时调用：上次没跑完的采集由各类自己处理。 */
@@ -193,7 +197,7 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
         .prepare(
           `SELECT r.*, ${currentHandle("r.account_id")} AS username,
              NOT EXISTS (SELECT 1 FROM collect_runs l WHERE l.account_id = r.account_id AND l.kind = r.kind AND l.run_id > r.run_id) AS latest
-           FROM collect_runs r WHERE ${runWhere} ORDER BY r.run_id DESC LIMIT @limit OFFSET @offset`,
+           FROM collect_runs r WHERE ${runWhere(filter)} ORDER BY r.run_id DESC LIMIT @limit OFFSET @offset`,
         )
         .all({ ...runParams(filter), limit, offset }) as (RunRow & { username: string; latest: 0 | 1 })[];
       return rows.map((r) => ({
@@ -206,7 +210,10 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
         ...(r.kind === "posts" ? posts.run(r) : follows.run(r)),
       }));
     },
-    countRuns: (filter: RunFilter = {}) => db.prepare(`SELECT COUNT(*) FROM collect_runs r WHERE ${runWhere}`).pluck().get(runParams(filter)) as number,
+    countRuns: (filter: RunFilter = {}) => db.prepare(`SELECT COUNT(*) FROM collect_runs r WHERE ${runWhere(filter)}`).pluck().get(runParams(filter)) as number,
+
+    /** 任务中心的进度：各分组这一轮到哪了、接下来轮到谁、还有多少要补。只读库，不问 worker。 */
+    activity: (): CollectorActivity => ({ postGroups: posts.groups.progress(), follows: follows.schedule(UPCOMING_FOLLOWS), gaps: posts.gaps() }),
 
     /** 定时器每次调用：什么时候采由各类自己定。 */
     tick() {
@@ -220,7 +227,7 @@ export function createCollector(db: DB, worker: WorkerClient, options: Collector
 
 export interface RunFilter {
   kind?: DataKind;
-  failed?: boolean;
+  state?: RunState;
 }
 
 export type Collector = ReturnType<typeof createCollector>;

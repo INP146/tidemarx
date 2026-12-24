@@ -351,7 +351,63 @@ export interface PostCollect {
 export const DATA_KINDS = ["follows", "posts"] as const;
 export type DataKind = (typeof DATA_KINDS)[number];
 
-/** GET /api/collector/runs?kind=&failed=1&offset=&limit=，从新到旧。 */
+/** 组里的一个账号在这一轮的情况。partial 算在 ok 里；running 含等限流、等重试的。 */
+export interface RoundMember {
+  accountId: string;
+  username: string;
+  state: "ok" | "failed" | "skipped" | "running" | "remaining";
+  /** 还没轮到的是预计什么时候开始，其余是最近一次什么时候开始的。 */
+  at: string;
+}
+
+/**
+ * 一个同步分组这一轮进行到哪了。组里每个账号都同步过一次算一轮（docs/posts.md「这一轮到哪了」）。
+ */
+export interface PostGroupProgress extends PostGroup {
+  round: {
+    /** 这一轮什么时候开始的；还没同步过为空。 */
+    startedAt: string | null;
+    /** 剩下的都开始过一遍的预计时间；没有剩下的为空。 */
+    endsAt: string | null;
+  };
+  /** 组里的每个账号：先是这一轮轮过的（按先后），再是正在同步的，最后是还没轮到的（按轮到的先后）。 */
+  members: RoundMember[];
+  /** 下一个（可能是下一轮的第一个）预计什么时候开始，已经过了就是马上；都在同步为空。 */
+  next: { accountId: string; username: string; at: string } | null;
+  /** 上一个账号还没做完，做完才开始下一个。 */
+  waitingForPrevious: boolean;
+}
+
+/** 关注的定时采集：每个账号各自定时。 */
+export interface FollowSchedule {
+  /** 定时采集中的账号数。 */
+  accounts: number;
+  /** 最先到点的几个；at 已经过了就是马上。 */
+  upcoming: { accountId: string; username: string; at: string }[];
+}
+
+/** 时间线没给内容、等着逐条去查的帖子（全站一起算）。 */
+export interface PostGapsProgress {
+  pending: number;
+  /** 其中现在就能查的；其余的查过没成，在等下次再试。 */
+  due: number;
+  /** 每隔几分钟查一批、一批最多几条。 */
+  everyMinutes: number;
+  batch: number;
+}
+
+/** GET /api/collector/activity：任务页的“进度”里，除了正在进行的采集（/runs?state=running）以外的。不经过 worker，可以常查。 */
+export interface CollectorActivity {
+  postGroups: PostGroupProgress[];
+  follows: FollowSchedule;
+  gaps: PostGapsProgress;
+}
+
+/** 有哪些状态的采集可以筛。finished 含失败和跳过的，failed 不含跳过的。 */
+export const RUN_STATES = ["running", "finished", "failed"] as const;
+export type RunState = (typeof RUN_STATES)[number];
+
+/** GET /api/collector/runs?kind=&state=&offset=&limit=，从新到旧。 */
 export interface CollectRunPage {
   total: number;
   offset: number;
@@ -378,6 +434,10 @@ export interface PostRun {
   pages: number;
   itemsSeen: number;
   itemsNew: number;
+  /** 翻够几页就算完（第一次同步）；不限为空。 */
+  pageLimit: number | null;
+  /** 全量扫描大约要看多少条：资料里的帖子数，但 X 最多给到大约 3200 条。不知道、或者不是全量扫描为空。 */
+  itemsExpected: number | null;
   state:
     /** waitingUntil：小号被限流或出错后等着，到这个时间再继续。failures：连续出错几次。 */
     | { status: "running"; queued: boolean; waitingUntil: string | null; failures: number }

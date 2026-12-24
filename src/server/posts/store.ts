@@ -130,8 +130,9 @@ export function savePage(db: DB, accountId: string, page: TimelinePage, settings
 export const GAP_RETRY_HOURS = [1, 6, 24, 72] as const;
 
 // 到点该查的。发现以后才关掉的类型先不查，留着，重新打开再说；解析不出来的不知道是哪种，都查。
-const DUE = `post_gaps g JOIN post_settings s USING (account_id)
-  WHERE g.status = 'pending' AND g.next_at <= ? AND (g.reason = 'parse' OR (g.reason = 'collapsed' AND s.replies = 1) OR (g.reason = 'repost' AND s.reposts = 1))`;
+const WANTED = `post_gaps g JOIN post_settings s USING (account_id)
+  WHERE g.status = 'pending' AND (g.reason = 'parse' OR (g.reason = 'collapsed' AND s.replies = 1) OR (g.reason = 'repost' AND s.reposts = 1))`;
+const DUE = `${WANTED} AND g.next_at <= ?`;
 
 /** 开着同步的账号里，哪个有到点该查的；几个都有时先做等得最久的。 */
 export const accountWithDueGaps = (db: DB, at: string) =>
@@ -140,6 +141,10 @@ export const accountWithDueGaps = (db: DB, at: string) =>
       `SELECT account_id AS accountId, s.via, MIN(g.next_at) AS due FROM ${DUE} AND s.group_id IS NOT NULL GROUP BY account_id ORDER BY due LIMIT 1`,
     )
     .get(at) as { accountId: string; via: CollectVia } | undefined;
+
+/** 开着同步的账号里一共还有多少要查的，其中多少到点了。 */
+export const waitingGaps = (db: DB, at: string) =>
+  db.prepare(`SELECT COUNT(*) AS pending, COUNT(*) FILTER (WHERE g.next_at <= ?) AS due FROM ${WANTED} AND s.group_id IS NOT NULL`).get(at) as { pending: number; due: number };
 
 /** 一个账号到点该查的，先发现的先查。 */
 export const dueGaps = (db: DB, accountId: string, at: string, limit: number): string[] =>

@@ -1,8 +1,9 @@
 import type { SnapshotChanges } from "../../shared/api";
-import { type AutoCollect, type AutoCollectBody, COLLECT_INTERVALS, COLLECT_JITTERS, type CollectProgress, type CollectVia, type FollowRun, type TrialKind, type TrialResult, type TrialState } from "../../shared/collector";
+import { type AutoCollect, type AutoCollectBody, COLLECT_INTERVALS, COLLECT_JITTERS, type CollectProgress, type CollectVia, type FollowRun, type FollowSchedule, type TrialKind, type TrialResult, type TrialState } from "../../shared/collector";
 import { type Snapshot, snapshotSchema } from "../../shared/snapshot";
 import { type Collecting, CollectorError, DEFAULT_VIA, type KindCollector, type RunRow } from "../collecting";
 import type { DB } from "../db";
+import { currentHandle } from "../handles";
 import { PRIORITY } from "../poolQueue";
 import { saveProfiles } from "../profiles";
 import { alignedRunAt, nextRunAt } from "../schedule";
@@ -251,6 +252,17 @@ export function createFollowCollector(db: DB, worker: WorkerClient, base: Collec
     hasData: (accountId: string) => hasSnapshots(db, accountId),
 
     autoCollect,
+
+    /** 定时采集中的账号，最先到点的几个。 */
+    schedule(limit: number): FollowSchedule {
+      const rows = db
+        .prepare(
+          `SELECT account_id AS accountId, ${currentHandle("account_id")} AS username, COALESCE(next_run_at, @now) AS at, COUNT(*) OVER () AS accounts
+           FROM follow_settings WHERE phase = 'on' ORDER BY at, account_id LIMIT @limit`,
+        )
+        .all({ now: now(), limit }) as (FollowSchedule["upcoming"][number] & { accounts: number })[];
+      return { accounts: rows[0]?.accounts ?? 0, upcoming: rows.map(({ accounts: _, ...r }) => r) };
+    },
 
     /** 任务中心里的一次采集。 */
     run(run: RunRow): FollowRun {
