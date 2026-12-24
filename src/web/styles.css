@@ -32,6 +32,12 @@
   --analytics-muted: #666666;
   --analytics-tertiary: #b3b3b3;
   --analytics-positive: #00805d;
+  /* 统计页储存空间的分段条，照 macOS“储存空间”用系统色。红、橙、黄、绿对色觉障碍的人不好分，靠同样顺序、写着名字和大小的图例。 */
+  --storage-red: #ff383c;
+  --storage-orange: #ff8d28;
+  --storage-yellow: #ffcc00;
+  --storage-green: #34c759;
+  --storage-gray: #8e8e93;
   color-scheme: light;
 }
 
@@ -59,6 +65,11 @@
     --analytics-muted: #999999;
     --analytics-tertiary: #4d4d4d;
     --analytics-positive: #00ba7c;
+    --storage-red: #ff4246;
+    --storage-orange: #ff9230;
+    --storage-yellow: #ffd702;
+    --storage-green: #31d158;
+    --storage-gray: #808080;
     color-scheme: dark;
   }
 }
@@ -2596,9 +2607,168 @@ p {
   color: var(--muted);
 }
 
+/* ---- 统计页。卡片和指标用概览的样式（.x-overview-*），这里是其余的 ---- */
+
+.x-storage {
+  border-bottom: 1px solid var(--line);
+}
+
+.x-storage-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.x-storage-title h2 {
+  font-size: 20px;
+  line-height: 24px;
+}
+
+.x-storage-card {
+  gap: 16px;
+  padding: 16px;
+}
+
+.x-storage-total strong {
+  display: block;
+  font-size: 40px;
+  line-height: 48px;
+}
+
+.x-storage-total span {
+  color: var(--analytics-muted);
+  font-size: 13px;
+}
+
+/* 圆角只在整条的两端，各段之间是直的，露出一条卡片的底色；很小的一段也留一条看得见的。 */
+.x-storage-bar {
+  display: flex;
+  gap: 2px;
+  height: 28px;
+  overflow: hidden;
+  border-radius: 8px;
+}
+
+.x-storage-bar i {
+  min-width: 4px;
+  flex-basis: 0;
+}
+
+.x-storage-parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: 8px 32px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.x-storage-parts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.x-storage-parts dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.x-storage-parts small {
+  margin-left: 6px;
+  color: var(--analytics-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* 这里的指标卡点不开。 */
+.x-storage .x-overview-metric:hover {
+  background: var(--analytics-card);
+}
+
+.x-storage-note {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.x-storage-note a {
+  color: var(--accent);
+}
+
+.x-storage-usage {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.x-storage-usage i {
+  position: relative;
+  height: 4px;
+  flex: 1;
+}
+
+.x-storage-usage i::before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: max(4px, calc(var(--share) * 100%));
+  border-radius: 2px;
+  background: var(--analytics-blue);
+  content: "";
+}
+
+.x-storage-usage span {
+  flex: none;
+}
+
+.x-storage-files {
+  margin: 0;
+  padding: 0 0 8px;
+  list-style: none;
+}
+
+.x-storage-files a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px var(--content-gutter);
+  transition: background 0.15s ease;
+}
+
+.x-storage-files a:hover {
+  background: var(--hover);
+}
+
+.x-storage-file-kind {
+  width: 32px;
+  flex: none;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.x-storage-file-post {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.x-stats-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 16px 32px;
+  padding: 0 var(--content-gutter) 24px;
+}
+
+.x-stats-groups h3 {
+  padding-bottom: 4px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
 .x-stats {
   margin: 0;
-  padding: 0 var(--content-gutter) 12px;
+  font-size: 14px;
 }
 
 .x-stats > div {
@@ -2606,7 +2776,7 @@ p {
   align-items: baseline;
   justify-content: space-between;
   gap: 16px;
-  padding: 8px 0;
+  padding: 4px 0;
 }
 
 .x-stats dt {
@@ -2615,14 +2785,7 @@ p {
 
 .x-stats dd {
   margin: 0;
-  font-size: 17px;
-  font-weight: 700;
-}
-
-.x-stats-note {
-  padding: 0 var(--content-gutter) 16px;
-  color: var(--muted);
-  font-size: 13px;
+  font-weight: 600;
 }
 
 /* ---- 状态 ---- */

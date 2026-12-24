@@ -317,6 +317,30 @@ export interface SiteStats {
   posts: { accounts: number; own: number; reposts: number; stored: number; media: number; mediaSaved: number; mediaBytes: number; gaps: number };
 }
 
+export interface DiskSpace {
+  freeBytes: number;
+  totalBytes: number;
+}
+
+/** GET /api/stats/storage 的响应：数据占了多少空间、被什么占的。不含程序本身和日志。 */
+export interface SiteStorage {
+  /** 图片、视频、GIF 只算下载好的。database 含采集服务的库；backups 是升级数据前的备份。 */
+  parts: Record<"photo" | "video" | "gif", { files: number; bytes: number }> & Record<"database" | "backups", { bytes: number }>;
+  /** 每个账号带来的图片和视频（时间线上的、转发的原帖、引用的），从大到小。同一条由几个账号带来时只存一份，这里各算一次，所以加起来可能比总数大。 */
+  accounts: { id: string; files: number; bytes: number }[];
+  /** 最大的几个文件。 */
+  largest: { id: number; postId: string; authorId: string; kind: "photo" | "video" | "gif"; bytes: number; postedAt: string }[];
+  /** 最近 recentDays 天发布或转发的帖子带来的图片和视频，用来估算平常的增长。 */
+  recentBytes: number;
+  recentDays: number;
+  /** 图片和视频的盘剩余低于这么多就停止下载。 */
+  reservedBytes: number;
+  /** 数据库所在的盘；读不到为空。 */
+  disk: DiskSpace | null;
+  /** 图片和视频所在的盘；和数据库同一块是 "same"，读不到（外接盘没插）为空。 */
+  mediaDisk: DiskSpace | "same" | null;
+}
+
 /** 一个账号的一次有变化的快照。gained 含取关后又关注的。 */
 export interface FollowNotice {
   kind: "follow-changes";

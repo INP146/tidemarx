@@ -1,7 +1,7 @@
 import { type Context, Hono } from "hono";
 import { csrf } from "hono/csrf";
 import { z } from "zod";
-import { profilesBodySchema, timeZoneBodySchema } from "../shared/api";
+import { profilesBodySchema, type SiteStorage, timeZoneBodySchema } from "../shared/api";
 import { addAccountBodySchema, addLoginBodySchema, assignPostGroupBodySchema, autoCollectBodySchema, type CollectRunPage, DATA_KINDS, previewAccountBodySchema, postCollectBodySchema, postGroupBodySchema, postSyncBodySchema, replaceCookiesBodySchema, setProxyBodySchema, trackingBodySchema } from "../shared/collector";
 import { installUpdateBodySchema } from "../shared/update";
 import { userIdSchema } from "../shared/userId";
@@ -24,9 +24,9 @@ import { type Updater, UpdateError } from "./updates";
 
 /**
  * 所有 API 路由。数据库和采集服务从外面传进来，测试时用内存数据库和假的 worker。
- * updater 是网页上的更新（src/server/updates.ts），media 是下载的图片和视频；不传时没有对应的接口（只测别的接口时）。
+ * updater 是网页上的更新（src/server/updates.ts），media 是下载的图片和视频，storage 算占了多少空间；不传时没有对应的接口（只测别的接口时）。
  */
-export function createApi(db: DB, collector: Collector, profiles: Profiles, auth: Auth, { updater, media }: { updater?: Updater; media?: Media } = {}) {
+export function createApi(db: DB, collector: Collector, profiles: Profiles, auth: Auth, { updater, media, storage }: { updater?: Updater; media?: Media; storage?: () => SiteStorage } = {}) {
   const api = new Hono();
   // 改数据的请求必须来自本站页面（浏览器会带 Sec-Fetch-Site: same-origin），挡住跨站提交表单（登录也算）。
   api.use(csrf());
@@ -57,6 +57,7 @@ export function createApi(db: DB, collector: Collector, profiles: Profiles, auth
   addPostRoutes(api, db);
   if (media) addMediaRoutes(api, media);
   addSiteRoutes(api, db);
+  if (storage) api.get("/stats/storage", (c) => c.json(storage()));
 
   // 下面的路由都属于某个账号：先校验 ID、确认账号存在。
   const account = new Hono<{ Variables: { accountId: string } }>();

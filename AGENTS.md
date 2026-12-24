@@ -11,7 +11,7 @@
 - `src/web/`：前端（React），只在浏览器里跑。类型检查用 `tsconfig.web.json`（有 DOM，没有 Node 类型）。
   - `App.tsx`：入口，先确认已登录（没登录只显示登录页），再取全站设置、设好时区，然后进外壳。
   - `shell/`：外壳（照 X 网页版），样式搬自同一作者的 ArchiveX（MIT）的前端，见 `docs/architecture.md`“前端”。`shell.tsx`：布局（左栏、内容区、账号页的右栏）、导入归档；`nav.tsx`：全站的导航（左边导航、“追踪账号”按钮、退出登录，手机上的顶栏、底部导航和抽屉）；`trackAccount.tsx`：“追踪一个账号”对话框（按 handle 添加并选要存哪几类、导入归档，见 `docs/architecture.md`“开始追踪一个账号”）；`routes.tsx`：内容区的路由（wouter）；`accountsContext.ts`：共用的账号列表；`importArchive.tsx`：读 zip 和导入提示；`collapsingTopbar.ts`：手机上顶栏随滚动收起。
-  - `pages/`：`Login`（登录页，见 `docs/architecture.md`“登录”）、`Home`（首页，全部被追踪账号的帖子）、`PostPage`（单帖）、`Accounts`（被追踪账号的列表，停止追踪的单独一组）、`Notifications`（全站有变化的快照）、`Search`（搜本地的人和帖子）、`Stats`（整站的数据）、`Overview`（指标、趋势图；最近变化、快照历史在右栏，右栏收起时才放在这里）、`Changes`（全部变化，可筛选，可限定日期范围或两次快照之间）、`Relations`（列表：关注者、关注、互关三个 tab）、`Person`（任何人的详情页，仿 X 主页：资料、帖子、回复和全站的事件）、`Welcome`（还没有数据时）、`settings/`（设置页，只放全站的设置：`Settings.tsx` 是页面本身（含时区），图片和视频占用的空间在 `mediaStorage.tsx`，帖子的同步分组在 `postGroups.tsx`，采集账号的列表在 `logins.tsx`、添加和修改的对话框在 `addLoginDialog.tsx`、`loginDialogs.tsx`，几处共用的输入框、下拉选择、对话框外壳和提示在 `parts.tsx`，版本和网页上的更新在 `update.tsx`；见 `docs/architecture.md`“以后的数据源”）、`Tasks`（任务中心：每次采集的进度和结果）。
+  - `pages/`：`Login`（登录页，见 `docs/architecture.md`“登录”）、`Home`（首页，全部被追踪账号的帖子）、`PostPage`（单帖）、`Accounts`（被追踪账号的列表，停止追踪的单独一组）、`Notifications`（全站有变化的快照）、`Search`（搜本地的人和帖子）、`Stats`（储存空间，和各类存了多少条）、`Overview`（指标、趋势图；最近变化、快照历史在右栏，右栏收起时才放在这里）、`Changes`（全部变化，可筛选，可限定日期范围或两次快照之间）、`Relations`（列表：关注者、关注、互关三个 tab）、`Person`（任何人的详情页，仿 X 主页：资料、帖子、回复和全站的事件）、`Welcome`（还没有数据时）、`settings/`（设置页，只放全站的设置：`Settings.tsx` 是页面本身（含时区），图片和视频占用的空间在 `mediaStorage.tsx`，帖子的同步分组在 `postGroups.tsx`，采集账号的列表在 `logins.tsx`、添加和修改的对话框在 `addLoginDialog.tsx`、`loginDialogs.tsx`，几处共用的输入框、下拉选择、对话框外壳和提示在 `parts.tsx`，版本和网页上的更新在 `update.tsx`；见 `docs/architecture.md`“以后的数据源”）、`Tasks`（任务中心：每次采集的进度和结果）。
   - `collect/`：一个账号的采集设置，账号列表的“···”和详情页的按钮弹出同一个面板 `collectPanel.tsx`，里面每类一行：`followCollect.tsx`、`postSync.tsx`，共用的开关、用哪个号，和关注的间隔在 `schedule.tsx`，“停止追踪”的确认在 `untrackDialog.tsx`；见 `docs/architecture.md`“前端”。
   - `posts.tsx`：帖子的显示（时间线、单帖、引用、媒体）；`postText.ts`：正文里哪些去掉、哪些移走，纯函数，有测试（类型检查走 `tsconfig.node.json`）；`feed.ts`：一直往下加载的时间线，返回时内容还在。见 `docs/posts.md`“前端”。
   - `updateNotice.tsx`：有新版本时的提示：更新状态的 context（设置页的“版本”也用它）、第一次打开网站时的弹窗、标题栏右边的“有新版本”，见 `docs/install.md`“更新与回退”。
@@ -20,6 +20,7 @@
   - `profiles.tsx`：资料（名字、头像、简介、认证标记）的前端缓存和 `useProfile`、`UserAvatar`、`ProfileBio`，见 `docs/architecture.md`“名字、头像等资料”。
   - `logo.tsx`：标志（左上角、登录页）；`logoShape.ts`：标志的形状，按文件开头的粗细常量算出，favicon（`vite.config.ts`）和 README 的横幅（`docs/images/banner-{light,dark}.svg`，`logoShape.test.ts` 核对，改了形状后按它的提示重写）也由它生成，见 `docs/architecture.md`“前端”。
   - `dateRangePicker.tsx`：日期范围选择器（概览、变化页；照 X 账号分析页的，月历用 react-day-picker，弹出层用 Base UI）；`overviewData.ts`：日期范围和快照范围对应哪些区间（`intervalsInRange`、`intervalsBetween`，概览和变化页共用），以及所选日子的时间段（`rangeBounds`）；纯函数，有测试，和 `segments.ts` 一样类型检查走 `tsconfig.node.json`。
+  - `storage.ts`：统计页储存空间的估算和显示（还能用多久、占几成），纯函数，有测试（类型检查走 `tsconfig.node.json`）。
   - `snapshotRangePicker.tsx`：变化页的“两次快照”选择器。
   - `charts.tsx`：图表（recharts）；`segments.ts`：图表按时间分段（快照区间合并成段、趋势取每段最后一点）和快照历史折叠没有变化的快照，纯函数，有测试（类型检查走 `tsconfig.node.json`），见 `docs/architecture.md`“多个数据源混用”；`changes.ts`：把每次快照的变化摊平成列表的行，以及“最近变化”取哪几条；`components.tsx`：共用组件（标题栏、指标格、区块、筛选按钮、X 风格的用户行 `UserCell` 和变化列表、分页等）。
   - `api.ts`：访问 `/api` 的唯一入口和 `useApi`，登录、退出，接口返回“没登录”时通知外壳，全站设置的 context（`useSettings`）；`timeZone.ts`：按哪个时区算日子（全站设置里的，不用浏览器的本地时间）：`zoned`、`zonedDay`（`@date-fns/tz` 的 `TZDate`）和带时区的日期格式，见 `docs/architecture.md`“时区”；`format.ts`：时间区间和数字的显示（数字默认缩写成 K、M、B，见 `docs/architecture.md`“前端”），有测试；`history.ts`：给浏览器历史记站内序号（返回箭头据此决定后退还是去默认页）和离开时的滚动位置，以及放在地址里的页面状态（筛选、翻页）。
@@ -28,13 +29,13 @@
   - `cli.ts`：`tidemarx` 命令的入口，分发子命令（`commands/` 里各个命令），由家目录得出路径后交给各命令（见 `docs/install.md`“统一的命令”）。留在顶层：打包后是 `dist/server/cli.js`，启动器和 npm 脚本都按这个位置找它。
   - `paths.ts`：家目录（`TIDEMARX_HOME`，默认 `~/.tidemarx`）和其中数据库、媒体、worker 数据、socket、日志的位置，只在这里算（见 `docs/install.md`“家目录”）；还有代码的根目录和 worker 用的 Python。留在顶层：`CODE_ROOT` 按这个文件到仓库根目录的层数算，和 `dist/server/` 一样是两层。
   - `app.ts`：所有 `/api` 路由（除登录接口外都要先登录；导入和读取，列表见 `docs/architecture.md`“读取接口”；采集见“以后的数据源”），数据库和采集服务从外面传进来，测试时传内存数据库和假 worker。写请求经过 Hono 的 CSRF 中间件。
-  - `accounts.ts`：追踪哪些账号、什么时候停止的（各类数据共用）；`handles.ts`：handle 的观察记录，现在的和曾用的 handle 都只从这里得出（见 `docs/architecture.md`“handle 是观察记录”）；`accountSummary.ts`：`GET /api/accounts`，把各类的概况拼到一起；`people.ts`：`/api/users/:id` 和搜人，一个人在全站的数据（不限于被追踪的账号），同样在这里拼；`site.ts`：整站的统计和通知。
+  - `accounts.ts`：追踪哪些账号、什么时候停止的（各类数据共用）；`handles.ts`：handle 的观察记录，现在的和曾用的 handle 都只从这里得出（见 `docs/architecture.md`“handle 是观察记录”）；`accountSummary.ts`：`GET /api/accounts`，把各类的概况拼到一起；`people.ts`：`/api/users/:id` 和搜人，一个人在全站的数据（不限于被追踪的账号），同样在这里拼；`site.ts`：整站的统计和通知；`storage.ts`：数据占了多少空间（`posts/storage.ts` 给出图片和视频的，数据库和备份看文件大小）。
   - `follows/`：关注这一类数据，和以后的帖子并列（`docs/modules.md`）；各类之间不互相引用，要放在一起的在顶层拼。
     - `store.ts`：读写事件：`currentList`（从事件算出当前列表）、`importSnapshot`（比对、写入、核对，在一个事务里完成），以及读取接口用的查询（快照时间线、账号的关注概况）。`previewSnapshot` 是只比对不写入的导入（试跑用，同一条代码路径，算完回滚）。`importOrCheck` 是浏览器上传归档的入口：比最新快照新就导入，更早的交给 `checkSnapshot` 只核对。
     - `collect.ts`：关注的自动采集：试跑、确认、定时采集、人数核对。`routes.ts`：导入、快照、列表的接口。
     - `timeline.ts`：一个人在全站的关注、取关：两个被追踪账号各记了一次的，读取时合成一条（规则见 `docs/architecture.md`“读取接口”）。
     - `diff.ts`：比对算法，纯函数（规则见 `docs/architecture.md`“比对算法”）。
-  - `posts/`：帖子这一类数据（`docs/posts.md`），`store.ts`：入库（时间线的一页、补档的结果）；`media.ts`：图片和视频的下载；`read.ts`、`routes.ts`：读取和接口（首页、一个人的、单帖、媒体文件）；`search.ts`：搜帖子；`groups.ts`：同步分组，决定轮到哪个账号；`collect.ts`：一页一页地同步、什么时候停、限流和出错怎么接着来、补档。
+  - `posts/`：帖子这一类数据（`docs/posts.md`），`store.ts`：入库（时间线的一页、补档的结果）；`media.ts`：图片和视频的下载；`read.ts`、`routes.ts`：读取和接口（首页、一个人的、单帖、媒体文件）；`search.ts`：搜帖子；`storage.ts`：图片和视频占的空间；`groups.ts`：同步分组，决定轮到哪个账号；`collect.ts`：一页一页地同步、什么时候停、限流和出错怎么接着来、补档。
   - `auth.ts`：登录：密码哈希（scrypt）、会话、登录失败限速、`/api/auth/*` 路由和其余接口前的检查（见 `docs/architecture.md`“登录”）。
   - `profiles.ts`：资料：存采集顺带拿到的资料（按新旧和完整程度合并），缺的排队交给 worker 逐个查（去重、限制重查）。
   - `settings.ts`：全站设置（现在只有时区，没设过跟着服务器），见 `docs/architecture.md`“时区”。

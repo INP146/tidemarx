@@ -15,6 +15,7 @@ import { readReleaseInfo } from "./releaseInfo";
 import { createMedia } from "../posts/media";
 import { httpWorker } from "../worker/worker";
 import { superviseWorker } from "../worker/workerProcess";
+import { siteStorage } from "../storage";
 import { createUpdater, githubNewestRelease, RESTART_EXIT_CODE, runInstaller } from "../updates";
 import { startedByService } from "./service";
 
@@ -104,7 +105,7 @@ export async function start(paths: Paths): Promise<number> {
   });
   const stopChecking = updater.startChecking();
   const app = new Hono();
-  app.route("/api", createApi(db, collector, profiles, auth, { updater, media }));
+  app.route("/api", createApi(db, collector, profiles, auth, { updater, media, storage: () => siteStorage(db, paths, config.mediaDir) }));
 
   // 生产模式下由同一个进程提供前端；开发时前端由 Vite 提供。
   if (process.env.NODE_ENV === "production") {
