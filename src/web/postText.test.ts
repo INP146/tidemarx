@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { foldText, postText } from "./postText";
 
 const base = { text: "", links: [], replyTo: null, quotedId: null, media: [] };
-const photo = { id: 1, local: false, kind: "photo" as const, url: "https://pbs.twimg.com/media/a.jpg", altText: null, width: 1, height: 1 };
+const photo = { id: 1, status: "pending" as const, kind: "photo" as const, url: "https://pbs.twimg.com/media/a.jpg", altText: null, width: 1, height: 1 };
 const replyTo = { postId: "1", userId: "2", username: null };
 const link = (shortUrl: string, url: string) => ({ shortUrl, url, display: url });
 

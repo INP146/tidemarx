@@ -1,5 +1,5 @@
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import { FiBarChart2, FiExternalLink, FiHeart, FiMessageCircle, FiPlay, FiRepeat } from "react-icons/fi";
+import { FiBarChart2, FiCloud, FiExternalLink, FiHardDrive, FiHeart, FiMessageCircle, FiPlay, FiRepeat } from "react-icons/fi";
 import { Link, useLocation } from "wouter";
 import type { FeedItem, Post, PostMedia } from "../shared/api";
 import { Empty, ErrorBox, Loading, personUrl } from "./components";
@@ -200,7 +200,7 @@ function PostContent({ post, nested, full }: { post: Post; nested?: boolean; ful
     <>
       {post.replyTo && <ReplyingTo post={post} handles={replyingTo} plain={nested} />}
       {body && <PostBody post={post} body={body} fold={full ? "never" : nested ? "always" : "expandable"} />}
-      {post.media.length > 0 && <MediaGrid media={post.media} />}
+      {post.media.length > 0 && <MediaGrid media={post.media} full={full} />}
       {post.quotedId && !nested && (post.quoted ? <QuoteCard post={post.quoted} /> : <div className="x-post-quote x-post-gone">引用的帖子没有存下来。<a href={xPostUrl(post.quotedId)} target="_blank" rel="noreferrer">去 X 上看</a></div>)}
     </>
   );
@@ -281,9 +281,29 @@ function QuoteCard({ post }: { post: Post }) {
 }
 
 /** 下载好的用本地的，还没有的先从 X 加载。small：缩略图大小，只有从 X 加载时有小图可选。 */
-function mediaSrc({ id, local, kind, url }: PostMedia, size: "small" | "medium" | "orig"): string {
-  return local ? `/api/media/${id}` : kind === "photo" ? `${url}?name=${size}` : url;
+function mediaSrc({ id, status, kind, url }: PostMedia, size: "small" | "medium" | "orig"): string {
+  return status === "done" ? `/api/media/${id}` : kind === "photo" ? `${url}?name=${size}` : url;
 }
+
+/** 右上角的标记：这一个是本地的，还是从 X 加载的。从 X 加载的写明为什么没下载；icon：格子小，只画图标，说明在悬停提示里。 */
+const SOURCE: Record<PostMedia["status"], { short: string; title: string }> = {
+  done: { short: "已下载", title: "已经下载到本地" },
+  pending: { short: "待下载", title: "还没下载，现在是从 X 加载的" },
+  failed: { short: "下载失败", title: "下载不了，现在是从 X 加载的" },
+  skipped: { short: "未下载", title: "设置了不下载，现在是从 X 加载的" },
+};
+
+function SourceBadge({ status, icon }: { status: PostMedia["status"]; icon?: boolean }) {
+  const { short, title } = SOURCE[status];
+  return (
+    <span className={`x-media-source is-${status}`} role="img" title={title} aria-label={title}>
+      {status === "done" ? <FiHardDrive aria-hidden /> : <FiCloud aria-hidden />}
+      {!icon && short}
+    </span>
+  );
+}
+
+const brokenText = ({ status, kind }: PostMedia) => `${kind === "photo" ? "图片" : "视频"}加载不了，${status === "done" ? "本地的文件可能不在了" : "可能已经从 X 上删掉了"}`;
 
 /** 媒体标签里的一格，点进那条帖子。 */
 function Thumbnail({ post, media }: { post: Post; media: PostMedia }) {
@@ -292,45 +312,54 @@ function Thumbnail({ post, media }: { post: Post; media: PostMedia }) {
   return (
     <Link href={postUrl(post.id)} aria-label={label} title={formatTime(post.postedAt)}>
       {broken ? (
-        <span className="x-media-broken">加载不了</span>
+        <span className="x-media-broken" title={brokenText(media)}>加载不了</span>
       ) : media.kind === "photo" ? (
         <img src={mediaSrc(media, "small")} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setBroken(true)} />
       ) : (
         <>
           <video src={mediaSrc(media, "small")} muted playsInline preload="metadata" tabIndex={-1} onError={() => setBroken(true)} />
-          <FiPlay aria-hidden />
+          <FiPlay className="x-gallery-play" aria-hidden />
         </>
       )}
+      {!broken && <SourceBadge status={media.status} icon />}
     </Link>
   );
 }
 
 /** 图片和视频，最多四格（X 一条最多四个）。 */
-function MediaGrid({ media }: { media: PostMedia[] }) {
+function MediaGrid({ media, full }: { media: PostMedia[]; full?: boolean }) {
   const single = media.length === 1 ? media[0] : undefined;
   // 只有一张时按原比例，太长的裁到 4:5（同 X）。
   const ratio = single?.width && single.height ? Math.max(0.8, single.width / single.height) : undefined;
   return (
     <div className={`x-media is-${Math.min(media.length, 4)}`} style={ratio ? { aspectRatio: ratio, maxWidth: `calc(510px * ${ratio})` } : undefined}>
       {media.map((m) => (
-        <Media key={m.id} media={m} single={single !== undefined} />
+        <Media key={m.id} media={m} single={single !== undefined} full={full} />
       ))}
     </div>
   );
 }
 
-function Media({ media, single }: { media: PostMedia; single: boolean }) {
+/** 时间线里已经下载的只画图标，不和图片抢眼；单帖页（full）都写上字。 */
+function Media({ media, single, full }: { media: PostMedia; single: boolean; full?: boolean }) {
   const [broken, setBroken] = useState(false);
-  if (broken) return <div className="x-media-broken">{media.kind === "photo" ? "图片" : "视频"}加载不了，可能已经从 X 上删掉了</div>;
+  if (broken) return <div className="x-media-broken">{brokenText(media)}</div>;
+  const badge = <SourceBadge status={media.status} icon={media.status === "done" && !full} />;
   if (media.kind === "photo") {
     return (
       <a href={mediaSrc(media, "orig")} target="_blank" rel="noreferrer">
         <img src={mediaSrc(media, single ? "medium" : "small")} alt={media.altText ?? ""} title={media.altText ?? undefined} loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} />
+        {badge}
       </a>
     );
   }
   const gif = media.kind === "gif";
-  return <video src={mediaSrc(media, "medium")} controls loop={gif} muted={gif} playsInline preload="metadata" aria-label={media.altText ?? undefined} onError={() => setBroken(true)} />;
+  return (
+    <div>
+      <video src={mediaSrc(media, "medium")} controls loop={gif} muted={gif} playsInline preload="metadata" aria-label={media.altText ?? undefined} onError={() => setBroken(true)} />
+      {badge}
+    </div>
+  );
 }
 
 function PostStatsRow({ post }: { post: Post }) {

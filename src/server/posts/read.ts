@@ -128,7 +128,7 @@ function postReader(db: DB) {
   const select = db.prepare(
     `SELECT p.*, ${currentHandle("p.reply_to_user_id")} AS replyToUsername, y.body FROM posts p LEFT JOIN post_payloads y USING (post_id) WHERE p.post_id = ?`,
   );
-  const media = db.prepare("SELECT media_id AS id, kind, source_url AS url, status = 'done' AS local, alt_text AS altText, width, height FROM post_media WHERE post_id = ? ORDER BY position");
+  const media = db.prepare("SELECT media_id AS id, kind, source_url AS url, status, alt_text AS altText, width, height FROM post_media WHERE post_id = ? ORDER BY position");
   const read = (postId: string, quoted: boolean): Post | null => {
     const r = select.get(postId) as PostRow | undefined;
     if (!r) return null;
@@ -142,7 +142,7 @@ function postReader(db: DB) {
       replyTo: r.reply_to_id || r.reply_to_user_id ? { postId: r.reply_to_id, userId: r.reply_to_user_id, username: r.replyToUsername } : null,
       quotedId: r.quoted_id,
       quoted: quoted && r.quoted_id ? read(r.quoted_id, false) : null,
-      media: (media.all(postId) as (Omit<PostMedia, "local"> & { local: 0 | 1 })[]).map((m) => ({ ...m, local: m.local === 1 })),
+      media: media.all(postId) as PostMedia[],
       stats: readStats(r.body),
     };
   };

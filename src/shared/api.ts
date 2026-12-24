@@ -219,8 +219,8 @@ export type FeedFilter = z.infer<typeof feedFilterSchema>;
 export interface PostMedia {
   id: number;
   kind: "photo" | "video" | "gif";
-  /** 已经下载到本地，用 /api/media/<id> 看。 */
-  local: boolean;
+  /** done：下载到本地了，用 /api/media/<id> 看。其余的从 X 加载：pending 等着下载，failed 下载不了，skipped 设置里没要。 */
+  status: "done" | "pending" | "failed" | "skipped";
   /** X 上的地址。 */
   url: string;
   altText: string | null;

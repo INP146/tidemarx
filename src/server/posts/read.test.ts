@@ -126,6 +126,6 @@ it("lists what a person posted with pictures or videos, replies included, and sa
   expect(ns(personFeed(db, A, "media", undefined, 10))).toEqual([12, 10]);
   expect(countPersonPosts(db, A)).toEqual({ posts: 3, replies: 1, media: 2 });
   db.prepare("UPDATE post_media SET status = 'done', bytes = 9 WHERE post_id = ?").run(id(10));
-  expect(personFeed(db, A, "media", undefined, 10).items.map((i) => i.post!.media[0]!.local)).toEqual([false, true]);
+  expect(personFeed(db, A, "media", undefined, 10).items.map((i) => i.post!.media[0]!.status)).toEqual(["pending", "done"]);
   expect(siteStats(db).posts).toMatchObject({ media: 3, mediaSaved: 1, mediaBytes: 9 });
 });

@@ -4470,8 +4470,12 @@ p {
   grid-row: span 2;
 }
 
+.x-media > * {
+  position: relative;
+}
+
 .x-media > *,
-.x-media img {
+.x-media :is(img, video) {
   display: block;
   width: 100%;
   height: 100%;
@@ -4497,6 +4501,33 @@ p {
   color: var(--muted);
   font-size: 13px;
   text-align: center;
+}
+
+/* 右上角：本地的还是从 X 加载的。 */
+.x-media-source {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.7);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.x-media-source svg {
+  width: 12px;
+  height: 12px;
+}
+
+.x-media-source.is-failed svg {
+  color: #ff7a80;
 }
 
 /* 详情页的媒体标签：三列方格，照 X。 */
@@ -4526,7 +4557,7 @@ p {
   object-fit: cover;
 }
 
-.x-gallery svg {
+.x-gallery-play {
   position: absolute;
   bottom: 8px;
   left: 8px;
